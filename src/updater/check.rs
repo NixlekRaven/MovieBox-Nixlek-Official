@@ -1,7 +1,7 @@
 use super::artifact::{Release, ReleaseAsset};
 
 pub const OWNER: &str = "NixlekRaven";
-pub const REPOSITORY: &str = "MovieBox-Nixlek";
+pub const REPOSITORY: &str = "MovieBox-Nixlek-Official";
 
 pub fn release_tag_url(tag: &str) -> String {
     let tag_clean = tag.trim_start_matches('v');
