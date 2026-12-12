@@ -11,7 +11,7 @@ exclude = [
     "book.toml",
     "book/",
 ]
-version = "0.1.32"
+version = "0.1.33"
 edition = "2024"
 description = "Terminal interface to find, download, and stream movies, TV shows, and live TV using local media players."
 repository = "https://github.com/NixlekRaven/MovieBox-Nixlek-Official"
