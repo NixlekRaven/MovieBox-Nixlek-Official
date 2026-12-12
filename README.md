@@ -84,12 +84,3 @@ This application does not host or store media. It accesses streams provided by e
 ## License
 
 Dual-licensed under [MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE). See the licence files for full terms. Required copyright and license notices remain included in the source distribution.
-
-## NixHub Web Edition
-
-The repository also includes **NixHub**, a responsive open-cinema web experience in [`web/`](web/). It uses the Internet Archive's public search and metadata APIs to discover openly licensed films, and enables browser playback or direct downloads only when an explicit public-domain or Creative Commons licence is identified.
-
-- [Open NixHub source](web/index.html)
-- [NixHub setup and deployment guide](web/README.md)
-
-NixHub does not host media. Check each source item's rights statement before reuse or redistribution.
