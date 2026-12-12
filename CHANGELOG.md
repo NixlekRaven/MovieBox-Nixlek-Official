@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.1.34] - 2026-12-13
+
+### Fixed
+- Finalized the standalone repository migration with matching Cargo metadata and lockfile versions.
+- Updated the Windows installer and in-app updater to use the Official repository for release downloads and update checks.
+
 ## [0.1.33] - 2026-12-13
 
 ### Fixed
