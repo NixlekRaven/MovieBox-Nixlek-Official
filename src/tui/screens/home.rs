@@ -1448,6 +1448,15 @@ pub fn draw(frame: &mut Frame, area: Rect, state: &mut AppState, theme: &Theme) 
         } else {
             theme.text_dim
         };
+        let developer_credit = Paragraph::new("Developed by NIXLEK")
+            .alignment(Alignment::Center)
+            .style(if modal_active {
+                theme.muted
+            } else {
+                theme.subtext1.add_modifier(Modifier::BOLD)
+            });
+        frame.render_widget(developer_credit, version_chunks[1]);
+
         let version = Paragraph::new(format!("v{}", env!("CARGO_PKG_VERSION")))
             .alignment(Alignment::Right)
             .style(version_style);
