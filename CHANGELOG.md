@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.1.35] - 2026-12-13
+
+### Added
+- Added the `Developed by NIXLEK` credit beneath the MovieBox logo on the home screen.
+
+### Changed
+- Updated the Windows release version to 0.1.35.
+
+
 ## [0.1.34] - 2026-12-13
 
 ### Fixed
