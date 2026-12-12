@@ -20,7 +20,7 @@ Set-StrictMode -Version Latest
 
 $AppName = "MovieBox-Nixlek"
 $BinName = "moviebox-nixlek.exe"
-$Repo = "NixlekRaven/MovieBox-Nixlek"
+$Repo = "NixlekRaven/MovieBox-Nixlek-Official"
 $DefaultInstallDir = Join-Path $env:LOCALAPPDATA "Programs\MovieBox-Nixlek\bin"
 
 if ($Help) {
@@ -28,7 +28,7 @@ if ($Help) {
 MovieBox-NIXLEK Installer (Windows PowerShell)
 
 USAGE:
-    irm https://raw.githubusercontent.com/NixlekRaven/MovieBox-Nixlek/main/install.ps1 | iex
+    irm https://raw.githubusercontent.com/NixlekRaven/MovieBox-Nixlek-Official/main/install.ps1 | iex
     .\install.ps1 [OPTIONS]
 
 OPTIONS:
