@@ -98,7 +98,8 @@ pub fn landing_split(
         73
     };
     let top_pad = if area.height < 24 { 1 } else { 2 };
-    let header_gap = if area.height < 24 { 1 } else { 2 };
+    // Keep the landing deck's vertical space intact after adding the developer credit row.
+    let header_gap = 1;
     let favorites_gap = if favorites_visible { 1 } else { 0 };
     let rects = Layout::default()
         .direction(Direction::Vertical)
