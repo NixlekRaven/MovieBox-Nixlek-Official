@@ -29,11 +29,13 @@
 - Windows 10 or Windows 11, 64-bit (x64).
 - PowerShell 5.1 or PowerShell 7.
 - Windows Terminal is recommended.
-- A supported external media player such as mpv or VLC.
+- **VLC Media Player is required. Install VLC before opening Windows Terminal or launching MovieBox-Nixlek:** [Download VLC for Windows](https://www.videolan.org/vlc/).
+  - Complete the VLC installation first, then open a new PowerShell or Windows Terminal window.
+  - MovieBox-Nixlek can also work with other supported external players, but VLC must be installed as the required media-player prerequisite.
 
 ## Installation
 
-Open **PowerShell** and run:
+**Before installation:** Install [VLC Media Player for Windows](https://www.videolan.org/vlc/) first. After VLC finishes installing, open **PowerShell** and run:
 
 ```powershell
 irm https://raw.githubusercontent.com/NixlekRaven/MovieBox-Nixlek-Official/main/install.ps1 | iex
