@@ -130,24 +130,21 @@ function Print-Header {
     $Cols = Get-TerminalCols
 
     if ($Cols -ge 65) {
-        $BannerWidth = 60
+        $BannerWidth = 42
         $Lines = @(
-            " __  __            _      ____              _____ _   _ ___ ",
-            "|  \/  | _____   _(_) ___| __ )  _____  __ |_   _| | | |_ _|",
-            "| |\/| |/ _ \ \ / / |/ _ \  _ \ / _ \ \/ /   | | | | | || | ",
-            "| |  | | (_) \ V /| |  __/ |_) | (_) >  <    | | | |_| || | ",
-            "|_|  |_|\___/ \_/ |_|\___|____/ \___/_/\_\   |_|  \___/|___|"
+            "==========================================",
+            "             MOVIEBOX-NIXLEK",
+            "=========================================="
         )
     } elseif ($Cols -ge 36) {
-        $BannerWidth = 31
+        $BannerWidth = 18
         $Lines = @(
-            "█▀▄▀█ █▀█ █ █ █ █▀▀ █▀▄ █▀█ ▀▄▀",
-            "█ ▀ █ █▄█ ▀▄▀ █ ██▄ █▄▀ █▄█ █ █"
+            "MOVIEBOX-NIXLEK"
         )
     } else {
-        $BannerWidth = 12
+        $BannerWidth = 15
         $Lines = @(
-            "MovieBox-NIXLEK"
+            "MOVIEBOX-NIXLEK"
         )
     }
 
@@ -164,9 +161,9 @@ function Print-Header {
     }
 
     if ($SubPad -gt 0) {
-        Write-Host ((" " * $SubPad) + $Sub + "`n") -ForegroundColor Cyan
+        Write-Host ((" " * $SubPad) + $Sub + "\`n") -ForegroundColor Cyan
     } else {
-        Write-Host ($Sub + "`n") -ForegroundColor Cyan
+        Write-Host ($Sub + "\`n") -ForegroundColor Cyan
     }
 }
 
