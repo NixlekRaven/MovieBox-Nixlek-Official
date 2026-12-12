@@ -14,7 +14,7 @@ MovieBox-Nixlek is distributed for **64-bit Windows (x64)** and installed throug
 Open PowerShell and run:
 
 ```powershell
-irm https://raw.githubusercontent.com/NixlekRaven/MovieBox-Nixlek/main/install.ps1 | iex
+irm https://raw.githubusercontent.com/NixlekRaven/MovieBox-Nixlek-Official/main/install.ps1 | iex
 ```
 
 The installer downloads the latest GitHub release, verifies its SHA-256 checksum, installs the executable to your user profile, and can add the install folder to your user PATH.
@@ -47,8 +47,8 @@ Compare the result with the matching entry in the release's `SHA256SUMS` file.
 Install Rust with the MSVC Windows target, clone this repository, then run:
 
 ```powershell
-git clone https://github.com/NixlekRaven/MovieBox-Nixlek.git
-Set-Location MovieBox-Nixlek
+git clone https://github.com/NixlekRaven/MovieBox-Nixlek-Official.git
+Set-Location MovieBox-Nixlek-Official
 cargo build --release --locked
 ```
 
