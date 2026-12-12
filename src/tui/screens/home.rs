@@ -72,6 +72,7 @@ impl HomeLayoutTier {
 pub struct LandingRows {
     pub rects: std::rc::Rc<[Rect]>,
     pub logo: usize,
+    pub developer: usize,
     pub version: usize,
     pub search: usize,
     pub favorites: usize,
@@ -105,6 +106,7 @@ pub fn landing_split(
             Constraint::Length(top_pad),
             Constraint::Length(logo_height),
             Constraint::Length(1),
+            Constraint::Length(1),
             Constraint::Length(header_gap),
             Constraint::Length(3),
             Constraint::Length(favorites_gap),
@@ -117,10 +119,11 @@ pub fn landing_split(
         LandingRows {
             rects,
             logo: 1,
-            version: 2,
-            search: 4,
-            favorites: 6,
-            mode_row: 7,
+            developer: 2,
+            version: 3,
+            search: 5,
+            favorites: 7,
+            mode_row: 8,
             logo_width,
         },
     )
@@ -1448,6 +1451,14 @@ pub fn draw(frame: &mut Frame, area: Rect, state: &mut AppState, theme: &Theme) 
         } else {
             theme.text_dim
         };
+        let developer_chunks = Layout::default()
+            .direction(Direction::Horizontal)
+            .constraints([
+                Constraint::Length(pad),
+                Constraint::Length(logo_width),
+                Constraint::Min(0),
+            ])
+            .split(vertical_chunks[rows.developer]);
         let developer_credit = Paragraph::new("Developed by NIXLEK")
             .alignment(Alignment::Center)
             .style(if modal_active {
@@ -1455,7 +1466,7 @@ pub fn draw(frame: &mut Frame, area: Rect, state: &mut AppState, theme: &Theme) 
             } else {
                 theme.subtext1.add_modifier(Modifier::BOLD)
             });
-        frame.render_widget(developer_credit, version_chunks[1]);
+        frame.render_widget(developer_credit, developer_chunks[1]);
 
         let version = Paragraph::new(format!("v{}", env!("CARGO_PKG_VERSION")))
             .alignment(Alignment::Right)
