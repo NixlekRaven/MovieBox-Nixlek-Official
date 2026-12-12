@@ -36,7 +36,7 @@
 Open **PowerShell** and run:
 
 ```powershell
-irm https://raw.githubusercontent.com/NixlekRaven/MovieBox-Nixlek/main/install.ps1 | iex
+irm https://raw.githubusercontent.com/NixlekRaven/MovieBox-Nixlek-Official/main/install.ps1 | iex
 ```
 
 The installer downloads the latest Windows release, verifies its SHA-256 checksum, installs the executable under your user profile, and can add the install folder to your user PATH.
