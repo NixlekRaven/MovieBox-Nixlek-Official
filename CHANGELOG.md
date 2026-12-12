@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.1.32] - 2026-12-13
+
+### Fixed
+- Pointed the installer, in-app updater, project metadata, and documentation to the standalone MovieBox-Nixlek-Official repository.
+- Updated the Windows release version and retained upstream attribution and licence notices.
+
 ## [0.1.31] - 2026-12-12
 
 ### Fixed
