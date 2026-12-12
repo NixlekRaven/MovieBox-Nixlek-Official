@@ -35,7 +35,9 @@ impl InstallationEnvironment {
                 "Android / Termux update: run 'curl -fsSL https://raw.githubusercontent.com/mesamirh/MovieBox-Nixlek/main/install.sh | bash'",
             ),
             Self::Flatpak => Some("Running inside Flatpak. Update via: flatpak update"),
-            Self::Snap => Some("Running inside Snap. Update via: sudo snap refresh moviebox-nixlek"),
+            Self::Snap => {
+                Some("Running inside Snap. Update via: sudo snap refresh moviebox-nixlek")
+            }
             Self::ReadOnly => {
                 Some("Binary directory is not user-writable. Update via system package manager.")
             }
