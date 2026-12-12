@@ -1,0 +1,17 @@
+[book]
+title = "MovieBox-Nixlek Documentation"
+authors = ["Nixlek"]
+language = "en"
+src = "docs"
+
+[output.html]
+default-theme = "navy"
+preferred-dark-theme = "navy"
+git-repository-url = "https://github.com/NixlekRaven/MovieBox-Nixlek"
+edit-url-template = "https://github.com/NixlekRaven/MovieBox-Nixlek/edit/main/{path}"
+site-url = "/MovieBox-Nixlek/"
+additional-css = ["docs/custom.css"]
+
+[output.html.fold]
+enable = true
+level = 1

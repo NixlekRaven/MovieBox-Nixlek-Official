@@ -1,0 +1,114 @@
+name: Windows Release
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "Cargo.toml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check-version:
+    runs-on: windows-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      is_new: ${{ steps.version.outputs.is_new }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Check Cargo version
+        id: version
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $version = (Select-String -Path Cargo.toml -Pattern '^version = "([^"]+)"' | Select-Object -First 1).Matches.Groups[1].Value
+          "version=$version" >> $env:GITHUB_OUTPUT
+          $releaseUrl = "https://api.github.com/repos/${{ github.repository }}/releases/tags/v$version"
+          try {
+            Invoke-RestMethod -Uri $releaseUrl -Headers @{
+              Accept = "application/vnd.github+json"
+              "X-GitHub-Api-Version" = "2022-11-28"
+            } -ErrorAction Stop | Out-Null
+            "is_new=false" >> $env:GITHUB_OUTPUT
+          }
+          catch {
+            $statusCode = [int]$_.Exception.Response.StatusCode
+            if ($statusCode -eq 404) {
+              "is_new=true" >> $env:GITHUB_OUTPUT
+            }
+            else {
+              throw
+            }
+          }
+
+  build-windows:
+    needs: check-version
+    if: needs.check-version.outputs.is_new == 'true'
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: 1.90.0
+      - uses: Swatinem/rust-cache@v2
+        with:
+          prefix-key: windows-release
+      - name: Build Windows x64
+        run: cargo build --release --locked
+      - name: Smoke test
+        run: .\target\release\moviebox-nixlek.exe --version
+      - name: Prepare release archive
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          Copy-Item -Path @("target\release\moviebox-nixlek.exe", "README.md", "LICENSE-MIT", "LICENSE-APACHE") -Destination "dist"
+          Compress-Archive -Path dist\* -DestinationPath MovieBox-Nixlek_Windows_x64.zip
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows-x64
+          path: MovieBox-Nixlek_Windows_x64.zip
+
+  publish:
+    needs: [check-version, build-windows]
+    if: needs.check-version.outputs.is_new == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      attestations: write
+      contents: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: windows-x64
+      - name: Generate checksum
+        run: sha256sum MovieBox-Nixlek_Windows_x64.zip > SHA256SUMS
+      - name: Extract release notes
+        id: notes
+        env:
+          VERSION: ${{ needs.check-version.outputs.version }}
+        run: |
+          NOTES=$(awk -v ver="$VERSION" 'index($0, "## [" ver "]") == 1 { flag=1; next } flag && index($0, "## [") == 1 { flag=0 } flag { print }' CHANGELOG.md)
+          if [ -z "$NOTES" ]; then NOTES="Windows x64 release of MovieBox-Nixlek."; fi
+          echo "notes<<EOF" >> "$GITHUB_OUTPUT"
+          echo "$NOTES" >> "$GITHUB_OUTPUT"
+          echo "EOF" >> "$GITHUB_OUTPUT"
+      - name: Attest release assets
+        uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: |
+            MovieBox-Nixlek_Windows_x64.zip
+            SHA256SUMS
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: v${{ needs.check-version.outputs.version }}
+          name: MovieBox-Nixlek v${{ needs.check-version.outputs.version }}
+          body: ${{ steps.notes.outputs.notes }}
+          files: |
+            MovieBox-Nixlek_Windows_x64.zip
+            SHA256SUMS
