@@ -1,3 +1,9 @@
+## [0.1.33] - 2026-12-13
+
+### Fixed
+- Corrected the in-app updater to check the standalone MovieBox-Nixlek-Official repository.
+- Ensured the standalone repository metadata and Windows installer use the same release source.
+
 # Changelog
 
 ## [0.1.32] - 2026-12-13
