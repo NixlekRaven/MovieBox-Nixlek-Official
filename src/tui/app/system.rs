@@ -421,12 +421,20 @@ impl App {
                     }
                 }
                 crate::tui::state::SettingsCategory::Appearance => {
-                    if self.state.settings_selected_row == 0 {
-                        let next_theme = self.state.cycle_settings_theme(forward);
-                        let kind = crate::tui::theme::ThemeKind::parse(&next_theme);
-                        self.theme = crate::tui::theme::Theme::from_kind(kind);
-                        self.persist_config();
-                        self.state.dirty = true;
+                    match self.state.settings_selected_row {
+                        0 => {
+                            let next_theme = self.state.cycle_settings_theme(forward);
+                            let kind = crate::tui::theme::ThemeKind::parse(&next_theme);
+                            self.theme = crate::tui::theme::Theme::from_kind(kind);
+                            self.persist_config();
+                            self.state.dirty = true;
+                        }
+                        1 => {
+                            self.state.animations_enabled = !self.state.animations_enabled;
+                            self.persist_config();
+                            self.state.dirty = true;
+                        }
+                        _ => {}
                     }
                 }
                 crate::tui::state::SettingsCategory::StorageInfo => {}
@@ -562,6 +570,9 @@ impl App {
                         } else {
                             self.state.theme_list_state.select(Some(0));
                         }
+                    } else if self.state.settings_selected_row == 1 {
+                        self.state.animations_enabled = !self.state.animations_enabled;
+                        self.persist_config();
                     }
                 }
                 crate::tui::state::SettingsCategory::StorageInfo => {
