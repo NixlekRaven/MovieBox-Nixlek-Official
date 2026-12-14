@@ -671,8 +671,8 @@ impl App {
         use ratatui::layout::{Constraint, Direction, Layout};
         use ratatui::text::{Line, Span};
 
-        let width = area.width.min(76).max(40);
-        let height = area.height.min(15).max(9);
+        let width = area.width.min(76).max(1);
+        let height = area.height.min(15).max(1);
         let popup = Rect {
             x: area.x + area.width.saturating_sub(width) / 2,
             y: area.y + area.height.saturating_sub(height) / 2,
@@ -687,7 +687,7 @@ impl App {
         let inner = block.inner(popup);
         frame.render_widget(block, popup);
         let net = &self.state.network_snapshot;
-        let status = if net.connected { "ONLINE" } else if !net.adapter.is_empty() { "LIMITED" } else { "CHECKING" };
+        let status = if net.connected { "ONLINE" } else if !net.checked { "CHECKING" } else if !net.adapter.is_empty() { "LIMITED" } else { "OFFLINE" };
         let latency = net.latency_ms.map(|v| format!("{v} ms")).unwrap_or_else(|| "Unavailable".to_string());
         let adapter = if net.adapter.is_empty() { "Detecting network adapter..." } else { net.adapter.as_str() };
         let lines = vec![
