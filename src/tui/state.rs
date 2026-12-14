@@ -205,6 +205,7 @@ pub struct AppState {
     pub preview_loading: bool,
 
     pub tick_count: u64,
+    pub network_snapshot: crate::tui::network::NetworkSnapshot,
     pub poster_image: Option<std::sync::Arc<image::DynamicImage>>,
 
     pub show_theme_popup: bool,
@@ -381,6 +382,7 @@ impl Default for AppState {
             search_preview: None,
             preview_loading: false,
             tick_count: 0,
+            network_snapshot: crate::tui::network::NetworkSnapshot::default(),
             poster_image: None,
             active_theme_kind: String::new(),
             theme_is_auto: true,
