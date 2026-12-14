@@ -1441,7 +1441,7 @@ dependencies = [
 
 [[package]]
 name = "moviebox-nixlek"
-version = "0.1.35"
+version = "0.1.36"
 dependencies = [
  "base64 0.23.1",
  "crossterm",
