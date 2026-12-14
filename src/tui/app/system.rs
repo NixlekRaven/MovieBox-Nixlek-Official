@@ -4,6 +4,10 @@ use crate::tui::{action::Action, overlay::NotificationKind, state::Screen};
 impl App {
     pub(super) async fn handle_system(&mut self, action: Action) -> Option<()> {
         match action {
+            Action::NetworkStatsUpdated(snapshot) => {
+                self.state.network_snapshot = snapshot;
+                self.state.dirty = true;
+            }
             Action::Tick => {
                 let mut needs_redraw = (self.state.is_loading && self.state.tick_count % 5 == 0)
                     || self.state.tick_count < 15;
