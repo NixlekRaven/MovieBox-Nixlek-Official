@@ -51,14 +51,23 @@ impl NetworkMonitor {
 async fn read_interface_counters() -> Option<(String, u64, u64)> {
     let script = "$a=Get-NetAdapter | Where-Object {$_.Status -eq 'Up'} | Select-Object -First 1; if ($null -ne $a) {$s=Get-NetAdapterStatistics -Name $a.Name; [pscustomobject]@{Name=$a.Name;Rx=[int64]$s.ReceivedBytes;Tx=[int64]$s.SentBytes} | ConvertTo-Json -Compress}";
     let output = tokio::process::Command::new("powershell")
-        .args(["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", script])
+        .args([
+            "-NoProfile",
+            "-NonInteractive",
+            "-ExecutionPolicy",
+            "Bypass",
+            "-Command",
+            script,
+        ])
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::null())
         .kill_on_drop(true)
         .output()
         .await
         .ok()?;
-    if !output.status.success() { return None; }
+    if !output.status.success() {
+        return None;
+    }
     let value: serde_json::Value = serde_json::from_slice(&output.stdout).ok()?;
     Some((
         value.get("Name")?.as_str()?.to_string(),
@@ -76,9 +85,16 @@ async fn read_interface_counters() -> Option<(String, u64, u64)> {
     for line in text.lines().skip(2) {
         let (name, values) = line.split_once(':')?;
         let name = name.trim();
-        if name == "lo" { continue; }
-        let values: Vec<u64> = values.split_whitespace().filter_map(|v| v.parse().ok()).collect();
-        if values.len() < 9 { continue; }
+        if name == "lo" {
+            continue;
+        }
+        let values: Vec<u64> = values
+            .split_whitespace()
+            .filter_map(|v| v.parse().ok())
+            .collect();
+        if values.len() < 9 {
+            continue;
+        }
         rx = rx.saturating_add(values[0]);
         tx = tx.saturating_add(values[8]);
         names.push(name.to_string());
@@ -94,7 +110,12 @@ async fn read_interface_counters() -> Option<(String, u64, u64)> {
 async fn probe_latency() -> Option<u128> {
     let started = Instant::now();
     let address: std::net::SocketAddr = "1.1.1.1:443".parse().ok()?;
-    match tokio::time::timeout(Duration::from_millis(1200), tokio::net::TcpStream::connect(address)).await {
+    match tokio::time::timeout(
+        Duration::from_millis(1200),
+        tokio::net::TcpStream::connect(address),
+    )
+    .await
+    {
         Ok(Ok(_stream)) => Some(started.elapsed().as_millis()),
         _ => None,
     }
