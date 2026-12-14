@@ -953,8 +953,10 @@ fn render_search_bar(
         let modal_active = state.has_active_modal();
         let border_style = if modal_active {
             theme.muted
-        } else if state.input_mode == InputMode::Editing {
+        } else if state.input_mode == InputMode::Editing && state.tick_count % 8 < 4 {
             theme.border_focus
+        } else if state.input_mode == InputMode::Editing {
+            theme.accent
         } else {
             theme.surface1
         };
