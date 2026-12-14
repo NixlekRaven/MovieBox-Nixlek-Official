@@ -206,6 +206,7 @@ pub struct AppState {
 
     pub tick_count: u64,
     pub network_snapshot: crate::tui::network::NetworkSnapshot,
+    pub show_network_monitor: bool,
     pub poster_image: Option<std::sync::Arc<image::DynamicImage>>,
 
     pub show_theme_popup: bool,
@@ -383,6 +384,7 @@ impl Default for AppState {
             preview_loading: false,
             tick_count: 0,
             network_snapshot: crate::tui::network::NetworkSnapshot::default(),
+            show_network_monitor: false,
             poster_image: None,
             active_theme_kind: String::new(),
             theme_is_auto: true,
@@ -810,6 +812,7 @@ impl AppState {
             || self.show_browse_popup
             || self.show_provider_popup
             || self.show_settings_popup
+            || self.show_network_monitor
             || self.show_sources_popup
             || self.addon_manager_popup
             || self.tv_config_popup
