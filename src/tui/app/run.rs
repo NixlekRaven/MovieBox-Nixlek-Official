@@ -487,6 +487,7 @@ impl App {
 
             Action::Tick
             | Action::NetworkStatsUpdated(..)
+            | Action::ToggleNetworkMonitor
             | Action::FocusChange
             | Action::Resize(..)
             | Action::SwitchProvider(..)
@@ -645,6 +646,7 @@ impl App {
         self.draw_download_gauge(frame, download_area);
 
         self.draw_settings_modal(frame, area);
+        self.draw_network_monitor(frame, area);
         self.draw_sources_picker(frame, area);
         self.draw_theme_picker(frame, area);
         self.draw_player_picker(frame, area);
@@ -659,6 +661,48 @@ impl App {
             self.state.basic_terminal,
             self.state.download_progress.is_some(),
         );
+    }
+
+    fn draw_network_monitor(&self, frame: &mut Frame, area: Rect) {
+        if !self.state.show_network_monitor {
+            return;
+        }
+        use ratatui::widgets::{Block, Borders, Clear, Paragraph};
+        use ratatui::layout::{Constraint, Direction, Layout};
+        use ratatui::text::{Line, Span};
+
+        let width = area.width.min(76).max(40);
+        let height = area.height.min(15).max(9);
+        let popup = Rect {
+            x: area.x + area.width.saturating_sub(width) / 2,
+            y: area.y + area.height.saturating_sub(height) / 2,
+            width,
+            height,
+        };
+        frame.render_widget(Clear, popup);
+        let block = Block::default()
+            .title(" ◈ NIXLEK NETWORK MONITOR ")
+            .borders(Borders::ALL)
+            .border_style(self.theme.border_focus);
+        let inner = block.inner(popup);
+        frame.render_widget(block, popup);
+        let net = &self.state.network_snapshot;
+        let status = if net.connected { "ONLINE" } else if !net.adapter.is_empty() { "LIMITED" } else { "CHECKING" };
+        let latency = net.latency_ms.map(|v| format!("{v} ms")).unwrap_or_else(|| "Unavailable".to_string());
+        let adapter = if net.adapter.is_empty() { "Detecting network adapter..." } else { net.adapter.as_str() };
+        let lines = vec![
+            Line::from(vec![Span::styled(" CONNECTION  ", self.theme.subtext1), Span::styled(status, self.theme.success)]),
+            Line::from(vec![Span::styled(" ADAPTER     ", self.theme.subtext1), Span::styled(adapter, self.theme.text)]),
+            Line::from(vec![Span::styled(" LATENCY     ", self.theme.subtext1), Span::styled(latency, self.theme.text)]),
+            Line::from(vec![Span::styled(" DOWNLOAD    ", self.theme.subtext1), Span::styled(crate::tui::network::format_rate(net.received_bytes_per_sec), self.theme.text)]),
+            Line::from(vec![Span::styled(" UPLOAD      ", self.theme.subtext1), Span::styled(crate::tui::network::format_rate(net.sent_bytes_per_sec), self.theme.text)]),
+            Line::from(""),
+            Line::from(Span::styled("Updates every 2 seconds · Local adapter counters · No speed tests", self.theme.muted)),
+            Line::from(Span::styled("Press N or Esc to close", self.theme.accent)),
+        ];
+        let chunks = Layout::default().direction(Direction::Vertical)
+            .constraints([Constraint::Min(0)]).split(inner);
+        frame.render_widget(Paragraph::new(lines).wrap(ratatui::widgets::Wrap { trim: true }), chunks[0]);
     }
 
     pub fn split_main_and_download(area: ratatui::layout::Rect) -> [ratatui::layout::Rect; 2] {
