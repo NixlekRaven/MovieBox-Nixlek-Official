@@ -5,7 +5,9 @@ impl App {
     pub(super) async fn handle_system(&mut self, action: Action) -> Option<()> {
         match action {
             Action::NetworkStatsUpdated(snapshot) => {
-                let activity = snapshot.received_bytes_per_sec.saturating_add(snapshot.sent_bytes_per_sec);
+                let activity = snapshot
+                    .received_bytes_per_sec
+                    .saturating_add(snapshot.sent_bytes_per_sec);
                 if self.state.network_history.len() >= 36 {
                     self.state.network_history.pop_front();
                 }
