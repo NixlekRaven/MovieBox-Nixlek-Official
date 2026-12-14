@@ -679,8 +679,8 @@ impl App {
             return;
         }
         use ratatui::layout::{Constraint, Direction, Layout};
-        use ratatui::widgets::{Block, Borders, Clear, Paragraph};
         use ratatui::text::{Line, Span};
+        use ratatui::widgets::{Block, Borders, Clear, Paragraph};
 
         let width = area.width.min(76).max(1);
         let height = area.height.min(17).max(1);
