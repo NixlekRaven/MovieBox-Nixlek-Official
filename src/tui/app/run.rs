@@ -672,7 +672,7 @@ impl App {
         use ratatui::text::{Line, Span};
 
         let width = area.width.min(76).max(1);
-        let height = area.height.min(15).max(1);
+        let height = area.height.min(17).max(1);
         let popup = Rect {
             x: area.x + area.width.saturating_sub(width) / 2,
             y: area.y + area.height.saturating_sub(height) / 2,
@@ -698,12 +698,21 @@ impl App {
             Line::from(vec![Span::styled(" DOWNLOAD    ", self.theme.subtext1), Span::styled(crate::tui::network::format_rate(net.received_bytes_per_sec), self.theme.text)]),
             Line::from(vec![Span::styled(" UPLOAD      ", self.theme.subtext1), Span::styled(crate::tui::network::format_rate(net.sent_bytes_per_sec), self.theme.text)]),
             Line::from(""),
-            Line::from(Span::styled("Updates every 2 seconds · Local adapter counters · No speed tests", self.theme.muted)),
-            Line::from(Span::styled("Press N or Esc to close", self.theme.accent)),
+            Line::from(Span::styled("LIVE ACTIVITY", self.theme.title.add_modifier(ratatui::style::Modifier::BOLD))),
         ];
         let chunks = Layout::default().direction(Direction::Vertical)
-            .constraints([Constraint::Min(0)]).split(inner);
+            .constraints([Constraint::Length(7), Constraint::Length(3), Constraint::Min(1)])
+            .split(inner);
         frame.render_widget(Paragraph::new(lines).wrap(ratatui::widgets::Wrap { trim: true }), chunks[0]);
+        let graph: Vec<u64> = self.state.network_history.iter().copied().collect();
+        frame.render_widget(
+            ratatui::widgets::Sparkline::default().data(&graph).style(self.theme.accent),
+            chunks[1],
+        );
+        frame.render_widget(
+            Paragraph::new(Line::from(Span::styled("Updates every 2 seconds · Local adapter counters · No speed tests · N / Esc to close", self.theme.muted))),
+            chunks[2],
+        );
     }
 
     pub fn split_main_and_download(area: ratatui::layout::Rect) -> [ratatui::layout::Rect; 2] {
