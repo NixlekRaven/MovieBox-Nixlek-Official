@@ -209,10 +209,10 @@ impl App {
 
     fn draw_intro(&self, frame: &mut Frame, elapsed: Duration) {
         let area = frame.area();
-        let phase = (elapsed.as_millis() as u64 / 90) % 8;
+        let phase = if self.state.animations_enabled { (elapsed.as_millis() as u64 / 90) % 8 } else { 0 };
         let glow = [116_u8, 132, 150, 174, 190, 174, 150, 132][phase as usize];
         let accent = Color::Rgb(glow, 104, 238);
-        let progress = (elapsed.as_millis().min(3000) * 24 / 3000) as usize;
+        let progress = if self.state.animations_enabled { (elapsed.as_millis().min(3000) * 24 / 3000) as usize } else { 24 };
         let bar = format!("{}{}", "━".repeat(progress), "─".repeat(24 - progress));
 
         let chunks = Layout::default()
