@@ -83,6 +83,7 @@ pub fn build_help_columns(
 
     right.push(help_section_header("Commands & Shortcuts", theme));
     right.push(help_row("/settings", "Preferences & maintenance", theme));
+    right.push(help_row("n", "Open live Network Monitor", theme));
     if state.is_tv_mode {
         right.push(help_row("/config", "Manage TV playlist sources", theme));
         right.push(help_row("/list", "Browse all TV channels", theme));
