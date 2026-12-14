@@ -43,7 +43,10 @@ impl App {
             let mut monitor = crate::tui::network::NetworkMonitor::default();
             loop {
                 let snapshot = monitor.sample().await;
-                if network_sender.send(Action::NetworkStatsUpdated(snapshot)).is_err() {
+                if network_sender
+                    .send(Action::NetworkStatsUpdated(snapshot))
+                    .is_err()
+                {
                     break;
                 }
                 tokio::time::sleep(Duration::from_secs(2)).await;
@@ -209,10 +212,18 @@ impl App {
 
     fn draw_intro(&self, frame: &mut Frame, elapsed: Duration) {
         let area = frame.area();
-        let phase = if self.state.animations_enabled { (elapsed.as_millis() as u64 / 90) % 8 } else { 0 };
+        let phase = if self.state.animations_enabled {
+            (elapsed.as_millis() as u64 / 90) % 8
+        } else {
+            0
+        };
         let glow = [116_u8, 132, 150, 174, 190, 174, 150, 132][phase as usize];
         let accent = Color::Rgb(glow, 104, 238);
-        let progress = if self.state.animations_enabled { (elapsed.as_millis().min(3000) * 24 / 3000) as usize } else { 24 };
+        let progress = if self.state.animations_enabled {
+            (elapsed.as_millis().min(3000) * 24 / 3000) as usize
+        } else {
+            24
+        };
         let bar = format!("{}{}", "━".repeat(progress), "─".repeat(24 - progress));
 
         let chunks = Layout::default()
@@ -667,8 +678,8 @@ impl App {
         if !self.state.show_network_monitor {
             return;
         }
-        use ratatui::widgets::{Block, Borders, Clear, Paragraph};
         use ratatui::layout::{Constraint, Direction, Layout};
+        use ratatui::widgets::{Block, Borders, Clear, Paragraph};
         use ratatui::text::{Line, Span};
 
         let width = area.width.min(76).max(1);
@@ -687,26 +698,85 @@ impl App {
         let inner = block.inner(popup);
         frame.render_widget(block, popup);
         let net = &self.state.network_snapshot;
-        let status = if net.connected { "ONLINE" } else if !net.checked { "CHECKING" } else if !net.adapter.is_empty() { "LIMITED" } else { "OFFLINE" };
-        let status_style = if net.connected { self.theme.success } else if !net.checked { self.theme.muted } else if !net.adapter.is_empty() { self.theme.accent } else { self.theme.error };
-        let latency = net.latency_ms.map(|v| format!("{v} ms")).unwrap_or_else(|| "Unavailable".to_string());
-        let adapter = if net.adapter.is_empty() { "Detecting network adapter..." } else { net.adapter.as_str() };
+        let status = if net.connected {
+            "ONLINE"
+        } else if !net.checked {
+            "CHECKING"
+        } else if !net.adapter.is_empty() {
+            "LIMITED"
+        } else {
+            "OFFLINE"
+        };
+        let status_style = if net.connected {
+            self.theme.success
+        } else if !net.checked {
+            self.theme.muted
+        } else if !net.adapter.is_empty() {
+            self.theme.accent
+        } else {
+            self.theme.error
+        };
+        let latency = net
+            .latency_ms
+            .map(|v| format!("{v} ms"))
+            .unwrap_or_else(|| "Unavailable".to_string());
+        let adapter = if net.adapter.is_empty() {
+            "Detecting network adapter..."
+        } else {
+            net.adapter.as_str()
+        };
         let lines = vec![
-            Line::from(vec![Span::styled(" CONNECTION  ", self.theme.subtext1), Span::styled(status, status_style)]),
-            Line::from(vec![Span::styled(" ADAPTER     ", self.theme.subtext1), Span::styled(adapter, self.theme.text)]),
-            Line::from(vec![Span::styled(" LATENCY     ", self.theme.subtext1), Span::styled(latency, self.theme.text)]),
-            Line::from(vec![Span::styled(" DOWNLOAD    ", self.theme.subtext1), Span::styled(crate::tui::network::format_rate(net.received_bytes_per_sec), self.theme.text)]),
-            Line::from(vec![Span::styled(" UPLOAD      ", self.theme.subtext1), Span::styled(crate::tui::network::format_rate(net.sent_bytes_per_sec), self.theme.text)]),
+            Line::from(vec![
+                Span::styled(" CONNECTION  ", self.theme.subtext1),
+                Span::styled(status, status_style),
+            ]),
+            Line::from(vec![
+                Span::styled(" ADAPTER     ", self.theme.subtext1),
+                Span::styled(adapter, self.theme.text),
+            ]),
+            Line::from(vec![
+                Span::styled(" LATENCY     ", self.theme.subtext1),
+                Span::styled(latency, self.theme.text),
+            ]),
+            Line::from(vec![
+                Span::styled(" DOWNLOAD    ", self.theme.subtext1),
+                Span::styled(
+                    crate::tui::network::format_rate(net.received_bytes_per_sec),
+                    self.theme.text,
+                ),
+            ]),
+            Line::from(vec![
+                Span::styled(" UPLOAD      ", self.theme.subtext1),
+                Span::styled(
+                    crate::tui::network::format_rate(net.sent_bytes_per_sec),
+                    self.theme.text,
+                ),
+            ]),
             Line::from(""),
-            Line::from(Span::styled("LIVE ACTIVITY", self.theme.title.add_modifier(ratatui::style::Modifier::BOLD))),
+            Line::from(Span::styled(
+                "LIVE ACTIVITY",
+                self.theme
+                    .title
+                    .add_modifier(ratatui::style::Modifier::BOLD),
+            )),
         ];
-        let chunks = Layout::default().direction(Direction::Vertical)
-            .constraints([Constraint::Length(7), Constraint::Length(3), Constraint::Min(1)])
+        let chunks = Layout::default()
+            .direction(Direction::Vertical)
+            .constraints([
+                Constraint::Length(7),
+                Constraint::Length(3),
+                Constraint::Min(1),
+            ])
             .split(inner);
-        frame.render_widget(Paragraph::new(lines).wrap(ratatui::widgets::Wrap { trim: true }), chunks[0]);
+        frame.render_widget(
+            Paragraph::new(lines).wrap(ratatui::widgets::Wrap { trim: true }),
+            chunks[0],
+        );
         let graph: Vec<u64> = self.state.network_history.iter().copied().collect();
         frame.render_widget(
-            ratatui::widgets::Sparkline::default().data(&graph).style(self.theme.accent),
+            ratatui::widgets::Sparkline::default()
+                .data(&graph)
+                .style(self.theme.accent),
             chunks[1],
         );
         frame.render_widget(
