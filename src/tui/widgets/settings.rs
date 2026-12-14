@@ -1038,10 +1038,11 @@ mod tests {
             .join("\n");
 
         assert!(rendered.contains("Theme"));
+        assert!(rendered.contains("Interface Animations"));
 
         let popup = Rect::new(4, 4, 76, 17);
         let rows = settings_row_rects(popup, SettingsCategory::Appearance);
-        assert_eq!(rows.len(), 1);
+        assert_eq!(rows.len(), 2);
     }
 
     #[test]
