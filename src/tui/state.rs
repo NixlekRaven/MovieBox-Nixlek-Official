@@ -85,7 +85,7 @@ impl SettingsCategory {
         match self {
             Self::General => 3,
             Self::ContentModes => 3,
-            Self::Appearance => 1,
+            Self::Appearance => 2,
             Self::StorageInfo => 5,
         }
     }
@@ -206,6 +206,7 @@ pub struct AppState {
 
     pub tick_count: u64,
     pub network_snapshot: crate::tui::network::NetworkSnapshot,
+    pub animations_enabled: bool,
     pub network_history: std::collections::VecDeque<u64>,
     pub show_network_monitor: bool,
     pub poster_image: Option<std::sync::Arc<image::DynamicImage>>,
@@ -385,6 +386,7 @@ impl Default for AppState {
             preview_loading: false,
             tick_count: 0,
             network_snapshot: crate::tui::network::NetworkSnapshot::default(),
+            animations_enabled: true,
             network_history: std::collections::VecDeque::with_capacity(36),
             show_network_monitor: false,
             poster_image: None,
