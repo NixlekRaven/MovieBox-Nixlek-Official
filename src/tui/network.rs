@@ -34,13 +34,14 @@ impl NetworkMonitor {
         };
         self.previous = Some((received, sent, now));
         let latency_ms = probe_latency().await;
+        let available = !adapter.is_empty();
         NetworkSnapshot {
             adapter,
             received_bytes_per_sec: rx_rate.max(0.0) as u64,
             sent_bytes_per_sec: tx_rate.max(0.0) as u64,
             latency_ms,
             connected: latency_ms.is_some(),
-            available: !adapter.is_empty(),
+            available,
             checked: true,
         }
     }
