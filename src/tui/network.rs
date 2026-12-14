@@ -11,6 +11,7 @@ pub struct NetworkSnapshot {
     pub latency_ms: Option<u128>,
     pub connected: bool,
     pub available: bool,
+    pub checked: bool,
 }
 
 #[derive(Debug, Default)]
@@ -40,6 +41,7 @@ impl NetworkMonitor {
             latency_ms,
             connected: latency_ms.is_some(),
             available: !adapter.is_empty(),
+            checked: true,
         }
     }
 }
@@ -106,5 +108,17 @@ pub fn format_rate(bytes_per_sec: u64) -> String {
         format!("{:.0} KB/s", bytes_per_sec as f64 / KB as f64)
     } else {
         format!("{bytes_per_sec} B/s")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::format_rate;
+
+    #[test]
+    fn formats_network_rates_with_readable_units() {
+        assert_eq!(format_rate(512), "512 B/s");
+        assert_eq!(format_rate(2048), "2 KB/s");
+        assert_eq!(format_rate(1_572_864), "1.5 MB/s");
     }
 }
