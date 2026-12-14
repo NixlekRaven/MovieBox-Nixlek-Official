@@ -486,6 +486,7 @@ impl App {
             }
 
             Action::Tick
+            | Action::NetworkStatsUpdated(..)
             | Action::FocusChange
             | Action::Resize(..)
             | Action::SwitchProvider(..)
