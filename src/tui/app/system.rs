@@ -8,6 +8,10 @@ impl App {
                 self.state.network_snapshot = snapshot;
                 self.state.dirty = true;
             }
+            Action::ToggleNetworkMonitor => {
+                self.state.show_network_monitor = !self.state.show_network_monitor;
+                self.state.dirty = true;
+            }
             Action::Tick => {
                 let mut needs_redraw = (self.state.is_loading && self.state.tick_count % 5 == 0)
                     || self.state.tick_count < 15;
