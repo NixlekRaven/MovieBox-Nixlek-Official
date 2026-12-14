@@ -625,7 +625,8 @@ impl App {
                             );
                         }
                         4 => {
-                            const REPO_URL: &str = "https://github.com/NixlekRaven/MovieBox-Nixlek-Official";
+                            const REPO_URL: &str =
+                                "https://github.com/NixlekRaven/MovieBox-Nixlek-Official";
                             match crate::net::open_external_url(REPO_URL) {
                                 Ok(()) => {
                                     self.state.notify(
