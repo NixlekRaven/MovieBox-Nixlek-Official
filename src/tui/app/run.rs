@@ -5,8 +5,14 @@ use crate::tui::{
     event::EventHandler,
     state::{InputMode, Screen},
 };
-use ratatui::{Frame, layout::Rect};
-use std::time::Duration;
+use ratatui::{
+    Frame,
+    layout::{Alignment, Constraint, Direction, Layout, Rect},
+    style::{Color, Modifier, Style},
+    text::{Line, Span},
+    widgets::Paragraph,
+};
+use std::time::{Duration, Instant};
 
 enum ForcedProtocol {
     None,
@@ -27,6 +33,25 @@ impl App {
         }
 
         let mut events = EventHandler::new(Duration::from_millis(100));
+        // The NIXLEK splash is deliberately non-skippable; Ctrl+C remains available.
+        let intro_started = Instant::now();
+        let mut intro_finished = false;
+
+        // Poll local interface counters in the background; never run a speed test.
+        let network_sender = self.action_sender.clone();
+        tokio::spawn(async move {
+            let mut monitor = crate::tui::network::NetworkMonitor::default();
+            loop {
+                let snapshot = monitor.sample().await;
+                if network_sender
+                    .send(Action::NetworkStatsUpdated(snapshot))
+                    .is_err()
+                {
+                    break;
+                }
+                tokio::time::sleep(Duration::from_secs(2)).await;
+            }
+        });
 
         if self.state.active_provider == ProviderKind::MovieBox {
             let client = self.service.client.clone();
@@ -90,6 +115,10 @@ impl App {
         let mut last_window_title = String::new();
 
         loop {
+            if !intro_finished && intro_started.elapsed() >= Duration::from_secs(3) {
+                intro_finished = true;
+                self.state.dirty = true;
+            }
             let want_beam =
                 self.state.input_mode == InputMode::Editing && !self.state.basic_terminal;
             if want_beam != self.state.cursor_beam {
@@ -119,8 +148,15 @@ impl App {
                 self.state.clear_terminal_before_draw = false;
                 self.state.dirty = true;
             }
-            if self.state.dirty {
-                if let Err(err) = terminal.draw(|frame| self.draw(frame)) {
+            if self.state.dirty || !intro_finished {
+                let elapsed = intro_started.elapsed();
+                if let Err(err) = terminal.draw(|frame| {
+                    if intro_finished {
+                        self.draw(frame);
+                    } else {
+                        self.draw_intro(frame, elapsed);
+                    }
+                }) {
                     log::warn!("transient draw warning: {err}");
                 }
                 self.state.dirty = false;
@@ -128,11 +164,11 @@ impl App {
 
             tokio::select! {
                 Some(action) = events.next() => {
-                    if let Some(quit) = self.handle_action(action).await {
+                    if let Some(quit) = self.handle_startup_action(action, intro_finished).await {
                         return Ok(quit);
                     }
                     while let Ok(action) = events.try_recv() {
-                        if let Some(quit) = self.handle_action(action).await {
+                        if let Some(quit) = self.handle_startup_action(action, intro_finished).await {
                             return Ok(quit);
                         }
                     }
@@ -149,6 +185,82 @@ impl App {
                 }
             }
         }
+    }
+
+    async fn handle_startup_action(&mut self, action: Action, intro_finished: bool) -> Option<()> {
+        if intro_finished {
+            return self.handle_action(action).await;
+        }
+
+        match action {
+            Action::Quit => self.handle_action(Action::Quit).await,
+            Action::Key(key) => {
+                use crossterm::event::{KeyCode, KeyModifiers};
+                if key.code == KeyCode::Char('c') && key.modifiers.contains(KeyModifiers::CONTROL) {
+                    self.handle_action(Action::Quit).await
+                } else {
+                    None
+                }
+            }
+            // Keep terminal resizing and background service completions responsive
+            // while preventing the splash from being skipped by normal navigation.
+            Action::Resize(..) => self.handle_action(action).await,
+            Action::MouseClick(..) | Action::WheelScroll { .. } => None,
+            _ => self.handle_action(action).await,
+        }
+    }
+
+    fn draw_intro(&self, frame: &mut Frame, elapsed: Duration) {
+        let area = frame.area();
+        let phase = if self.state.animations_enabled {
+            (elapsed.as_millis() as u64 / 90) % 8
+        } else {
+            0
+        };
+        let glow = [116_u8, 132, 150, 174, 190, 174, 150, 132][phase as usize];
+        let accent = Color::Rgb(glow, 104, 238);
+        let progress = if self.state.animations_enabled {
+            (elapsed.as_millis().min(3000) * 24 / 3000) as usize
+        } else {
+            24
+        };
+        let bar = format!("{}{}", "━".repeat(progress), "─".repeat(24 - progress));
+
+        let chunks = Layout::default()
+            .direction(Direction::Vertical)
+            .constraints([
+                Constraint::Min(1),
+                Constraint::Length(7),
+                Constraint::Min(1),
+            ])
+            .split(area);
+        let lines = vec![
+            Line::from(""),
+            Line::from(Span::styled(
+                "N I X L E K",
+                Style::default().fg(accent).add_modifier(Modifier::BOLD),
+            )),
+            Line::from(Span::styled(
+                "━━━━━━━━━━━━━━━━━━━━━━━━",
+                Style::default().fg(Color::Rgb(82, 58, 112)),
+            )),
+            Line::from(Span::styled(
+                "MOVIEBOX",
+                Style::default()
+                    .fg(Color::Rgb(220, 198, 255))
+                    .add_modifier(Modifier::BOLD),
+            )),
+            Line::from(Span::styled(
+                "DEVELOPED BY NIXLEK",
+                Style::default().fg(Color::Rgb(160, 154, 184)),
+            )),
+            Line::from(""),
+            Line::from(Span::styled(bar, Style::default().fg(accent))),
+        ];
+        frame.render_widget(
+            Paragraph::new(lines).alignment(Alignment::Center),
+            chunks[1],
+        );
     }
 
     pub(super) async fn probe_terminal(&mut self) {
@@ -385,6 +497,8 @@ impl App {
             }
 
             Action::Tick
+            | Action::NetworkStatsUpdated(..)
+            | Action::ToggleNetworkMonitor
             | Action::FocusChange
             | Action::Resize(..)
             | Action::SwitchProvider(..)
@@ -543,6 +657,7 @@ impl App {
         self.draw_download_gauge(frame, download_area);
 
         self.draw_settings_modal(frame, area);
+        self.draw_network_monitor(frame, area);
         self.draw_sources_picker(frame, area);
         self.draw_theme_picker(frame, area);
         self.draw_player_picker(frame, area);
@@ -556,6 +671,117 @@ impl App {
             &self.theme,
             self.state.basic_terminal,
             self.state.download_progress.is_some(),
+        );
+    }
+
+    fn draw_network_monitor(&self, frame: &mut Frame, area: Rect) {
+        if !self.state.show_network_monitor {
+            return;
+        }
+        use ratatui::layout::{Constraint, Direction, Layout};
+        use ratatui::text::{Line, Span};
+        use ratatui::widgets::{Block, Borders, Clear, Paragraph};
+
+        let width = area.width.min(76).max(1);
+        let height = area.height.min(17).max(1);
+        let popup = Rect {
+            x: area.x + area.width.saturating_sub(width) / 2,
+            y: area.y + area.height.saturating_sub(height) / 2,
+            width,
+            height,
+        };
+        frame.render_widget(Clear, popup);
+        let block = Block::default()
+            .title(" ◈ NIXLEK NETWORK MONITOR ")
+            .borders(Borders::ALL)
+            .border_style(self.theme.border_focus);
+        let inner = block.inner(popup);
+        frame.render_widget(block, popup);
+        let net = &self.state.network_snapshot;
+        let status = if net.connected {
+            "ONLINE"
+        } else if !net.checked {
+            "CHECKING"
+        } else if !net.adapter.is_empty() {
+            "LIMITED"
+        } else {
+            "OFFLINE"
+        };
+        let status_style = if net.connected {
+            self.theme.success
+        } else if !net.checked {
+            self.theme.muted
+        } else if !net.adapter.is_empty() {
+            self.theme.accent
+        } else {
+            self.theme.error
+        };
+        let latency = net
+            .latency_ms
+            .map(|v| format!("{v} ms"))
+            .unwrap_or_else(|| "Unavailable".to_string());
+        let adapter = if net.adapter.is_empty() {
+            "Detecting network adapter..."
+        } else {
+            net.adapter.as_str()
+        };
+        let lines = vec![
+            Line::from(vec![
+                Span::styled(" CONNECTION  ", self.theme.subtext1),
+                Span::styled(status, status_style),
+            ]),
+            Line::from(vec![
+                Span::styled(" ADAPTER     ", self.theme.subtext1),
+                Span::styled(adapter, self.theme.text),
+            ]),
+            Line::from(vec![
+                Span::styled(" LATENCY     ", self.theme.subtext1),
+                Span::styled(latency, self.theme.text),
+            ]),
+            Line::from(vec![
+                Span::styled(" DOWNLOAD    ", self.theme.subtext1),
+                Span::styled(
+                    crate::tui::network::format_rate(net.received_bytes_per_sec),
+                    self.theme.text,
+                ),
+            ]),
+            Line::from(vec![
+                Span::styled(" UPLOAD      ", self.theme.subtext1),
+                Span::styled(
+                    crate::tui::network::format_rate(net.sent_bytes_per_sec),
+                    self.theme.text,
+                ),
+            ]),
+            Line::from(""),
+            Line::from(Span::styled(
+                "LIVE ACTIVITY",
+                self.theme
+                    .title
+                    .add_modifier(ratatui::style::Modifier::BOLD),
+            )),
+        ];
+        let chunks = Layout::default()
+            .direction(Direction::Vertical)
+            .constraints([
+                Constraint::Length(7),
+                Constraint::Length(3),
+                Constraint::Min(1),
+            ])
+            .split(inner);
+        frame.render_widget(
+            Paragraph::new(lines).wrap(ratatui::widgets::Wrap { trim: true }),
+            chunks[0],
+        );
+        let graph: Vec<u64> = self.state.network_history.iter().copied().collect();
+        frame.render_widget(
+            ratatui::widgets::Sparkline::default()
+                .data(&graph)
+                .style(self.theme.accent),
+            chunks[1],
+        );
+        frame.render_widget(
+            Paragraph::new(Line::from(Span::styled("Updates every 2 seconds · Local adapter counters · No speed tests · N / Esc to close", self.theme.muted))),
+            chunks[2],
         );
     }
 

@@ -2,6 +2,8 @@
 pub enum Action {
     FocusChange,
     Tick,
+    NetworkStatsUpdated(crate::tui::network::NetworkSnapshot),
+    ToggleNetworkMonitor,
     Key(crossterm::event::KeyEvent),
     MouseClick(u16, u16),
     Quit,

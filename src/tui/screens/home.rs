@@ -953,8 +953,13 @@ fn render_search_bar(
         let modal_active = state.has_active_modal();
         let border_style = if modal_active {
             theme.muted
-        } else if state.input_mode == InputMode::Editing {
+        } else if state.animations_enabled
+            && state.input_mode == InputMode::Editing
+            && state.tick_count % 8 < 4
+        {
             theme.border_focus
+        } else if state.animations_enabled && state.input_mode == InputMode::Editing {
+            theme.accent
         } else {
             theme.surface1
         };
@@ -1357,6 +1362,16 @@ fn home_bottom_bar_spans(
     }
 
     bar_spans.push(Span::styled("[", bracket_style));
+    bar_spans.push(Span::styled("n", shortcut_style));
+    bar_spans.push(Span::styled("]", bracket_style));
+    if !compact_tabs {
+        bar_spans.push(Span::styled(" Network", text_style));
+        bar_spans.push(Span::raw("  "));
+    } else {
+        bar_spans.push(Span::raw(" "));
+    }
+
+    bar_spans.push(Span::styled("[", bracket_style));
     bar_spans.push(Span::styled("?", shortcut_style));
     bar_spans.push(Span::styled("]", bracket_style));
     if !compact_tabs {
@@ -1514,6 +1529,65 @@ pub fn draw(frame: &mut Frame, area: Rect, state: &mut AppState, theme: &Theme) 
         }
         let bar_spans = home_bottom_bar_spans(state, theme, area.width, modal_active);
         let bottom_bar_area = vertical_chunks[rows.mode_row];
+
+        // Compact live network strip, kept separate from the existing keyboard footer.
+        if area.width >= 76 && area.height >= 26 && bottom_bar_area.y > area.y {
+            let net = &state.network_snapshot;
+            let status = if net.connected {
+                "ONLINE"
+            } else if !net.checked {
+                "CHECKING"
+            } else if !net.adapter.is_empty() {
+                "LIMITED"
+            } else {
+                "OFFLINE"
+            };
+            let status_style = if net.connected {
+                theme.success
+            } else if !net.checked {
+                theme.muted
+            } else if !net.adapter.is_empty() {
+                theme.accent
+            } else {
+                theme.error
+            };
+            let mut spans = vec![
+                Span::styled(" ◈ NETWORK ", theme.title.add_modifier(Modifier::BOLD)),
+                Span::styled(status, status_style.add_modifier(Modifier::BOLD)),
+                Span::styled("   ↓ ", theme.subtext1),
+                Span::styled(
+                    crate::tui::network::format_rate(net.received_bytes_per_sec),
+                    theme.text,
+                ),
+                Span::styled("   ↑ ", theme.subtext1),
+                Span::styled(
+                    crate::tui::network::format_rate(net.sent_bytes_per_sec),
+                    theme.text,
+                ),
+                Span::styled("   ◷ ", theme.subtext1),
+                Span::styled(
+                    net.latency_ms
+                        .map(|ms| format!("{ms} ms"))
+                        .unwrap_or_else(|| "—".to_string()),
+                    theme.text,
+                ),
+            ];
+            if area.width >= 112 && !net.adapter.is_empty() {
+                spans.push(Span::styled("   │  ", theme.overlay0));
+                spans.push(Span::styled(net.adapter.as_str(), theme.subtext1));
+            }
+            let network_area = Rect {
+                x: area.x,
+                y: bottom_bar_area.y.saturating_sub(1),
+                width: area.width,
+                height: 1,
+            };
+            frame.render_widget(
+                Paragraph::new(Line::from(spans)).alignment(Alignment::Center),
+                network_area,
+            );
+        }
+
         frame.render_widget(
             Paragraph::new(Line::from(bar_spans)).alignment(Alignment::Center),
             bottom_bar_area,

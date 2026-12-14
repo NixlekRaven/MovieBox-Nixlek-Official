@@ -1,0 +1,146 @@
+//! Lightweight local network telemetry for the terminal UI.
+//! Reads OS interface byte counters; it never runs an internet speed test.
+
+use std::time::{Duration, Instant};
+
+#[derive(Debug, Clone, Default)]
+pub struct NetworkSnapshot {
+    pub adapter: String,
+    pub received_bytes_per_sec: u64,
+    pub sent_bytes_per_sec: u64,
+    pub latency_ms: Option<u128>,
+    pub connected: bool,
+    pub available: bool,
+    pub checked: bool,
+}
+
+#[derive(Debug, Default)]
+pub struct NetworkMonitor {
+    previous: Option<(u64, u64, Instant)>,
+}
+
+impl NetworkMonitor {
+    pub async fn sample(&mut self) -> NetworkSnapshot {
+        let (adapter, received, sent) = read_interface_counters().await.unwrap_or_default();
+        let now = Instant::now();
+        let (rx_rate, tx_rate) = if let Some((old_rx, old_tx, old_at)) = self.previous {
+            let elapsed = now.duration_since(old_at).as_secs_f64().max(0.001);
+            (
+                received.saturating_sub(old_rx) as f64 / elapsed,
+                sent.saturating_sub(old_tx) as f64 / elapsed,
+            )
+        } else {
+            (0.0, 0.0)
+        };
+        self.previous = Some((received, sent, now));
+        let latency_ms = probe_latency().await;
+        let available = !adapter.is_empty();
+        NetworkSnapshot {
+            adapter,
+            received_bytes_per_sec: rx_rate.max(0.0) as u64,
+            sent_bytes_per_sec: tx_rate.max(0.0) as u64,
+            latency_ms,
+            connected: latency_ms.is_some(),
+            available,
+            checked: true,
+        }
+    }
+}
+
+#[cfg(target_os = "windows")]
+async fn read_interface_counters() -> Option<(String, u64, u64)> {
+    let script = "$a=Get-NetAdapter | Where-Object {$_.Status -eq 'Up'} | Select-Object -First 1; if ($null -ne $a) {$s=Get-NetAdapterStatistics -Name $a.Name; [pscustomobject]@{Name=$a.Name;Rx=[int64]$s.ReceivedBytes;Tx=[int64]$s.SentBytes} | ConvertTo-Json -Compress}";
+    let output = tokio::process::Command::new("powershell")
+        .args([
+            "-NoProfile",
+            "-NonInteractive",
+            "-ExecutionPolicy",
+            "Bypass",
+            "-Command",
+            script,
+        ])
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::null())
+        .kill_on_drop(true)
+        .output()
+        .await
+        .ok()?;
+    if !output.status.success() {
+        return None;
+    }
+    let value: serde_json::Value = serde_json::from_slice(&output.stdout).ok()?;
+    Some((
+        value.get("Name")?.as_str()?.to_string(),
+        value.get("Rx")?.as_u64()?,
+        value.get("Tx")?.as_u64()?,
+    ))
+}
+
+#[cfg(target_os = "linux")]
+async fn read_interface_counters() -> Option<(String, u64, u64)> {
+    let text = tokio::fs::read_to_string("/proc/net/dev").await.ok()?;
+    let mut rx = 0_u64;
+    let mut tx = 0_u64;
+    let mut names = Vec::new();
+    for line in text.lines().skip(2) {
+        let (name, values) = line.split_once(':')?;
+        let name = name.trim();
+        if name == "lo" {
+            continue;
+        }
+        let values: Vec<u64> = values
+            .split_whitespace()
+            .filter_map(|v| v.parse().ok())
+            .collect();
+        if values.len() < 9 {
+            continue;
+        }
+        rx = rx.saturating_add(values[0]);
+        tx = tx.saturating_add(values[8]);
+        names.push(name.to_string());
+    }
+    Some((names.join(", "), rx, tx))
+}
+
+#[cfg(not(any(target_os = "windows", target_os = "linux")))]
+async fn read_interface_counters() -> Option<(String, u64, u64)> {
+    None
+}
+
+async fn probe_latency() -> Option<u128> {
+    let started = Instant::now();
+    let address: std::net::SocketAddr = "1.1.1.1:443".parse().ok()?;
+    match tokio::time::timeout(
+        Duration::from_millis(1200),
+        tokio::net::TcpStream::connect(address),
+    )
+    .await
+    {
+        Ok(Ok(_stream)) => Some(started.elapsed().as_millis()),
+        _ => None,
+    }
+}
+
+pub fn format_rate(bytes_per_sec: u64) -> String {
+    const KB: u64 = 1024;
+    const MB: u64 = KB * 1024;
+    if bytes_per_sec >= MB {
+        format!("{:.1} MB/s", bytes_per_sec as f64 / MB as f64)
+    } else if bytes_per_sec >= KB {
+        format!("{:.0} KB/s", bytes_per_sec as f64 / KB as f64)
+    } else {
+        format!("{bytes_per_sec} B/s")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::format_rate;
+
+    #[test]
+    fn formats_network_rates_with_readable_units() {
+        assert_eq!(format_rate(512), "512 B/s");
+        assert_eq!(format_rate(2048), "2 KB/s");
+        assert_eq!(format_rate(1_572_864), "1.5 MB/s");
+    }
+}

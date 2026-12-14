@@ -4,9 +4,27 @@ use crate::tui::{action::Action, overlay::NotificationKind, state::Screen};
 impl App {
     pub(super) async fn handle_system(&mut self, action: Action) -> Option<()> {
         match action {
+            Action::NetworkStatsUpdated(snapshot) => {
+                let activity = snapshot
+                    .received_bytes_per_sec
+                    .saturating_add(snapshot.sent_bytes_per_sec);
+                if self.state.network_history.len() >= 36 {
+                    self.state.network_history.pop_front();
+                }
+                self.state.network_history.push_back(activity);
+                self.state.network_snapshot = snapshot;
+                self.state.dirty = true;
+            }
+            Action::ToggleNetworkMonitor => {
+                self.state.show_network_monitor = !self.state.show_network_monitor;
+                self.state.dirty = true;
+            }
             Action::Tick => {
                 let mut needs_redraw = (self.state.is_loading && self.state.tick_count % 5 == 0)
-                    || self.state.tick_count < 15;
+                    || self.state.tick_count < 15
+                    || (self.state.animations_enabled
+                        && self.state.input_mode == crate::tui::state::InputMode::Editing
+                        && self.state.tick_count % 4 == 0);
                 self.state.tick_count = self.state.tick_count.wrapping_add(1);
                 if !self.state.notifications.is_empty() {
                     needs_redraw = true;
@@ -406,12 +424,20 @@ impl App {
                     }
                 }
                 crate::tui::state::SettingsCategory::Appearance => {
-                    if self.state.settings_selected_row == 0 {
-                        let next_theme = self.state.cycle_settings_theme(forward);
-                        let kind = crate::tui::theme::ThemeKind::parse(&next_theme);
-                        self.theme = crate::tui::theme::Theme::from_kind(kind);
-                        self.persist_config();
-                        self.state.dirty = true;
+                    match self.state.settings_selected_row {
+                        0 => {
+                            let next_theme = self.state.cycle_settings_theme(forward);
+                            let kind = crate::tui::theme::ThemeKind::parse(&next_theme);
+                            self.theme = crate::tui::theme::Theme::from_kind(kind);
+                            self.persist_config();
+                            self.state.dirty = true;
+                        }
+                        1 => {
+                            self.state.animations_enabled = !self.state.animations_enabled;
+                            self.persist_config();
+                            self.state.dirty = true;
+                        }
+                        _ => {}
                     }
                 }
                 crate::tui::state::SettingsCategory::StorageInfo => {}
@@ -547,6 +573,9 @@ impl App {
                         } else {
                             self.state.theme_list_state.select(Some(0));
                         }
+                    } else if self.state.settings_selected_row == 1 {
+                        self.state.animations_enabled = !self.state.animations_enabled;
+                        self.persist_config();
                     }
                 }
                 crate::tui::state::SettingsCategory::StorageInfo => {
@@ -596,7 +625,8 @@ impl App {
                             );
                         }
                         4 => {
-                            const REPO_URL: &str = "https://github.com/NixlekRaven/MovieBox-Nixlek";
+                            const REPO_URL: &str =
+                                "https://github.com/NixlekRaven/MovieBox-Nixlek-Official";
                             match crate::net::open_external_url(REPO_URL) {
                                 Ok(()) => {
                                     self.state.notify(

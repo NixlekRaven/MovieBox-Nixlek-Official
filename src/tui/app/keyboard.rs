@@ -12,6 +12,20 @@ impl App {
         if self.state.is_updating {
             return None;
         }
+        if self.state.show_network_monitor {
+            if key.code == KeyCode::Char('c') && key.modifiers.contains(KeyModifiers::CONTROL) {
+                self.action_sender.send(Action::Quit).ok();
+                return None;
+            }
+            match key.code {
+                KeyCode::Esc | KeyCode::Char('n') | KeyCode::Char('N') => {
+                    self.state.show_network_monitor = false;
+                    self.state.dirty = true;
+                }
+                _ => {}
+            }
+            return None;
+        }
         if self.state.show_help {
             match key.code {
                 KeyCode::Up => {
@@ -948,6 +962,9 @@ impl App {
                         }
                         KeyCode::Char('?') => {
                             self.action_sender.send(Action::ToggleHelp).ok();
+                        }
+                        KeyCode::Char('n') | KeyCode::Char('N') => {
+                            self.action_sender.send(Action::ToggleNetworkMonitor).ok();
                         }
                         KeyCode::Char('q') => {
                             self.action_sender.send(Action::Quit).ok();

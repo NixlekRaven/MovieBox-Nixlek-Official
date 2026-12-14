@@ -555,9 +555,8 @@ fn render_content_modes_settings(frame: &mut Frame, area: Rect, state: &AppState
 }
 
 fn render_appearance_settings(frame: &mut Frame, area: Rect, state: &AppState, theme: &Theme) {
-    let row_rects = settings_row_rects_in_area(area, 1);
+    let row_rects = settings_row_rects_in_area(area, 2);
     let has_active_popup = has_active_settings_popup(state);
-
     let theme_name = if state.active_theme_kind.is_empty() {
         "Mocha"
     } else {
@@ -587,6 +586,28 @@ fn render_appearance_settings(frame: &mut Frame, area: Rect, state: &AppState, t
                 is_selected,
                 has_active_popup,
                 label: "Theme",
+                value_spans,
+            },
+            theme,
+            state.basic_terminal,
+        );
+    }
+
+    if let Some(&row_area) = row_rects.get(1) {
+        let is_selected = state.settings_selected_row == 1;
+        let value_spans = on_off_spans(
+            state.animations_enabled,
+            has_active_popup,
+            theme,
+            state.basic_terminal,
+        );
+        render_row(
+            frame,
+            row_area,
+            SettingRow {
+                is_selected,
+                has_active_popup,
+                label: "Interface Animations",
                 value_spans,
             },
             theme,
@@ -1045,10 +1066,11 @@ mod tests {
             .join("\n");
 
         assert!(rendered.contains("Theme"));
+        assert!(rendered.contains("Interface Animations"));
 
         let popup = Rect::new(4, 4, 76, 17);
         let rows = settings_row_rects(popup, SettingsCategory::Appearance);
-        assert_eq!(rows.len(), 1);
+        assert_eq!(rows.len(), 2);
     }
 
     #[test]
