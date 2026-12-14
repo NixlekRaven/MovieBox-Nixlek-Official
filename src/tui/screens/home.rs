@@ -1518,8 +1518,8 @@ pub fn draw(frame: &mut Frame, area: Rect, state: &mut AppState, theme: &Theme) 
         // Compact live network strip, kept separate from the existing keyboard footer.
         if area.width >= 76 && area.height >= 26 && bottom_bar_area.y > area.y {
             let net = &state.network_snapshot;
-            let status = if net.connected { "ONLINE" } else if !net.adapter.is_empty() { "LIMITED" } else { "CHECKING" };
-            let status_style = if net.connected { theme.success } else if !net.adapter.is_empty() { theme.accent } else { theme.muted };
+            let status = if net.connected { "ONLINE" } else if !net.checked { "CHECKING" } else if !net.adapter.is_empty() { "LIMITED" } else { "OFFLINE" };
+            let status_style = if net.connected { theme.success } else if !net.checked { theme.muted } else if !net.adapter.is_empty() { theme.accent } else { theme.error };
             let mut spans = vec![
                 Span::styled(" ◈ NETWORK ", theme.title.add_modifier(Modifier::BOLD)),
                 Span::styled(status, status_style.add_modifier(Modifier::BOLD)),
