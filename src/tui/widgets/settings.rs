@@ -567,24 +567,52 @@ fn render_appearance_settings(frame: &mut Frame, area: Rect, state: &AppState, t
         let is_selected = state.settings_selected_row == 0;
         let mut value_spans = vec![Span::styled(
             format!("{theme_name}  "),
-            if has_active_popup { theme.muted } else { theme.accent.add_modifier(Modifier::BOLD) },
+            if has_active_popup {
+                theme.muted
+            } else {
+                theme.accent.add_modifier(Modifier::BOLD)
+            },
         )];
         if !has_active_popup {
-            value_spans.extend(Theme::palette_swatch_spans(theme_name, state.basic_terminal));
+            value_spans.extend(Theme::palette_swatch_spans(
+                theme_name,
+                state.basic_terminal,
+            ));
         }
-        render_row(frame, row_area, SettingRow {
-            is_selected, has_active_popup, label: "Theme", value_spans,
-        }, theme, state.basic_terminal);
+        render_row(
+            frame,
+            row_area,
+            SettingRow {
+                is_selected,
+                has_active_popup,
+                label: "Theme",
+                value_spans,
+            },
+            theme,
+            state.basic_terminal,
+        );
     }
 
     if let Some(&row_area) = row_rects.get(1) {
         let is_selected = state.settings_selected_row == 1;
         let value_spans = on_off_spans(
-            state.animations_enabled, has_active_popup, theme, state.basic_terminal,
+            state.animations_enabled,
+            has_active_popup,
+            theme,
+            state.basic_terminal,
         );
-        render_row(frame, row_area, SettingRow {
-            is_selected, has_active_popup, label: "Interface Animations", value_spans,
-        }, theme, state.basic_terminal);
+        render_row(
+            frame,
+            row_area,
+            SettingRow {
+                is_selected,
+                has_active_popup,
+                label: "Interface Animations",
+                value_spans,
+            },
+            theme,
+            state.basic_terminal,
+        );
     }
 }
 
