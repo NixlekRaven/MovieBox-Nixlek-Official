@@ -4,6 +4,7 @@ pub mod commands;
 pub use crate::config;
 pub mod event;
 pub mod overlay;
+pub mod network;
 pub use crate::player;
 pub mod state;
 pub mod terminal;
