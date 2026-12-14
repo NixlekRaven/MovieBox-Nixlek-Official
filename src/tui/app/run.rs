@@ -37,6 +37,19 @@ impl App {
         let intro_started = Instant::now();
         let mut intro_finished = false;
 
+        // Poll local interface counters in the background; never run a speed test.
+        let network_sender = self.action_sender.clone();
+        tokio::spawn(async move {
+            let mut monitor = crate::tui::network::NetworkMonitor::default();
+            loop {
+                let snapshot = monitor.sample().await;
+                if network_sender.send(Action::NetworkStatsUpdated(snapshot)).is_err() {
+                    break;
+                }
+                tokio::time::sleep(Duration::from_secs(2)).await;
+            }
+        });
+
         if self.state.active_provider == ProviderKind::MovieBox {
             let client = self.service.client.clone();
             tokio::spawn(async move {
