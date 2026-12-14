@@ -92,7 +92,7 @@ async fn read_interface_counters() -> Option<(String, u64, u64)> {
 
 async fn probe_latency() -> Option<u128> {
     let started = Instant::now();
-    let address = "1.1.1.1:443".parse().ok()?;
+    let address: std::net::SocketAddr = "1.1.1.1:443".parse().ok()?;
     match tokio::time::timeout(Duration::from_millis(1200), tokio::net::TcpStream::connect(address)).await {
         Ok(Ok(_stream)) => Some(started.elapsed().as_millis()),
         _ => None,
