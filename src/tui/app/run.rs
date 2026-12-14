@@ -5,8 +5,14 @@ use crate::tui::{
     event::EventHandler,
     state::{InputMode, Screen},
 };
-use ratatui::{Frame, layout::Rect};
-use std::time::Duration;
+use ratatui::{
+    Frame,
+    layout::{Alignment, Constraint, Direction, Layout, Rect},
+    style::{Color, Modifier, Style},
+    text::{Line, Span},
+    widgets::Paragraph,
+};
+use std::time::{Duration, Instant};
 
 enum ForcedProtocol {
     None,
@@ -27,6 +33,9 @@ impl App {
         }
 
         let mut events = EventHandler::new(Duration::from_millis(100));
+        // The NIXLEK splash is deliberately non-skippable; Ctrl+C remains available.
+        let intro_started = Instant::now();
+        let mut intro_finished = false;
 
         if self.state.active_provider == ProviderKind::MovieBox {
             let client = self.service.client.clone();
@@ -90,6 +99,10 @@ impl App {
         let mut last_window_title = String::new();
 
         loop {
+            if !intro_finished && intro_started.elapsed() >= Duration::from_secs(3) {
+                intro_finished = true;
+                self.state.dirty = true;
+            }
             let want_beam =
                 self.state.input_mode == InputMode::Editing && !self.state.basic_terminal;
             if want_beam != self.state.cursor_beam {
@@ -119,8 +132,15 @@ impl App {
                 self.state.clear_terminal_before_draw = false;
                 self.state.dirty = true;
             }
-            if self.state.dirty {
-                if let Err(err) = terminal.draw(|frame| self.draw(frame)) {
+            if self.state.dirty || !intro_finished {
+                let elapsed = intro_started.elapsed();
+                if let Err(err) = terminal.draw(|frame| {
+                    if intro_finished {
+                        self.draw(frame);
+                    } else {
+                        self.draw_intro(frame, elapsed);
+                    }
+                }) {
                     log::warn!("transient draw warning: {err}");
                 }
                 self.state.dirty = false;
@@ -128,11 +148,11 @@ impl App {
 
             tokio::select! {
                 Some(action) = events.next() => {
-                    if let Some(quit) = self.handle_action(action).await {
+                    if let Some(quit) = self.handle_startup_action(action, intro_finished).await {
                         return Ok(quit);
                     }
                     while let Ok(action) = events.try_recv() {
-                        if let Some(quit) = self.handle_action(action).await {
+                        if let Some(quit) = self.handle_startup_action(action, intro_finished).await {
                             return Ok(quit);
                         }
                     }
@@ -149,6 +169,74 @@ impl App {
                 }
             }
         }
+    }
+
+    async fn handle_startup_action(&mut self, action: Action, intro_finished: bool) -> Option<()> {
+        if intro_finished {
+            return self.handle_action(action).await;
+        }
+
+        match action {
+            Action::Quit => self.handle_action(Action::Quit).await,
+            Action::Key(key) => {
+                use crossterm::event::{KeyCode, KeyModifiers};
+                if key.code == KeyCode::Char('c') && key.modifiers.contains(KeyModifiers::CONTROL) {
+                    self.handle_action(Action::Quit).await
+                } else {
+                    None
+                }
+            }
+            // Keep terminal resizing and background service completions responsive
+            // while preventing the splash from being skipped by normal navigation.
+            Action::Resize(..) => self.handle_action(action).await,
+            Action::MouseClick(..) | Action::WheelScroll { .. } => None,
+            _ => self.handle_action(action).await,
+        }
+    }
+
+    fn draw_intro(&self, frame: &mut Frame, elapsed: Duration) {
+        let area = frame.area();
+        let phase = (elapsed.as_millis() as u64 / 90) % 8;
+        let glow = [116_u8, 132, 150, 174, 190, 174, 150, 132][phase as usize];
+        let accent = Color::Rgb(glow, 104, 238);
+        let progress = (elapsed.as_millis().min(3000) * 24 / 3000) as usize;
+        let bar = format!("{}{}", "━".repeat(progress), "─".repeat(24 - progress));
+
+        let chunks = Layout::default()
+            .direction(Direction::Vertical)
+            .constraints([
+                Constraint::Min(1),
+                Constraint::Length(7),
+                Constraint::Min(1),
+            ])
+            .split(area);
+        let lines = vec![
+            Line::from(""),
+            Line::from(Span::styled(
+                "N I X L E K",
+                Style::default().fg(accent).add_modifier(Modifier::BOLD),
+            )),
+            Line::from(Span::styled(
+                "━━━━━━━━━━━━━━━━━━━━━━━━",
+                Style::default().fg(Color::Rgb(82, 58, 112)),
+            )),
+            Line::from(Span::styled(
+                "MOVIEBOX",
+                Style::default()
+                    .fg(Color::Rgb(220, 198, 255))
+                    .add_modifier(Modifier::BOLD),
+            )),
+            Line::from(Span::styled(
+                "DEVELOPED BY NIXLEK",
+                Style::default().fg(Color::Rgb(160, 154, 184)),
+            )),
+            Line::from(""),
+            Line::from(Span::styled(bar, Style::default().fg(accent))),
+        ];
+        frame.render_widget(
+            Paragraph::new(lines).alignment(Alignment::Center),
+            chunks[1],
+        );
     }
 
     pub(super) async fn probe_terminal(&mut self) {
