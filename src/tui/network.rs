@@ -25,7 +25,7 @@ impl NetworkMonitor {
         let (rx_rate, tx_rate) = if let Some((old_rx, old_tx, old_at)) = self.previous {
             let elapsed = now.duration_since(old_at).as_secs_f64().max(0.001);
             (
-                received.saturating_sub(old_rx).checked_div(1).unwrap_or(0) as f64 / elapsed,
+                received.saturating_sub(old_rx) as f64 / elapsed,
                 sent.saturating_sub(old_tx) as f64 / elapsed,
             )
         } else {
@@ -39,7 +39,7 @@ impl NetworkMonitor {
             sent_bytes_per_sec: tx_rate.max(0.0) as u64,
             latency_ms,
             connected: latency_ms.is_some(),
-            available: received > 0 || sent > 0,
+            available: !adapter.is_empty(),
         }
     }
 }
