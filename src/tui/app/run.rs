@@ -688,10 +688,11 @@ impl App {
         frame.render_widget(block, popup);
         let net = &self.state.network_snapshot;
         let status = if net.connected { "ONLINE" } else if !net.checked { "CHECKING" } else if !net.adapter.is_empty() { "LIMITED" } else { "OFFLINE" };
+        let status_style = if net.connected { self.theme.success } else if !net.checked { self.theme.muted } else if !net.adapter.is_empty() { self.theme.accent } else { self.theme.error };
         let latency = net.latency_ms.map(|v| format!("{v} ms")).unwrap_or_else(|| "Unavailable".to_string());
         let adapter = if net.adapter.is_empty() { "Detecting network adapter..." } else { net.adapter.as_str() };
         let lines = vec![
-            Line::from(vec![Span::styled(" CONNECTION  ", self.theme.subtext1), Span::styled(status, self.theme.success)]),
+            Line::from(vec![Span::styled(" CONNECTION  ", self.theme.subtext1), Span::styled(status, status_style)]),
             Line::from(vec![Span::styled(" ADAPTER     ", self.theme.subtext1), Span::styled(adapter, self.theme.text)]),
             Line::from(vec![Span::styled(" LATENCY     ", self.theme.subtext1), Span::styled(latency, self.theme.text)]),
             Line::from(vec![Span::styled(" DOWNLOAD    ", self.theme.subtext1), Span::styled(crate::tui::network::format_rate(net.received_bytes_per_sec), self.theme.text)]),
