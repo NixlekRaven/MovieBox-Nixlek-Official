@@ -1357,6 +1357,16 @@ fn home_bottom_bar_spans(
     }
 
     bar_spans.push(Span::styled("[", bracket_style));
+    bar_spans.push(Span::styled("n", shortcut_style));
+    bar_spans.push(Span::styled("]", bracket_style));
+    if !compact_tabs {
+        bar_spans.push(Span::styled(" Network", text_style));
+        bar_spans.push(Span::raw("  "));
+    } else {
+        bar_spans.push(Span::raw(" "));
+    }
+
+    bar_spans.push(Span::styled("[", bracket_style));
     bar_spans.push(Span::styled("?", shortcut_style));
     bar_spans.push(Span::styled("]", bracket_style));
     if !compact_tabs {
