@@ -49,8 +49,10 @@ iina-cli --keep-running --no-stdin --mpv-autofit=WxH [OPTIONS] <url>
 ```bash
 termux-open --chooser --content-type video/* <url>
 ```
-- Opens the system app chooser, delegating playback to installed Android players (VLC, MX Player, Just Player, mpv-android).
-- Subtitles are saved to shared storage (`~/storage/downloads/moviebox_subs`) and passed via intent extras, or served over the local `StreamRelay` loopback proxy (`http://127.0.0.1:<port>/sub/...`) when shared storage is unavailable.
+- Opens Android's app chooser and delegates playback to installed Android players (VLC, MX Player, Just Player, or mpv-android).
+- Install the Termux termux-tools package so termux-open is available. MovieBox detects it automatically.
+- Subtitles are saved to shared storage (~/storage/downloads/moviebox_subs) and passed via intent extras, or served over the local StreamRelay loopback proxy when shared storage is unavailable.
+- Android intents may not preserve every custom HTTP header. If a provider requires special headers, playback compatibility depends on the selected Android player.
 
 ## Watch History & Resume
 
