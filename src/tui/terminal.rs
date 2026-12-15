@@ -58,6 +58,11 @@ pub fn should_query_images() -> bool {
             return true;
         }
     }
+    // Standard Termux sessions cannot reliably render inline terminal images.
+    // Keep the interface text-first unless the user explicitly forces a protocol.
+    if crate::config::is_termux_environment() {
+        return false;
+    }
     if is_inside_tmux()
         && std::env::var("MOVIEBOX_IMAGE_PROTOCOL").is_err()
         && !outer_terminal_supports_graphics()
