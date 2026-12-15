@@ -91,7 +91,7 @@ impl Release {
             return Some(ReleaseAsset {
                 name: expected.to_string(),
                 download_url: format!(
-                    "https://github.com/NixlekRaven/MovieBox-Nixlek/releases/download/{}/{expected}",
+                    "https://github.com/NixlekRaven/MovieBox-Nixlek-Official/releases/download/{}/{expected}",
                     self.tag_name
                 ),
                 size: None,
