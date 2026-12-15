@@ -20,6 +20,7 @@ pub enum TargetPlatform {
     LinuxArm64,
     WindowsX64,
     WindowsArm64,
+    AndroidArm64,
 }
 
 impl TargetPlatform {
@@ -32,7 +33,14 @@ impl TargetPlatform {
     }
 
     pub fn detect(os: &str, arch: &str, is_termux: bool) -> Option<Self> {
-        if is_termux || os == "android" {
+        if os == "android" {
+            return if is_termux && matches!(arch, "aarch64" | "arm64") {
+                Some(Self::AndroidArm64)
+            } else {
+                None
+            };
+        }
+        if is_termux {
             return None;
         }
 
@@ -59,12 +67,14 @@ impl TargetPlatform {
             Self::LinuxArm64 => "MovieBox_Linux_arm64.tar.gz",
             Self::WindowsX64 => "MovieBox-Nixlek_Windows_x64.zip",
             Self::WindowsArm64 => "MovieBox_Windows_arm64.zip",
+            Self::AndroidArm64 => "MovieBox-Nixlek_Termux_arm64.tar.gz",
         }
     }
 
     pub fn expected_binary_name(self) -> &'static str {
         match self {
             Self::WindowsX64 | Self::WindowsArm64 => "moviebox-nixlek.exe",
+            Self::AndroidArm64 => "moviebox-nixlek",
             _ => "moviebox-tui",
         }
     }
