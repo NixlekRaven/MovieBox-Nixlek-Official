@@ -32,7 +32,7 @@ impl InstallationEnvironment {
                 Some("This installation is managed by Scoop. Run: scoop update moviebox-nixlek")
             }
             Self::Termux => Some(
-                "Android / Termux update: run 'curl -fsSL https://raw.githubusercontent.com/mesamirh/MovieBox-Nixlek/main/install.sh | bash'",
+                "Android / Termux update: download and run the official installer with 'curl -fsSL https://raw.githubusercontent.com/NixlekRaven/MovieBox-Nixlek-Official/main/install-termux.sh -o install-termux.sh && bash install-termux.sh'",
             ),
             Self::Flatpak => Some("Running inside Flatpak. Update via: flatpak update"),
             Self::Snap => {
