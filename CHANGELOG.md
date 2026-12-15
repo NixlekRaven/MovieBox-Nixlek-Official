@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.1.38] - 2026-12-15
+
+### Added
+- Published the Android / Termux ARM64 release archive with checksum verification.
+- Added Android / Termux installation, playback, storage, and troubleshooting guidance to the README.
+
+### Changed
+- Expanded the release pipeline to publish the Android / Termux ARM64 build alongside Windows and macOS.
+
+
 ## [0.1.37] - 2026-12-15
 
 ### Added
