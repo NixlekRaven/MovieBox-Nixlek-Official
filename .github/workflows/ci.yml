@@ -40,7 +40,7 @@ jobs:
       - name: Run tests
         run: cargo test --locked
       - name: Smoke test
-        run: .\\target\\release\\moviebox-nixlek.exe --version
+        run: .\target\release\moviebox-nixlek.exe --version
 
   macos:
     name: Build and test (macOS ${{ matrix.arch }})
