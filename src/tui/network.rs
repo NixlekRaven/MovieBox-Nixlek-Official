@@ -76,7 +76,7 @@ async fn read_interface_counters() -> Option<(String, u64, u64)> {
     ))
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", target_os = "android"))]
 async fn read_interface_counters() -> Option<(String, u64, u64)> {
     let text = tokio::fs::read_to_string("/proc/net/dev").await.ok()?;
     let mut rx = 0_u64;
@@ -160,7 +160,7 @@ async fn read_interface_counters() -> Option<(String, u64, u64)> {
     None
 }
 
-#[cfg(not(any(target_os = "windows", target_os = "linux", target_os = "macos")))]
+#[cfg(not(any(target_os = "windows", target_os = "linux", target_os = "android", target_os = "macos")))]
 async fn read_interface_counters() -> Option<(String, u64, u64)> {
     None
 }
