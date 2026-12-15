@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.1.37] - 2026-12-15
+
+### Added
+- Added native macOS support for Apple Silicon (ARM64) and Intel (x86_64).
+- Added macOS network traffic monitoring using the active network interface.
+- Added CI coverage for Windows, macOS Apple Silicon, and macOS Intel.
+- Added automated cross-platform release archives, SHA256 checksums, and build provenance for all three desktop targets.
+- Added macOS installation, VLC setup, and Gatekeeper quarantine guidance to the README.
+
+### Changed
+- Updated the release pipeline to publish Windows and macOS builds together.
+
+
 ## [0.1.35] - 2026-12-13
 
 ### Added
