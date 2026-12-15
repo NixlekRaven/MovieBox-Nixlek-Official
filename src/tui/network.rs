@@ -160,7 +160,12 @@ async fn read_interface_counters() -> Option<(String, u64, u64)> {
     None
 }
 
-#[cfg(not(any(target_os = "windows", target_os = "linux", target_os = "android", target_os = "macos")))]
+#[cfg(not(any(
+    target_os = "windows",
+    target_os = "linux",
+    target_os = "android",
+    target_os = "macos"
+)))]
 async fn read_interface_counters() -> Option<(String, u64, u64)> {
     None
 }
