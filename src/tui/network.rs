@@ -102,7 +102,65 @@ async fn read_interface_counters() -> Option<(String, u64, u64)> {
     Some((names.join(", "), rx, tx))
 }
 
-#[cfg(not(any(target_os = "windows", target_os = "linux")))]
+#[cfg(target_os = "macos")]
+async fn read_interface_counters() -> Option<(String, u64, u64)> {
+    use tokio::process::Command;
+
+    // Prefer the interface used by the default route (usually en0 or en1).
+    let route = Command::new("route")
+        .args(["-n", "get", "default"])
+        .output()
+        .await
+        .ok()?;
+    let route_text = String::from_utf8_lossy(&route.stdout);
+    let preferred = route_text
+        .lines()
+        .find_map(|line| line.trim().strip_prefix("interface:").map(str::trim))
+        .filter(|name| !name.is_empty())
+        .map(str::to_owned);
+
+    let interfaces = if let Some(name) = preferred {
+        vec![name]
+    } else {
+        let output = Command::new("ifconfig").arg("-l").output().await.ok()?;
+        String::from_utf8_lossy(&output.stdout)
+            .split_whitespace()
+            .filter(|name| {
+                !matches!(
+                    *name,
+                    "lo0" | "awdl0" | "llw0" | "bridge0" | "gif0" | "stf0"
+                ) && !name.starts_with("utun")
+                    && !name.starts_with("vmnet")
+            })
+            .map(str::to_owned)
+            .collect()
+    };
+
+    for interface in interfaces {
+        let output = Command::new("netstat")
+            .args(["-ibn", "-I", &interface])
+            .output()
+            .await
+            .ok()?;
+        if !output.status.success() {
+            continue;
+        }
+        let text = String::from_utf8_lossy(&output.stdout);
+        for line in text.lines().skip(1) {
+            let fields: Vec<&str> = line.split_whitespace().collect();
+            // netstat -ibn columns: Name Mtu Network Address Ipkts Ierrs
+            // Ibytes Opkts Oerrs Obytes Coll. Use the first interface row.
+            if fields.len() >= 10 && fields[0] == interface {
+                let received = fields[6].parse::<u64>().ok()?;
+                let sent = fields[9].parse::<u64>().ok()?;
+                return Some((interface, received, sent));
+            }
+        }
+    }
+    None
+}
+
+#[cfg(not(any(target_os = "windows", target_os = "linux", target_os = "macos")))]
 async fn read_interface_counters() -> Option<(String, u64, u64)> {
     None
 }
