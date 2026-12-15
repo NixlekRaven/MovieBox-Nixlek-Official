@@ -6,6 +6,7 @@
 
 [![Windows](https://img.shields.io/badge/platform-Windows%2010%2F11-0078D4?logo=windows)](#requirements)
 [![macOS](https://img.shields.io/badge/platform-macOS-000000?logo=apple)](#macos)
+[![Android](https://img.shields.io/badge/platform-Android%20Termux-3DDC84?logo=android&logoColor=white)](#android-termux)
 [![License](https://img.shields.io/badge/license-MIT%2FApache--2.0-blue.svg)](#license)
 
 **Windows and macOS builds by Nixlek.**
@@ -38,7 +39,14 @@
 - macOS 13 or later (recommended).
 - Apple Silicon (M1/M2/M3/M4/M5) or Intel Mac.
 - Terminal.app or iTerm2.
-- VLC Media Player: install with `brew install --cask vlc` (Homebrew required), or download it from [VideoLAN](https://www.videolan.org/vlc/).
+- VLC Media Player: install with 'brew install --cask vlc' (Homebrew required), or download it from [VideoLAN](https://www.videolan.org/vlc/).
+
+### Android / Termux
+
+- Android 7.0 or later on a 64-bit ARM device (ARM64 / aarch64).
+- Current [Termux](https://github.com/termux/termux-app) installation.
+- An external Android media player such as [VLC for Android](https://www.videolan.org/vlc/download-android.html), mpv-android, or MX Player.
+- Termux's termux-open command (provided by termux-tools) for launching external players.
 
 ## Installation
 
@@ -51,6 +59,32 @@ irm https://raw.githubusercontent.com/NixlekRaven/MovieBox-Nixlek-Official/main/
 ```
 
 The installer downloads the latest Windows release, verifies its SHA-256 checksum, installs the executable under your user profile, and can add the install folder to your user PATH.
+
+### Android / Termux
+
+1. Open Termux and update its packages:
+
+~~~bash
+pkg update && pkg upgrade
+pkg install curl coreutils tar
+~~~
+
+2. Install MovieBox-Nixlek:
+
+~~~bash
+curl -fsSL https://raw.githubusercontent.com/NixlekRaven/MovieBox-Nixlek-Official/main/install-termux.sh -o install-termux.sh
+bash install-termux.sh
+~~~
+
+3. Start it:
+
+~~~bash
+moviebox-nixlek
+~~~
+
+The installer verifies the downloaded ARM64 archive against the release's SHA-256 checksum before installing it. For subtitles that need shared storage, run termux-setup-storage once and grant the permission when Android asks.
+
+See [Termux setup and troubleshooting](docs/termux.md) for details.
 
 ### macOS
 
@@ -97,7 +131,7 @@ Run `moviebox-nixlek` from Terminal.
 
 ## Documentation
 
-See [`docs/`](docs/) for [controls](docs/controls.md), [configuration](docs/config.md), [providers](docs/providers.md), [players](docs/players.md), [IPTV](docs/tv-mode.md), and [downloads](docs/downloads.md).
+See [docs/](docs/) for [controls](docs/controls.md), [configuration](docs/config.md), [providers](docs/providers.md), [players](docs/players.md), [Termux setup](docs/termux.md), [IPTV](docs/tv-mode.md), and [downloads](docs/downloads.md).
 
 ## Disclaimer
 
