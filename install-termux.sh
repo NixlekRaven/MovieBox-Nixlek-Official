@@ -27,15 +27,10 @@ tmp_dir="$(mktemp -d)"
 trap 'rm -rf "$tmp_dir"' EXIT
 
 echo "Checking the latest MovieBox-Nixlek release..."
-release_json="$(curl -fsSL --retry 3 "https://api.github.com/repos/$REPO/releases/latest")"
-tag="$(printf '%s\n' "$release_json" | grep -m1 '"tag_name":' | cut -d '"' -f4)"
-if [ -z "$tag" ]; then
-  echo "Could not determine the latest release tag."
-  exit 1
-fi
-
-base_url="https://github.com/$REPO/releases/download/$tag"
-echo "Downloading MovieBox-Nixlek $tag for Termux ARM64..."
+# Use GitHub's redirect-based latest-download endpoint instead of the
+# unauthenticated Releases API, which can return HTTP 403 when rate-limited.
+base_url="https://github.com/$REPO/releases/latest/download"
+echo "Downloading the latest MovieBox-Nixlek release for Termux ARM64..."
 curl -fL --retry 3 "$base_url/$ASSET" -o "$tmp_dir/$ASSET"
 curl -fL --retry 3 "$base_url/SHA256SUMS" -o "$tmp_dir/SHA256SUMS"
 
@@ -60,6 +55,6 @@ fi
 
 install -Dm755 "$tmp_dir/extracted/$BINARY" "$PREFIX/bin/$BINARY"
 echo
-echo "MovieBox-Nixlek $tag installed successfully."
+echo "MovieBox-Nixlek installed successfully."
 "$PREFIX/bin/$BINARY" --version
 echo "Run '$BINARY' to start."
