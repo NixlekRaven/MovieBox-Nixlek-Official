@@ -1,4 +1,4 @@
-name: Windows CI
+name: Cross-platform CI
 
 on:
   pull_request:
@@ -40,4 +40,37 @@ jobs:
       - name: Run tests
         run: cargo test --locked
       - name: Smoke test
-        run: .\target\release\moviebox-nixlek.exe --version
+        run: .\\target\\release\\moviebox-nixlek.exe --version
+
+  macos:
+    name: Build and test (macOS ${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15
+            target: aarch64-apple-darwin
+            arch: Apple Silicon
+          - runner: macos-15-intel
+            target: x86_64-apple-darwin
+            arch: Intel
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: 1.90.0
+          targets: ${{ matrix.target }}
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          prefix-key: macos-${{ matrix.target }}
+      - name: Check formatting
+        run: cargo fmt --check
+      - name: Build
+        run: cargo build --release --locked --target ${{ matrix.target }}
+      - name: Run tests
+        run: cargo test --locked --target ${{ matrix.target }}
+      - name: Smoke test
+        run: ./target/${{ matrix.target }}/release/moviebox-nixlek --version
