@@ -43,10 +43,12 @@
 
 ### Android / Termux
 
-- Android 7.0 or later on a 64-bit ARM device (ARM64 / aarch64).
-- Current [Termux](https://github.com/termux/termux-app) installation.
+- Android 7.0 or later on a **64-bit ARM device (ARM64 / aarch64)**. 32-bit ARM and x86 Android devices are not supported by the prebuilt release.
+- Install Termux from the [official Termux GitHub project](https://github.com/termux/termux-app) or its F-Droid distribution. Avoid outdated or unofficial builds, and install Termux plugins from the same source as the main app.
 - An external Android media player such as [VLC for Android](https://www.videolan.org/vlc/download-android.html), mpv-android, or MX Player.
-- Termux's termux-open command (provided by termux-tools) for launching external players.
+- Termux's `termux-open` integration (provided by `termux-tools`) for handing streams to Android players.
+
+> **Android support means the terminal app running inside Termux — not a native APK.** A separate touch-first Android app is not included in this release.
 
 ## Installation
 
@@ -62,29 +64,39 @@ The installer downloads the latest Windows release, verifies its SHA-256 checksu
 
 ### Android / Termux
 
-1. Open Termux and update its packages:
+1. Install and open Termux from the official source noted above. Then update packages and install the required tools:
 
 ~~~bash
 pkg update && pkg upgrade
-pkg install curl coreutils tar
+pkg install curl coreutils tar termux-tools
 ~~~
 
-2. Install MovieBox-Nixlek:
+2. Download and run the official installer:
 
 ~~~bash
 curl -fsSL https://raw.githubusercontent.com/NixlekRaven/MovieBox-Nixlek-Official/main/install-termux.sh -o install-termux.sh
 bash install-termux.sh
 ~~~
 
-3. Start it:
+3. Launch MovieBox:
 
 ~~~bash
 moviebox-nixlek
 ~~~
 
-The installer verifies the downloaded ARM64 archive against the release's SHA-256 checksum before installing it. For subtitles that need shared storage, run termux-setup-storage once and grant the permission when Android asks.
+The installer checks for a 64-bit ARM Termux environment, downloads the latest official release, verifies the archive using **SHA-256**, and installs the executable into Termux's command path. Run the installer again to update MovieBox when a newer release is available.
 
-See [Termux setup and troubleshooting](docs/termux.md) for details.
+**Playback:** MovieBox is a terminal interface, not a video decoder. Install VLC, mpv-android, MX Player, or another compatible Android player. When you select a stream, choose your player from Android's app chooser. Some streams that require special HTTP headers may not work with every external player.
+
+**Optional shared storage:** To allow Termux to access shared files such as Downloads, run this once and approve Android's permission prompt:
+
+~~~bash
+termux-setup-storage
+~~~
+
+**Usage tips:** Landscape orientation gives the interface more room. A physical keyboard is helpful, but the on-screen keyboard works too. Poster images are disabled by default in Termux to keep the terminal interface reliable.
+
+For troubleshooting, playback limitations, updates, and advanced setup, see [Termux setup and troubleshooting](docs/termux.md).
 
 ### macOS
 
