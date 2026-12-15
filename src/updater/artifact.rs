@@ -20,6 +20,7 @@ pub enum TargetPlatform {
     LinuxArm64,
     WindowsX64,
     WindowsArm64,
+    AndroidArm64,
 }
 
 impl TargetPlatform {
@@ -32,7 +33,14 @@ impl TargetPlatform {
     }
 
     pub fn detect(os: &str, arch: &str, is_termux: bool) -> Option<Self> {
-        if is_termux || os == "android" {
+        if os == "android" {
+            return if is_termux && matches!(arch, "aarch64" | "arm64") {
+                Some(Self::AndroidArm64)
+            } else {
+                None
+            };
+        }
+        if is_termux {
             return None;
         }
 
@@ -59,12 +67,14 @@ impl TargetPlatform {
             Self::LinuxArm64 => "MovieBox_Linux_arm64.tar.gz",
             Self::WindowsX64 => "MovieBox-Nixlek_Windows_x64.zip",
             Self::WindowsArm64 => "MovieBox_Windows_arm64.zip",
+            Self::AndroidArm64 => "MovieBox-Nixlek_Termux_arm64.tar.gz",
         }
     }
 
     pub fn expected_binary_name(self) -> &'static str {
         match self {
             Self::WindowsX64 | Self::WindowsArm64 => "moviebox-nixlek.exe",
+            Self::AndroidArm64 => "moviebox-nixlek",
             _ => "moviebox-tui",
         }
     }
@@ -81,7 +91,7 @@ impl Release {
             return Some(ReleaseAsset {
                 name: expected.to_string(),
                 download_url: format!(
-                    "https://github.com/NixlekRaven/MovieBox-Nixlek/releases/download/{}/{expected}",
+                    "https://github.com/NixlekRaven/MovieBox-Nixlek-Official/releases/download/{}/{expected}",
                     self.tag_name
                 ),
                 size: None,
@@ -98,7 +108,7 @@ impl Release {
             return Some(ReleaseAsset {
                 name: "SHA256SUMS".to_string(),
                 download_url: format!(
-                    "https://github.com/NixlekRaven/MovieBox-Nixlek/releases/download/{}/SHA256SUMS",
+                    "https://github.com/NixlekRaven/MovieBox-Nixlek-Official/releases/download/{}/SHA256SUMS",
                     self.tag_name
                 ),
                 size: None,
@@ -133,7 +143,7 @@ mod tests {
         assert_eq!(linux_asset.name, "MovieBox_Linux_x64.tar.gz");
         assert_eq!(
             linux_asset.download_url,
-            "https://github.com/NixlekRaven/MovieBox-Nixlek/releases/download/v0.1.16/MovieBox_Linux_x64.tar.gz"
+            "https://github.com/NixlekRaven/MovieBox-Nixlek-Official/releases/download/v0.1.16/MovieBox_Linux_x64.tar.gz"
         );
 
         let mac_asset = empty_assets_release
@@ -142,7 +152,7 @@ mod tests {
         assert_eq!(mac_asset.name, "MovieBox_macOS_Universal.tar.gz");
         assert_eq!(
             mac_asset.download_url,
-            "https://github.com/NixlekRaven/MovieBox-Nixlek/releases/download/v0.1.16/MovieBox_macOS_Universal.tar.gz"
+            "https://github.com/NixlekRaven/MovieBox-Nixlek-Official/releases/download/v0.1.16/MovieBox_macOS_Universal.tar.gz"
         );
 
         let checksum = empty_assets_release
@@ -151,7 +161,7 @@ mod tests {
         assert_eq!(checksum.name, "SHA256SUMS");
         assert_eq!(
             checksum.download_url,
-            "https://github.com/NixlekRaven/MovieBox-Nixlek/releases/download/v0.1.16/SHA256SUMS"
+            "https://github.com/NixlekRaven/MovieBox-Nixlek-Official/releases/download/v0.1.16/SHA256SUMS"
         );
     }
 

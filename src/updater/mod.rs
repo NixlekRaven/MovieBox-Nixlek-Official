@@ -252,6 +252,11 @@ mod tests {
         assert!(TargetPlatform::detect("linux", "aarch64", true).is_none());
         assert!(TargetPlatform::detect("linux", "x86_64", true).is_none());
         assert!(TargetPlatform::detect("android", "aarch64", false).is_none());
+        assert_eq!(
+            TargetPlatform::detect("android", "aarch64", true),
+            Some(TargetPlatform::AndroidArm64)
+        );
+        assert!(TargetPlatform::detect("android", "arm", true).is_none());
     }
 
     #[test]

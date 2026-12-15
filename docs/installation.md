@@ -1,3 +1,8 @@
+# Installation
+
+- [Windows](#windows-installation)
+- [Android / Termux](termux.md)
+
 # Windows Installation
 
 MovieBox-Nixlek is distributed for **64-bit Windows (x64)** and installed through its PowerShell installer.
