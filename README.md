@@ -2,13 +2,13 @@
 
 # MovieBox-Nixlek
 
-**A Windows terminal app to discover, stream, and download movies, TV shows, anime, and live TV.**
+**A cross-platform terminal app to discover, stream, and download movies, TV shows, anime, and live TV.**
 
 [![Windows](https://img.shields.io/badge/platform-Windows%2010%2F11-0078D4?logo=windows)](#requirements)
-[![PowerShell](https://img.shields.io/badge/installer-PowerShell-5391FE?logo=powershell)](#installation)
+[![macOS](https://img.shields.io/badge/platform-macOS-000000?logo=apple)](#macos)
 [![License](https://img.shields.io/badge/license-MIT%2FApache--2.0-blue.svg)](#license)
 
-**Windows release and ongoing maintenance by Nixlek.**
+**Windows and macOS builds by Nixlek.**
 
 </div>
 
@@ -17,25 +17,34 @@
 - **Streaming:** Movies, TV series, anime, Asian dramas, and community Stremio addons.
 - **Live TV:** M3U playlists, channel categories, EPG support, and search.
 - **Resolution Picker:** Select 4K, 1080p, 720p, 480p, or Auto quality.
-- **Media Players:** Launch streams in supported Windows players such as [mpv](https://mpv.io/) or [VLC](https://www.videolan.org/vlc/).
+- **Media Players:** Launch streams in supported external media players.
 - **Batch Downloader:** Concurrent downloads with pause and resume.
 - **Subtitles:** Multi-language subtitle selection.
 - **Interface:** Keyboard and mouse navigation, command palette, and built-in themes.
 - **Library:** Continue-watching, history, and favorites stored locally.
+- **Network Monitor:** Local adapter traffic and connection latency on supported platforms.
 - **Privacy:** No telemetry or analytics.
 
 ## Requirements
 
+### Windows
 - Windows 10 or Windows 11, 64-bit (x64).
 - PowerShell 5.1 or PowerShell 7.
 - Windows Terminal is recommended.
-- **VLC Media Player is required. Install VLC before opening Windows Terminal or launching MovieBox-Nixlek:** [Download VLC for Windows](https://www.videolan.org/vlc/).
-  - Complete the VLC installation first, then open a new PowerShell or Windows Terminal window.
-  - MovieBox-Nixlek can also work with other supported external players, but VLC must be installed as the required media-player prerequisite.
+- VLC Media Player is the supported external player prerequisite. Install [VLC for Windows](https://www.videolan.org/vlc/).
+
+### macOS
+
+- macOS 13 or later (recommended).
+- Apple Silicon (M1/M2/M3/M4/M5) or Intel Mac.
+- Terminal.app or iTerm2.
+- VLC Media Player: install with `brew install --cask vlc` (Homebrew required), or download it from [VideoLAN](https://www.videolan.org/vlc/).
 
 ## Installation
 
-**Before installation:** Install [VLC Media Player for Windows](https://www.videolan.org/vlc/) first. After VLC finishes installing, open **PowerShell** and run:
+### Windows
+
+Open PowerShell and run:
 
 ```powershell
 irm https://raw.githubusercontent.com/NixlekRaven/MovieBox-Nixlek-Official/main/install.ps1 | iex
@@ -43,31 +52,44 @@ irm https://raw.githubusercontent.com/NixlekRaven/MovieBox-Nixlek-Official/main/
 
 The installer downloads the latest Windows release, verifies its SHA-256 checksum, installs the executable under your user profile, and can add the install folder to your user PATH.
 
-### Installer options
+### macOS
 
-Download `install.ps1` and run:
+1. Open the [latest GitHub Release](https://github.com/NixlekRaven/MovieBox-Nixlek-Official/releases).
+2. Download the archive matching your Mac:
+   - **Apple Silicon:** `MovieBox-Nixlek_macOS_arm64.tar.gz`
+   - **Intel:** `MovieBox-Nixlek_macOS_x64.tar.gz`
+3. In Terminal, go to the folder containing the downloaded archive (usually Downloads), then extract and enter the extracted folder:
 
-```powershell
-.\install.ps1 -Help
+```bash
+cd ~/Downloads
+mkdir -p MovieBox-Nixlek
+tar -xzf MovieBox-Nixlek_macOS_arm64.tar.gz -C MovieBox-Nixlek
+cd MovieBox-Nixlek
+chmod +x moviebox-nixlek
+./moviebox-nixlek --version
 ```
 
-Options include `-Version <tag>`, `-InstallDir <path>`, `-Force`, `-DryRun`, `-NoModifyPath`, and `-Uninstall`.
+For an Intel Mac, replace the archive name with `MovieBox-Nixlek_macOS_x64.tar.gz`.
 
-### Uninstall
+To make the command available from any Terminal window:
 
-Download `install.ps1` and run:
+```bash
+mkdir -p "$HOME/.local/bin"
+cp moviebox-nixlek "$HOME/.local/bin/"
+echo 'export PATH="$HOME/.local/bin:$PATH"' >> "$HOME/.zshrc"
+source "$HOME/.zshrc"
+moviebox-nixlek
+```
 
-```powershell
-.\install.ps1 -Uninstall
+If macOS blocks the downloaded unsigned executable, only after confirming it came from this project's official GitHub Release, remove the download quarantine attribute:
+
+```bash
+xattr -d com.apple.quarantine "$HOME/.local/bin/moviebox-nixlek"
 ```
 
 ## Quick Start
 
-Open a new PowerShell or Windows Terminal window and run:
-
-```powershell
-moviebox-nixlek
-```
+Run `moviebox-nixlek` from Terminal.
 
 - Type to search and press **Enter** to play.
 - Press **?** for shortcuts.
