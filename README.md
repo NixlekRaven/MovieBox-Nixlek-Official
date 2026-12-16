@@ -8,6 +8,7 @@
 [![macOS](https://img.shields.io/badge/platform-macOS-000000?logo=apple)](#macos)
 [![Android](https://img.shields.io/badge/platform-Android%20Termux-3DDC84?logo=android&logoColor=white)](#android-termux)
 [![License](https://img.shields.io/badge/license-MIT%2FApache--2.0-blue.svg)](#license)
+[![Project Views](https://komarev.com/ghpvc/?username=NixlekRaven&style=for-the-badge&color=8b5cf6&label=VISITORS)](https://github.com/NixlekRaven)
 
 **Windows, macOS, and Android Termux builds by Nixlek.**
 
