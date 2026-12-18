@@ -4296,6 +4296,39 @@ mod tests {
     }
 
     #[test]
+    fn test_search_poster_fallback_uses_title_and_provider_identity() {
+        let backend = TestBackend::new(30, 12);
+        let mut terminal = Terminal::new(backend).unwrap();
+        let theme = Theme::mocha();
+        terminal
+            .draw(|frame| {
+                render_search_poster_placeholder(
+                    frame,
+                    Rect::new(2, 2, 10, 7),
+                    "The Matrix",
+                    crate::providers::models::ProviderKind::MovieBox,
+                    &theme,
+                    false,
+                    false,
+                    0,
+                    false,
+                );
+            })
+            .unwrap();
+
+        let mut rendered = String::new();
+        for y in 0..12 {
+            for x in 0..30 {
+                rendered.push_str(terminal.backend().buffer().cell((x, y)).unwrap().symbol());
+            }
+            rendered.push('\n');
+        }
+        assert!(rendered.contains("TM"));
+        assert!(rendered.contains("◆"));
+        assert!(rendered.contains("NO ART"));
+    }
+
+    #[test]
     fn test_provider_selector_glyphs_are_unique_and_terminal_safe() {
         use crate::providers::models::ProviderKind;
 
