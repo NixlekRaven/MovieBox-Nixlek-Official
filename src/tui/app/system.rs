@@ -498,9 +498,9 @@ impl App {
                         }
                         2 => {
                             if let Some(input) = self.state.settings_download_dir_input.take() {
-                                let new_path = input.as_str().trim();
+                                let new_path = input.as_str().trim().to_string();
                                 if let Some(pb) =
-                                    crate::tui::state::AppState::expand_download_path(new_path)
+                                    crate::tui::state::AppState::expand_download_path(&new_path)
                                 {
                                     self.state.download_dir = Some(pb.clone());
                                     self.persist_config();
@@ -519,6 +519,14 @@ impl App {
                                             })
                                             .ok();
                                     }
+                                } else if self.state.pending_download_after_path.is_some() {
+                                    self.state.settings_download_dir_input =
+                                        Some(crate::tui::text::TextInputBuffer::from_str(&new_path));
+                                    self.state.notify(
+                                        NotificationKind::Warning,
+                                        "Invalid Download Folder",
+                                        "Enter a valid folder path before starting the download.",
+                                    );
                                 } else {
                                     self.state.download_dir = None;
                                     self.persist_config();
