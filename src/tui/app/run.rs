@@ -522,6 +522,7 @@ impl App {
             | Action::SettingsAdjustValue(..)
             | Action::SettingsActivateRow
             | Action::SettingsResetDownloadDir
+            | Action::PromptDownloadPath(..)
             | Action::ToggleProvider(..)
             | Action::CheckBdixNetwork
             | Action::BdixProbeResult { .. } => {
