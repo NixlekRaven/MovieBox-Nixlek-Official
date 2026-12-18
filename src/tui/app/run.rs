@@ -953,7 +953,7 @@ impl App {
             } else if is_paused {
                 self.theme.success.add_modifier(Modifier::BOLD)
             } else {
-                self.theme.error.add_modifier(Modifier::BOLD)
+                self.theme.accent.add_modifier(Modifier::BOLD)
             },
         )])
         .alignment(Alignment::Right);
