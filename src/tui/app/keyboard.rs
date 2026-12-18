@@ -478,6 +478,9 @@ impl App {
                 match key.code {
                     KeyCode::Esc => {
                         self.state.settings_download_dir_input = None;
+                        if self.state.pending_download_after_path.take().is_some() {
+                            self.state.show_settings_popup = false;
+                        }
                     }
                     KeyCode::Enter => {
                         self.action_sender.send(Action::SettingsActivateRow).ok();
@@ -493,6 +496,7 @@ impl App {
                 KeyCode::Esc | KeyCode::Char('q') | KeyCode::Char('Q') => {
                     self.state.show_settings_popup = false;
                     self.state.settings_download_dir_input = None;
+                    self.state.pending_download_after_path = None;
                     self.persist_config();
                 }
                 KeyCode::Tab => {
