@@ -143,8 +143,7 @@ pub fn play() -> bool {
 
         #[cfg(target_os = "macos")]
         if player == IntroPlayer::Vlc {
-            let mut app_paths =
-                vec![PathBuf::from("/Applications/VLC.app/Contents/MacOS/VLC")];
+            let mut app_paths = vec![PathBuf::from("/Applications/VLC.app/Contents/MacOS/VLC")];
             if let Some(home) = dirs::home_dir() {
                 app_paths.push(home.join("Applications/VLC.app/Contents/MacOS/VLC"));
             }
