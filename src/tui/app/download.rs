@@ -861,16 +861,21 @@ impl App {
             }
             Action::DownloadPaused(path) => {
                 self.state.download_progress = None;
-                self.state.download_status = None;
-                self.state.download_title = None;
+                self.state.download_status = Some("Paused".to_string());
+                self.state.download_title = self.state.download_title.take();
                 if self.state.download_queue_total > 0 {
+                    // ProcessDownloadQueue removes the active episode before fetching its
+                    // stream. Put it back so Resume can continue this episode before the rest.
+                    self.state
+                        .download_queue
+                        .push_front((self.state.selected_season, self.state.selected_episode));
                     let total = self.state.download_queue_total;
                     let remaining = self.state.download_queue.len();
-                    let completed = total.saturating_sub(remaining + 1);
+                    let completed = total.saturating_sub(remaining);
                     self.state.notify(
                         NotificationKind::Warning,
                         "Season Download Paused",
-                        format!("{completed}/{total} finished."),
+                        format!("{completed}/{total} finished. Press R to resume."),
                     );
                 } else {
                     let file_name = std::path::Path::new(&path)
@@ -880,11 +885,25 @@ impl App {
                     self.state.notify(
                         NotificationKind::Warning,
                         "Download Paused",
-                        format!("Paused {file_name}"),
+                        format!("Paused {file_name}. Press R to resume."),
                     );
                 }
-                self.state.download_queue.clear();
-                self.state.download_queue_total = 0;
+            }
+            Action::ResumeDownload => {
+                if self.state.download_status.as_deref() != Some("Paused") {
+                    return None;
+                }
+                self.state.download_status = Some("Resuming...".to_string());
+                self.state.download_progress = None;
+                self.state.cancel_download.store(
+                    false,
+                    std::sync::atomic::Ordering::SeqCst,
+                );
+                if self.state.download_queue_total > 0 {
+                    self.action_sender.send(Action::ProcessDownloadQueue).ok();
+                } else {
+                    self.action_sender.send(Action::DownloadEpisode).ok();
+                }
             }
             Action::ClearDownload => {
                 self.state.download_progress = None;
