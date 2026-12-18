@@ -44,7 +44,11 @@ impl App {
                 area,
                 &self.state.notifications,
                 self.state.basic_terminal,
-                self.state.download_progress.is_some(),
+                self.state.download_progress.is_some()
+                    || matches!(
+                        self.state.download_status.as_deref(),
+                        Some("Paused" | "Resuming..." | "Pausing...")
+                    ),
             );
             for (idx, rect) in rects {
                 if rect.contains(ratatui::layout::Position::new(col, row)) {
