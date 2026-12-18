@@ -501,6 +501,9 @@ impl App {
                                 let new_path = input.as_str().trim().to_string();
                                 if let Some(pb) =
                                     crate::tui::state::AppState::expand_download_path(&new_path)
+                                        .filter(|path| {
+                                            std::fs::create_dir_all(path).is_ok() && path.is_dir()
+                                        })
                                 {
                                     self.state.download_dir = Some(pb.clone());
                                     self.persist_config();
