@@ -141,6 +141,21 @@ pub fn play() -> bool {
             }
         }
 
+        #[cfg(target_os = "macos")]
+        if player == IntroPlayer::Vlc {
+            let mut app_paths = vec![PathBuf::from(
+                "/Applications/VLC.app/Contents/MacOS/VLC",
+            )];
+            if let Some(home) = dirs::home_dir() {
+                app_paths.push(home.join("Applications/VLC.app/Contents/MacOS/VLC"));
+            }
+            for path in app_paths {
+                if path.is_file() && !candidates.contains(&path) {
+                    candidates.push(path);
+                }
+            }
+        }
+
         for executable in candidates {
             match player.command(&executable, &video).status() {
                 Ok(status) => {
