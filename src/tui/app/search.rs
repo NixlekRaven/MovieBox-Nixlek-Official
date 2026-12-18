@@ -695,39 +695,48 @@ impl App {
                         }
                     }
 
-                    let mut resolved_url = cover_url;
-                    if resolved_url.is_none() {
-                        if let Ok(details) = service.details_typed(provider, &id).await {
-                            resolved_url = details.cover_url().map(|s| s.to_string());
+                    // Try the search-result artwork first. If that URL is stale or
+                    // invalid, fetch the detail record and retry its canonical poster URL.
+                    let mut poster_bytes = match cover_url.as_deref().filter(|url| !url.is_empty()) {
+                        Some(url) => service.fetch_poster_bytes(url).await,
+                        None => None,
+                    };
+
+                    if poster_bytes.is_none() && !cancel.load(std::sync::atomic::Ordering::Relaxed) {
+                        if let Ok(details) = service.details_typed(provider, &id).await
+                            && let Some(fallback_url) = details
+                                .cover_url()
+                                .filter(|url| !url.is_empty())
+                        {
+                            let is_same_url = cover_url.as_deref() == Some(fallback_url);
+                            if !is_same_url {
+                                poster_bytes = service.fetch_poster_bytes(fallback_url).await;
+                            }
                         }
                     }
 
-                    if let Some(url) = resolved_url {
-                        if !url.is_empty() {
-                            if let Some(bytes) = service.fetch_poster_bytes(&url).await {
-                                if cancel.load(std::sync::atomic::Ordering::Relaxed) {
-                                    return;
-                                }
-                                let bytes_clone = bytes.clone();
-                                let id_c = id.clone();
-                                let _ = tokio::task::spawn_blocking(move || {
-                                    crate::cache::set_namespaced_image_cache(
-                                        "posters",
-                                        &id_c,
-                                        &bytes_clone,
-                                    );
-                                })
-                                .await;
+                    if let Some(bytes) = poster_bytes {
+                        if cancel.load(std::sync::atomic::Ordering::Relaxed) {
+                            return;
+                        }
+                        let bytes_clone = bytes.clone();
+                        let id_c = id.clone();
+                        let _ = tokio::task::spawn_blocking(move || {
+                            crate::cache::set_namespaced_image_cache(
+                                "posters",
+                                &id_c,
+                                &bytes_clone,
+                            );
+                        })
+                        .await;
 
-                                if cancel.load(std::sync::atomic::Ordering::Relaxed) {
-                                    return;
-                                }
+                        if cancel.load(std::sync::atomic::Ordering::Relaxed) {
+                            return;
+                        }
 
-                                if let Some(img) = crate::service::decode_poster(bytes).await {
-                                    tx.send(Action::SearchPosterLoaded(id, Some(img))).ok();
-                                    return;
-                                }
-                            }
+                        if let Some(img) = crate::service::decode_poster(bytes).await {
+                            tx.send(Action::SearchPosterLoaded(id, Some(img))).ok();
+                            return;
                         }
                     }
 
