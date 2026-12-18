@@ -1622,6 +1622,55 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn test_cancel_active_download_preserves_partial_and_clears_queue() {
+        let mut app = App::new();
+        app.state.download_progress = Some(42.0);
+        app.state.download_title = Some("Test Movie".to_string());
+        app.state.download_queue.push_back((1, 2));
+        app.state.download_queue_total = 2;
+
+        app.handle_download(Action::CancelDownload).await;
+        assert_eq!(
+            app.state.download_status.as_deref(),
+            Some("Cancelling...")
+        );
+        assert!(app.state.cancel_download.load(std::sync::atomic::Ordering::SeqCst));
+
+        app.handle_download(Action::DownloadPaused("/tmp/Test Movie.mp4".to_string()))
+            .await;
+        assert!(app.state.download_progress.is_none());
+        assert!(app.state.download_status.is_none());
+        assert!(app.state.download_title.is_none());
+        assert!(app.state.download_queue.is_empty());
+        assert_eq!(app.state.download_queue_total, 0);
+        assert_eq!(
+            app.state.notifications.back().unwrap().title,
+            "Download cancelled"
+        );
+    }
+
+    #[tokio::test]
+    async fn test_cancel_paused_download_clears_controls_without_deleting_partial() {
+        let mut app = App::new();
+        app.state.download_status = Some("Paused".to_string());
+        app.state.download_progress = Some(42.0);
+        app.state.download_title = Some("Test Movie".to_string());
+
+        app.handle_download(Action::CancelDownload).await;
+
+        assert!(app.state.download_progress.is_none());
+        assert!(app.state.download_status.is_none());
+        assert!(app.state.download_title.is_none());
+        assert!(!app.state.cancel_download.load(std::sync::atomic::Ordering::SeqCst));
+        assert!(app.state
+            .notifications
+            .back()
+            .unwrap()
+            .message
+            .contains("Partial data was preserved"));
+    }
+
+    #[tokio::test]
     async fn test_paused_season_download_keeps_queue_and_resumes_current_episode() {
         let mut app = App::new();
         app.state.selected_season = 2;
