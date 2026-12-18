@@ -522,7 +522,8 @@ impl App {
             | Action::DownloadPaused(..)
             | Action::ClearDownload
             | Action::PauseDownload
-            | Action::ResumeDownload => {
+            | Action::ResumeDownload
+            | Action::CancelDownload => {
                 self.handle_download(action).await;
             }
         }
