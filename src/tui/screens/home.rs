@@ -100,21 +100,19 @@ fn render_search_poster_placeholder(
         .collect();
     let initials = if initials.is_empty() { "•" } else { &initials };
     let glyph = provider_glyph(provider, basic_terminal);
-    let mut lines = vec![Line::from("")];
+    let mut lines = Vec::new();
     if inner.height >= 4 {
-        lines.push(Line::from(Span::styled(
-            crate::tui::text::truncate_width(initials, inner.width as usize),
-            accent.add_modifier(Modifier::BOLD),
-        )));
+        lines.push(Line::from(""));
+    }
+    lines.push(Line::from(Span::styled(
+        crate::tui::text::truncate_width(initials, inner.width as usize),
+        accent.add_modifier(Modifier::BOLD),
+    )));
+    if inner.height >= 4 {
         lines.push(Line::from(Span::styled(glyph, accent)));
         lines.push(Line::from(Span::styled(
-            "NO ART",
+            crate::tui::text::truncate_width("NO ART", inner.width as usize),
             if modal_active { theme.muted } else { theme.text_dim },
-        )));
-    } else {
-        lines.push(Line::from(Span::styled(
-            crate::tui::text::truncate_width(initials, inner.width as usize),
-            accent.add_modifier(Modifier::BOLD),
         )));
     }
     frame.render_widget(
