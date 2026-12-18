@@ -617,7 +617,7 @@ impl App {
             | Action::DownloadFailed(..)
             | Action::DownloadPaused(..)
             | Action::ClearDownload
-            | Action::CancelDownload
+            | Action::PauseDownload
             | Action::ResumeDownload => {
                 self.handle_download(action).await;
             }
@@ -1220,7 +1220,10 @@ impl App {
                 },
             ),
             Span::styled(
-                crate::tui::text::truncate_width(title, inner_area.width.saturating_sub(7) as usize),
+                crate::tui::text::truncate_width(
+                    title,
+                    inner_area.width.saturating_sub(7) as usize,
+                ),
                 if modal_active {
                     self.theme.muted
                 } else {
