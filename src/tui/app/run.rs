@@ -545,7 +545,10 @@ impl App {
 
         let download_status = self.state.download_status.as_deref();
         let download_panel_visible = self.state.download_progress.is_some()
-            || matches!(download_status, Some("Paused" | "Resuming..." | "Pausing..."));
+            || matches!(
+                download_status,
+                Some("Paused" | "Resuming..." | "Pausing...")
+            );
         if download_panel_visible {
             let [m, d] = Self::split_main_and_download(main_area);
             main_area = m;
@@ -815,7 +818,11 @@ impl App {
         } else if is_paused {
             if is_compact { "[r]" } else { "[r] Resume" }
         } else if is_resuming {
-            if is_compact { "[...]" } else { "[...] Preparing" }
+            if is_compact {
+                "[...]"
+            } else {
+                "[...] Preparing"
+            }
         } else if is_pausing {
             if is_compact { "[...]" } else { "[...] Pausing" }
         } else if is_compact {
