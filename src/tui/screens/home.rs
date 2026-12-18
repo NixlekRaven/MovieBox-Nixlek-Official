@@ -11,7 +11,10 @@ use ratatui::{
     widgets::{Block, Borders, List, ListItem, ListState, Paragraph},
 };
 
-pub(super) fn provider_accent(provider: crate::providers::models::ProviderKind, theme: &Theme) -> Style {
+pub(super) fn provider_accent(
+    provider: crate::providers::models::ProviderKind,
+    theme: &Theme,
+) -> Style {
     match provider {
         crate::providers::models::ProviderKind::MovieBox => theme.lavender,
         crate::providers::models::ProviderKind::FourKHdHub => theme.sapphire,
