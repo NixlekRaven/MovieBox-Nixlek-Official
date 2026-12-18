@@ -99,7 +99,7 @@ pub fn play() -> bool {
     // there when a real X11/Wayland desktop is present.
     if cfg!(target_os = "android") && !crate::player::has_graphical_display() {
         log::info!("skipping windowed intro in headless Termux");
-        return false;
+        return true;
     }
 
     let video = match video_path() {
@@ -159,10 +159,13 @@ pub fn play() -> bool {
         for executable in candidates {
             match player.command(&executable, &video).status() {
                 Ok(status) => {
-                    if !status.success() {
+                    // VLC may report exit code 1 after a normal GUI playback session.
+                    let completed = status.success()
+                        || (matches!(player, IntroPlayer::Vlc) && status.code() == Some(1));
+                    if !completed {
                         log::warn!("intro player exited with status {status}");
                     }
-                    return status.success();
+                    return completed;
                 }
                 Err(error) => {
                     log::debug!(
