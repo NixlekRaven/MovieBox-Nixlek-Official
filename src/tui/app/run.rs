@@ -543,8 +543,10 @@ impl App {
         let mut main_area = frame.area();
         let mut download_area = None;
 
-        let download_paused = self.state.download_status.as_deref() == Some("Paused");
-        if self.state.download_progress.is_some() || download_paused {
+        let download_status = self.state.download_status.as_deref();
+        let download_panel_visible = self.state.download_progress.is_some()
+            || matches!(download_status, Some("Paused" | "Resuming..." | "Pausing..."));
+        if download_panel_visible {
             let [m, d] = Self::split_main_and_download(main_area);
             main_area = m;
             download_area = Some(d);
@@ -580,7 +582,10 @@ impl App {
             &self.theme,
             self.state.basic_terminal,
             self.state.download_progress.is_some()
-                || self.state.download_status.as_deref() == Some("Paused"),
+                || matches!(
+                    self.state.download_status.as_deref(),
+                    Some("Paused" | "Resuming..." | "Pausing...")
+                ),
         );
     }
 
