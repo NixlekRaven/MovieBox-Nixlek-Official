@@ -5,7 +5,7 @@ use std::{
 
 const INTRO_VIDEO: &[u8] = include_bytes!("../assets/nixlek_intro.mp4");
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 enum IntroPlayer { Mpv, Vlc, Iina }
 
 impl IntroPlayer {
@@ -74,9 +74,6 @@ fn video_path() -> std::io::Result<PathBuf> {
 
 /// Plays the packaged intro in a separate window and waits for playback to finish.
 pub fn play() -> bool {
-    if std::env::var_os("MOVIEBOX_SKIP_INTRO").is_some() {
-        return true;
-    }
     let video = match video_path() {
         Ok(path) => path,
         Err(error) => {
