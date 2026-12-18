@@ -207,7 +207,7 @@ mod tests {
     fn packaged_intro_is_materialized_in_the_cache() {
         let path = video_path().expect("intro asset should be materialized");
         let bytes = std::fs::read(path).expect("cached intro should be readable");
-        assert_eq!(bytes, INTRO_VIDEO);
+        assert_eq!(bytes.as_slice(), INTRO_VIDEO);
     }
 
     #[test]
