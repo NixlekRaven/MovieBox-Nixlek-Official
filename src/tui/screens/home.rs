@@ -99,7 +99,11 @@ fn render_search_poster_placeholder(
         .flat_map(char::to_uppercase)
         .collect();
     let initials = if initials.is_empty() {
-        "•".to_string()
+        if basic_terminal {
+            "?".to_string()
+        } else {
+            "•".to_string()
+        }
     } else {
         initials
     };
