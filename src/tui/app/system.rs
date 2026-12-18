@@ -806,7 +806,18 @@ impl App {
                         let version = release.version.clone();
                         let notes = release.notes.clone();
                         self.state.update_release = Some(release);
-                        if self.state.input_mode == crate::tui::state::InputMode::Editing {
+                        if self.state.auto_update
+                            && self.state.input_mode != crate::tui::state::InputMode::Editing
+                            && !self.state.is_playing
+                            && self.state.download_progress.is_none()
+                        {
+                            self.state.notify(
+                                NotificationKind::Info,
+                                "Automatic Update",
+                                format!("Installing MovieBox-Nixlek v{version}..."),
+                            );
+                            self.action_sender.send(Action::StartSelfUpdate).ok();
+                        } else if self.state.input_mode == crate::tui::state::InputMode::Editing {
                             self.state.update_available = Some((version.clone(), notes));
                             self.state.notify(
                                 NotificationKind::Info,
