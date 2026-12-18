@@ -828,7 +828,11 @@ impl App {
         } else if is_pausing {
             if is_compact { "[...]" } else { "[...] Pausing" }
         } else if is_cancelling {
-            if is_compact { "[...]" } else { "[...] Cancelling" }
+            if is_compact {
+                "[...]"
+            } else {
+                "[...] Cancelling"
+            }
         } else if is_compact {
             "[p]"
         } else {
@@ -905,10 +909,7 @@ impl App {
         } else {
             self.theme.accent.add_modifier(Modifier::BOLD)
         };
-        let mut right_title_spans = vec![Span::styled(
-            format!(" {pause_label} "),
-            pause_style,
-        )];
+        let mut right_title_spans = vec![Span::styled(format!(" {pause_label} "), pause_style)];
         if show_cancel {
             right_title_spans.push(Span::raw(" "));
             right_title_spans.push(Span::styled(
