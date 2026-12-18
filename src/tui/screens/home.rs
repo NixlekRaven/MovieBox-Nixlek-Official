@@ -62,15 +62,7 @@ fn render_search_poster_placeholder(
     modal_active: bool,
 ) {
     if is_in_flight {
-        render_poster_placeholder(
-            frame,
-            area,
-            theme,
-            basic_terminal,
-            true,
-            tick,
-            modal_active,
-        );
+        render_poster_placeholder(frame, area, theme, basic_terminal, true, tick, modal_active);
         return;
     }
     if area.width < 2 || area.height < 2 {
@@ -120,13 +112,14 @@ fn render_search_poster_placeholder(
         lines.push(Line::from(Span::styled(glyph, accent)));
         lines.push(Line::from(Span::styled(
             crate::tui::text::truncate_width("NO ART", inner.width as usize),
-            if modal_active { theme.muted } else { theme.text_dim },
+            if modal_active {
+                theme.muted
+            } else {
+                theme.text_dim
+            },
         )));
     }
-    frame.render_widget(
-        Paragraph::new(lines).alignment(Alignment::Center),
-        inner,
-    );
+    frame.render_widget(Paragraph::new(lines).alignment(Alignment::Center), inner);
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -2851,12 +2844,10 @@ fn render_provider_popup(
         .borders(Borders::ALL)
         .border_type(crate::tui::overlay::border_type(state.basic_terminal))
         .border_style(active_accent)
-        .title(Line::from(vec![
-            Span::styled(
-                format!(" {active_glyph} Providers "),
-                active_accent.add_modifier(Modifier::BOLD),
-            ),
-        ]))
+        .title(Line::from(vec![Span::styled(
+            format!(" {active_glyph} Providers "),
+            active_accent.add_modifier(Modifier::BOLD),
+        )]))
         .title_style(theme.title);
 
     frame.render_widget(container_block, container_area);
