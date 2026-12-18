@@ -99,6 +99,32 @@ pub fn play() -> bool {
                 }
             }
         }
+        #[cfg(target_os = "windows")]
+        if player == IntroPlayer::Vlc {
+            for variable in ["ProgramFiles", "ProgramFiles(x86)"] {
+                if let Some(root) = std::env::var_os(variable) {
+                    let path = PathBuf::from(root).join("VideoLAN").join("VLC").join("vlc.exe");
+                    if path.is_file() && !candidates.contains(&path) {
+                        candidates.push(path);
+                    }
+                }
+            }
+        }
+
+        #[cfg(target_os = "macos")]
+        {
+            let app_path = match player {
+                IntroPlayer::Vlc => Some("/Applications/VLC.app/Contents/MacOS/VLC"),
+                IntroPlayer::Iina => Some("/Applications/IINA.app/Contents/MacOS/iina-cli"),
+                IntroPlayer::Mpv => None,
+            };
+            if let Some(path) = app_path.map(PathBuf::from) {
+                if path.is_file() && !candidates.contains(&path) {
+                    candidates.push(path);
+                }
+            }
+        }
+
         for executable in candidates {
             match player.command(&executable, &video).status() {
                 Ok(status) => {
