@@ -20,7 +20,7 @@ impl App {
         let download_panel_visible = self.state.download_progress.is_some()
             || matches!(
                 self.state.download_status.as_deref(),
-                Some("Paused" | "Resuming..." | "Pausing...")
+                Some("Paused" | "Resuming..." | "Pausing..." | "Cancelling...")
             );
         let main_area = if download_panel_visible {
             crate::tui::app::App::split_main_and_download(area)[0]
@@ -47,7 +47,7 @@ impl App {
                 self.state.download_progress.is_some()
                     || matches!(
                         self.state.download_status.as_deref(),
-                        Some("Paused" | "Resuming..." | "Pausing...")
+                        Some("Paused" | "Resuming..." | "Pausing..." | "Cancelling...")
                     ),
             );
             for (idx, rect) in rects {
@@ -68,18 +68,34 @@ impl App {
         if download_panel_visible {
             let [_, dl_area] = crate::tui::app::App::split_main_and_download(area);
             if dl_area.contains(ratatui::layout::Position::new(col, row)) {
-                let control_rect = Rect {
-                    x: dl_area.right().saturating_sub(14),
-                    y: dl_area.y,
-                    width: 14.min(dl_area.width),
-                    height: 1,
-                };
-                if control_rect.contains(ratatui::layout::Position::new(col, row)) {
+                if dl_area.width >= 16 {
+                    let compact = dl_area.width < 60;
+                    let pause_width = if compact { 5 } else { 11 };
+                    let cancel_width = if compact { 5 } else { 12 };
+                    let gap = 1;
+                    let cancel_rect = Rect {
+                        x: dl_area.right().saturating_sub(cancel_width),
+                        y: dl_area.y,
+                        width: cancel_width,
+                        height: 1,
+                    };
+                    let pause_rect = Rect {
+                        x: cancel_rect
+                            .x
+                            .saturating_sub(gap)
+                            .saturating_sub(pause_width),
+                        y: dl_area.y,
+                        width: pause_width,
+                        height: 1,
+                    };
                     let is_transitioning = matches!(
                         download_status,
-                        Some("Resuming..." | "Pausing..." | "Completed")
+                        Some("Resuming..." | "Pausing..." | "Cancelling..." | "Completed")
                     );
-                    if !is_transitioning {
+                    let position = ratatui::layout::Position::new(col, row);
+                    if !is_transitioning && cancel_rect.contains(position) {
+                        self.action_sender.send(Action::CancelDownload).ok();
+                    } else if !is_transitioning && pause_rect.contains(position) {
                         let action = if download_paused {
                             Action::ResumeDownload
                         } else {
