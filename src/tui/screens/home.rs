@@ -11,6 +11,42 @@ use ratatui::{
     widgets::{Block, Borders, List, ListItem, ListState, Paragraph},
 };
 
+fn provider_accent(provider: crate::providers::models::ProviderKind, theme: &Theme) -> Style {
+    match provider {
+        crate::providers::models::ProviderKind::MovieBox => theme.lavender,
+        crate::providers::models::ProviderKind::FourKHdHub => theme.sapphire,
+        crate::providers::models::ProviderKind::BdixCircleFtp => theme.teal,
+        crate::providers::models::ProviderKind::BdixDhakaFlix => theme.success,
+        crate::providers::models::ProviderKind::Addons => theme.flamingo,
+        crate::providers::models::ProviderKind::Dramachi => theme.rosewater,
+    }
+}
+
+fn provider_glyph(
+    provider: crate::providers::models::ProviderKind,
+    basic_terminal: bool,
+) -> &'static str {
+    if basic_terminal {
+        match provider {
+            crate::providers::models::ProviderKind::MovieBox => "MB",
+            crate::providers::models::ProviderKind::FourKHdHub => "4K",
+            crate::providers::models::ProviderKind::BdixCircleFtp => "CF",
+            crate::providers::models::ProviderKind::BdixDhakaFlix => "DF",
+            crate::providers::models::ProviderKind::Addons => "AD",
+            crate::providers::models::ProviderKind::Dramachi => "DR",
+        }
+    } else {
+        match provider {
+            crate::providers::models::ProviderKind::MovieBox => "◆",
+            crate::providers::models::ProviderKind::FourKHdHub => "▣",
+            crate::providers::models::ProviderKind::BdixCircleFtp => "◈",
+            crate::providers::models::ProviderKind::BdixDhakaFlix => "◇",
+            crate::providers::models::ProviderKind::Addons => "✦",
+            crate::providers::models::ProviderKind::Dramachi => "✧",
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum SearchViewState {
     Empty,
@@ -994,7 +1030,7 @@ fn render_search_bar(
                 let sep = if state.basic_terminal { "-" } else { "·" };
                 format!("[{label} {sep} {ctrl_p}]")
             };
-            let style = theme.muted;
+            let style = provider_accent(state.active_provider, theme);
             (text, style)
         } else if modal_active {
             let text = if !is_query_empty {
@@ -1043,10 +1079,11 @@ fn render_search_bar(
                 let sep = if state.basic_terminal { "-" } else { "·" };
                 format!("[{label} {sep} {ctrl_p}]")
             };
+            let accent = provider_accent(state.active_provider, theme);
             let style = if state.basic_terminal {
-                theme.sapphire
+                accent
             } else {
-                theme.sapphire.add_modifier(Modifier::BOLD)
+                accent.add_modifier(Modifier::BOLD)
             };
             (text, style)
         };
@@ -2727,15 +2764,23 @@ fn render_provider_popup(
             } else {
                 ("", 0)
             };
+            let accent = provider_accent(*provider, theme);
             let active_style = if is_active {
-                theme.success.add_modifier(Modifier::BOLD)
+                accent.add_modifier(Modifier::BOLD)
             } else {
-                Style::default()
+                accent
             };
-            let label_style = theme.text;
+            let label_style = if is_active {
+                theme.text.add_modifier(Modifier::BOLD)
+            } else {
+                theme.subtext1
+            };
+            let glyph = provider_glyph(*provider, state.basic_terminal);
             ListItem::new(Line::from(vec![
-                Span::raw(if prefix_width == 0 { "    " } else { "  " }),
-                Span::styled(active_prefix, active_style),
+                Span::raw(if prefix_width == 0 { " " } else { " " }),
+                Span::styled(glyph, active_style),
+                Span::raw(" "),
+                Span::styled(active_prefix, theme.success.add_modifier(Modifier::BOLD)),
                 Span::styled(provider.label(), label_style),
             ]))
         })
