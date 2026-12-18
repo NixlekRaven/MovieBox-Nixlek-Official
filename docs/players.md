@@ -20,9 +20,9 @@ You can set a default player via `/settings` (Media Player), or override it with
 
 ## Startup Intro
 
-The packaged NIXLEK intro video is played in a separate window before the terminal interface starts. It uses the first available supported desktop player (MPV, VLC, or IINA), disables audio, keeps the video windowed, and waits for the player process to finish before opening the TUI. Keyboard playback/seek controls are disabled where the player supports it. Closing the player window manually can still end playback early.
+The packaged NIXLEK intro video is played in a separate window before the terminal interface starts. It uses the first available supported desktop player (MPV or VLC), disables audio, keeps the video windowed, and waits for the player process to finish before opening the TUI. Keyboard playback/seek controls are disabled where the player supports it. Closing the player window manually can still end playback early.
 
-On Windows, the intro checks the standard VLC installation folders as well as PATH. On macOS, it checks the standard VLC and IINA application locations. Custom player binaries can be supplied with `MOVIEBOX_MPV_PATH`, `MOVIEBOX_VLC_PATH`, or `MOVIEBOX_IINA_PATH`.
+On Windows, the intro checks the standard VLC installation folders as well as PATH. On macOS, it checks the the standard VLC application location. Custom player binaries can be supplied with `MOVIEBOX_MPV_PATH` or `MOVIEBOX_VLC_PATH`.
 
 A graphical player is required for the windowed intro. Headless Termux sessions skip it because Android intent players cannot provide reliable playback-completion control; normal Termux playback remains unchanged.
 
