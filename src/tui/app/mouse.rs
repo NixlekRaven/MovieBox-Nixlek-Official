@@ -65,7 +65,7 @@ impl App {
                     let action = if download_paused {
                         Action::ResumeDownload
                     } else {
-                        Action::CancelDownload
+                        Action::PauseDownload
                     };
                     self.action_sender.send(action).ok();
                 }
@@ -1514,7 +1514,7 @@ mod tests {
         assert!(handled_cancel);
         assert!(matches!(
             app.action_receiver.try_recv().ok(),
-            Some(Action::CancelDownload)
+            Some(Action::PauseDownload)
         ));
     }
 
