@@ -1268,11 +1268,9 @@ impl App {
                         }
                     },
                     FooterAction::Download => {
-                        if is_seasons {
-                            self.action_sender.send(Action::DownloadSeason).ok();
-                        } else {
-                            self.action_sender.send(Action::DownloadEpisode).ok();
-                        }
+                        self.action_sender
+                            .send(Action::PromptDownloadPath(is_seasons))
+                            .ok();
                     }
                     FooterAction::Favorite => {
                         self.action_sender.send(Action::ToggleFavorite).ok();
