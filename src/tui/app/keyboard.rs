@@ -116,6 +116,15 @@ impl App {
             return None;
         }
 
+        if let KeyCode::Char('p') | KeyCode::Char('P') = key.code
+            && self.state.download_progress.is_some()
+            && self.state.input_mode != InputMode::Editing
+            && !self.state.has_active_modal()
+        {
+            self.action_sender.send(Action::CancelDownload).ok();
+            return None;
+        }
+
         if self.state.input_mode != InputMode::Editing {
             if let Some((version, _)) = &self.state.update_available {
                 let env = std::env::current_exe()
