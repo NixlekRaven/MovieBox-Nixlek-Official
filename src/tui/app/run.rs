@@ -1821,6 +1821,7 @@ mod tests {
         assert!(rendered.contains("Downloading"));
         assert!(rendered.contains("Ek Deewane Ki Deewaniyat"));
         assert!(rendered.contains("[p] Pause"));
+        assert!(rendered.contains("[x] Cancel"));
         assert!(rendered.contains("93.2%"));
         assert!(rendered.contains("778.6 MB"));
         assert!(rendered.contains("4.6 MB/s"));
@@ -1845,6 +1846,7 @@ mod tests {
         assert!(basic_rendered.contains("[DL]"));
         assert!(basic_rendered.contains("===="));
         assert!(basic_rendered.contains("[p] Pause"));
+        assert!(basic_rendered.contains("[x] Cancel"));
 
         let narrow_backend = TestBackend::new(45, 24);
         let mut narrow_terminal = Terminal::new(narrow_backend).unwrap();
