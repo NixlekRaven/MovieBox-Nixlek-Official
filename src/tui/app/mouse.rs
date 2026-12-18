@@ -61,7 +61,10 @@ impl App {
         let download_status = self.state.download_status.as_deref();
         let download_paused = download_status == Some("Paused");
         let download_panel_visible = self.state.download_progress.is_some()
-            || matches!(download_status, Some("Paused" | "Resuming..." | "Pausing..."));
+            || matches!(
+                download_status,
+                Some("Paused" | "Resuming..." | "Pausing...")
+            );
         if download_panel_visible {
             let [_, dl_area] = crate::tui::app::App::split_main_and_download(area);
             if dl_area.contains(ratatui::layout::Position::new(col, row)) {
