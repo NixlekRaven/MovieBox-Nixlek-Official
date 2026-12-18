@@ -957,7 +957,9 @@ impl App {
                 if self.state.download_progress.is_none()
                     || matches!(
                         self.state.download_status.as_deref(),
-                        Some("Paused" | "Pausing..." | "Resuming..." | "Cancelling..." | "Completed")
+                        Some(
+                            "Paused" | "Pausing..." | "Resuming..." | "Cancelling..." | "Completed"
+                        )
                     )
                 {
                     return None;
@@ -1630,11 +1632,12 @@ mod tests {
         app.state.download_queue_total = 2;
 
         app.handle_download(Action::CancelDownload).await;
-        assert_eq!(
-            app.state.download_status.as_deref(),
-            Some("Cancelling...")
+        assert_eq!(app.state.download_status.as_deref(), Some("Cancelling..."));
+        assert!(
+            app.state
+                .cancel_download
+                .load(std::sync::atomic::Ordering::SeqCst)
         );
-        assert!(app.state.cancel_download.load(std::sync::atomic::Ordering::SeqCst));
 
         app.handle_download(Action::DownloadPaused("/tmp/Test Movie.mp4".to_string()))
             .await;
@@ -1661,7 +1664,11 @@ mod tests {
         assert!(app.state.download_progress.is_none());
         assert!(app.state.download_status.is_none());
         assert!(app.state.download_title.is_none());
-        assert!(!app.state.cancel_download.load(std::sync::atomic::Ordering::SeqCst));
+        assert!(
+            !app.state
+                .cancel_download
+                .load(std::sync::atomic::Ordering::SeqCst)
+        );
         assert_eq!(
             app.state.notifications.back().unwrap().title,
             "Download cancelled"
