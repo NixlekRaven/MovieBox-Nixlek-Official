@@ -795,7 +795,7 @@ impl App {
         use ratatui::layout::{Constraint, Direction, Layout};
         let chunks = Layout::default()
             .direction(Direction::Vertical)
-            .constraints([Constraint::Min(0), Constraint::Length(3)])
+            .constraints([Constraint::Min(0), Constraint::Length(4)])
             .split(area);
         [chunks[0], chunks[1]]
     }
@@ -885,7 +885,7 @@ impl App {
         };
         let is_paused = self.state.download_status.as_deref() == Some("Paused");
         let prog = self.state.download_progress.unwrap_or(0.0);
-        if dl_area.width < 16 || dl_area.height < 3 {
+        if dl_area.width < 16 || dl_area.height < 4 {
             return;
         }
 
@@ -1205,7 +1205,33 @@ impl App {
                 ));
             }
         }
-        frame.render_widget(Paragraph::new(Line::from(row_spans)), inner_area);
+        let title = self
+            .state
+            .download_title
+            .as_deref()
+            .unwrap_or("Preparing media...");
+        let title_line = Line::from(vec![
+            Span::styled(
+                if basic { "FILE  " } else { "▰  " },
+                if modal_active {
+                    self.theme.muted
+                } else {
+                    self.theme.lavender.add_modifier(Modifier::BOLD)
+                },
+            ),
+            Span::styled(
+                crate::tui::text::truncate_width(title, inner_area.width.saturating_sub(7) as usize),
+                if modal_active {
+                    self.theme.muted
+                } else {
+                    self.theme.text.add_modifier(Modifier::BOLD)
+                },
+            ),
+        ]);
+        frame.render_widget(
+            Paragraph::new(vec![title_line, Line::from(row_spans)]),
+            inner_area,
+        );
     }
 
     fn draw_theme_picker(&mut self, frame: &mut Frame, area: Rect) {
