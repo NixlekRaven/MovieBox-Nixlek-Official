@@ -72,12 +72,18 @@ impl App {
                     height: 1,
                 };
                 if control_rect.contains(ratatui::layout::Position::new(col, row)) {
-                    let action = if download_paused {
-                        Action::ResumeDownload
-                    } else {
-                        Action::PauseDownload
-                    };
-                    self.action_sender.send(action).ok();
+                    let is_transitioning = matches!(
+                        download_status,
+                        Some("Resuming..." | "Pausing...")
+                    );
+                    if !is_transitioning {
+                        let action = if download_paused {
+                            Action::ResumeDownload
+                        } else {
+                            Action::PauseDownload
+                        };
+                        self.action_sender.send(action).ok();
+                    }
                 }
                 return true;
             }
