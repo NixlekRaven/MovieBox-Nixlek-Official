@@ -34,6 +34,9 @@ impl IntroPlayer {
                     .arg("--force-window=yes")
                     .arg("--keep-open=no")
                     .arg("--really-quiet")
+                    .arg("--osc=no")
+                    .arg("--input-default-bindings=no")
+                    .arg("--input-vo-keyboard=no")
                     .arg("--")
                     .arg(video);
             }
@@ -42,6 +45,11 @@ impl IntroPlayer {
                     .arg("--play-and-exit")
                     .arg("--no-video-title-show")
                     .arg("--qt-minimal-view")
+                    .arg("--key-quit=0")
+                    .arg("--key-play-pause=0")
+                    .arg("--key-stop=0")
+                    .arg("--key-next=0")
+                    .arg("--key-prev=0")
                     .arg(video);
             }
         }
@@ -74,6 +82,14 @@ fn video_path() -> std::io::Result<PathBuf> {
 
 /// Plays the packaged intro in a separate window and waits for playback to finish.
 pub fn play() -> bool {
+    // Android's headless Termux session cannot guarantee a separate window or
+    // wait for an external Android intent player to finish. Only attempt playback
+    // there when a real X11/Wayland desktop is present.
+    if cfg!(target_os = "android") && !crate::player::has_graphical_display() {
+        log::info!("skipping windowed intro in headless Termux");
+        return false;
+    }
+
     let video = match video_path() {
         Ok(path) => path,
         Err(error) => {
