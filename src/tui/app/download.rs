@@ -863,7 +863,6 @@ impl App {
                 self.state.download_queue_total = 0;
             }
             Action::DownloadPaused(path) => {
-                self.state.download_progress = None;
                 self.state.download_status = Some("Paused".to_string());
                 if self.state.download_queue_total > 0 {
                     // ProcessDownloadQueue removes the active episode before fetching its
@@ -1567,6 +1566,7 @@ mod tests {
         let mut app = App::new();
         app.state.selected_season = 2;
         app.state.selected_episode = 4;
+        app.state.download_progress = Some(42.0);
         app.state.download_queue.push_back((2, 5));
         app.state.download_queue_total = 3;
 
@@ -1583,6 +1583,7 @@ mod tests {
         assert_eq!(app.state.download_queue.len(), 2);
         assert_eq!(app.state.download_queue_total, 3);
         assert_eq!(app.state.download_status.as_deref(), Some("Paused"));
+        assert_eq!(app.state.download_progress, Some(42.0));
 
         app.handle_download(Action::ResumeDownload).await;
 
