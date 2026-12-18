@@ -9,7 +9,6 @@ const INTRO_VIDEO: &[u8] = include_bytes!("../assets/nixlek_intro.mp4");
 enum IntroPlayer {
     Mpv,
     Vlc,
-    Iina,
 }
 
 impl IntroPlayer {
@@ -17,7 +16,6 @@ impl IntroPlayer {
         match self {
             Self::Mpv => &["mpv", "mpv.exe"],
             Self::Vlc => &["vlc", "vlc.exe"],
-            Self::Iina => &["iina-cli"],
         }
     }
 
@@ -25,7 +23,6 @@ impl IntroPlayer {
         let (key, saved_path) = match self {
             Self::Mpv => ("MOVIEBOX_MPV_PATH", config.mpv_path.as_deref()),
             Self::Vlc => ("MOVIEBOX_VLC_PATH", config.vlc_path.as_deref()),
-            Self::Iina => ("MOVIEBOX_IINA_PATH", config.iina_path.as_deref()),
         };
         std::env::var_os(key)
             .map(PathBuf::from)
@@ -36,7 +33,7 @@ impl IntroPlayer {
     fn command(self, executable: &Path, video: &Path) -> Command {
         let mut command = Command::new(executable);
         match self {
-            Self::Mpv | Self::Iina => {
+            Self::Mpv => {
                 command
                     .arg("--no-audio")
                     .arg("--force-window=yes")
@@ -52,6 +49,7 @@ impl IntroPlayer {
                 command
                     .arg("--no-audio")
                     .arg("--play-and-exit")
+                    .arg("--no-one-instance")
                     .arg("--no-video-title-show")
                     .arg("--qt-minimal-view")
                     .arg("--key-quit=0")
@@ -113,10 +111,7 @@ pub fn play() -> bool {
     };
 
     let config = crate::config::load();
-    #[cfg(target_os = "macos")]
-    let players = [IntroPlayer::Mpv, IntroPlayer::Iina, IntroPlayer::Vlc];
-    #[cfg(not(target_os = "macos"))]
-    let players = [IntroPlayer::Mpv, IntroPlayer::Vlc, IntroPlayer::Iina];
+    let players = [IntroPlayer::Mpv, IntroPlayer::Vlc];
 
     for player in players {
         let mut candidates = Vec::new();
@@ -142,20 +137,6 @@ pub fn play() -> bool {
                     if path.is_file() && !candidates.contains(&path) {
                         candidates.push(path);
                     }
-                }
-            }
-        }
-
-        #[cfg(target_os = "macos")]
-        {
-            let app_path = match player {
-                IntroPlayer::Vlc => Some("/Applications/VLC.app/Contents/MacOS/VLC"),
-                IntroPlayer::Iina => Some("/Applications/IINA.app/Contents/MacOS/iina-cli"),
-                IntroPlayer::Mpv => None,
-            };
-            if let Some(path) = app_path.map(PathBuf::from) {
-                if path.is_file() && !candidates.contains(&path) {
-                    candidates.push(path);
                 }
             }
         }
@@ -189,7 +170,7 @@ mod tests {
     #[test]
     fn intro_player_commands_are_windowed_and_muted() {
         let video = Path::new("intro.mp4");
-        for player in [IntroPlayer::Mpv, IntroPlayer::Vlc, IntroPlayer::Iina] {
+        for player in [IntroPlayer::Mpv, IntroPlayer::Vlc] {
             let command = player.command(Path::new("player"), video);
             let args: Vec<String> = command
                 .get_args()
