@@ -1323,6 +1323,24 @@ mod tests {
     use ratatui::layout::Rect;
 
     #[test]
+    fn test_details_download_footer_prompts_for_destination() {
+        let mut app = App::new();
+        app.state.details_pane = DetailsPane::Streams;
+        app.handle_details_footer_click(50, 0, 120);
+        assert!(matches!(
+            app.action_receiver.try_recv().ok(),
+            Some(Action::PromptDownloadPath(false))
+        ));
+
+        app.state.details_pane = DetailsPane::Seasons;
+        app.handle_details_footer_click(40, 0, 120);
+        assert!(matches!(
+            app.action_receiver.try_recv().ok(),
+            Some(Action::PromptDownloadPath(true))
+        ));
+    }
+
+    #[test]
     fn test_details_streams_panel_click_empty_space_does_not_open_stream() {
         let mut app = App::new();
         app.state.active_screen = crate::tui::state::Screen::Details;
