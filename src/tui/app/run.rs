@@ -908,10 +908,17 @@ impl App {
             self.theme.teal.add_modifier(Modifier::BOLD)
         };
         if basic {
-            left_title_spans.push(Span::styled(" [DL] ", prefix_style));
-        } else {
             left_title_spans.push(Span::styled(
-                if is_paused { " ⏸ Download Paused " } else { " ⬇ Downloading " },
+                if is_paused { " [PAUSED] " } else { " [DL] " },
+                prefix_style,
+            ));
+        } else if is_paused {
+            left_title_spans.push(Span::styled(" ⏸ Download Paused ", prefix_style));
+        } else {
+            const DOWNLOAD_FRAMES: [&str; 4] = ["◴", "◷", "◶", "◵"];
+            let frame = DOWNLOAD_FRAMES[(self.state.tick_count as usize / 2) % DOWNLOAD_FRAMES.len()];
+            left_title_spans.push(Span::styled(
+                format!(" {frame} Downloading "),
                 prefix_style,
             ));
         }
@@ -939,6 +946,8 @@ impl App {
             format!(" {cancel_label} "),
             if modal_active {
                 self.theme.muted
+            } else if is_paused {
+                self.theme.success.add_modifier(Modifier::BOLD)
             } else {
                 self.theme.error.add_modifier(Modifier::BOLD)
             },
@@ -1040,14 +1049,24 @@ impl App {
                 },
             ));
         } else {
-            row_spans.push(Span::styled(
-                "━".repeat(filled_cells),
-                if modal_active {
-                    self.theme.muted
-                } else {
-                    self.theme.teal.add_modifier(Modifier::BOLD)
-                },
-            ));
+            let filled_style = if modal_active {
+                self.theme.muted
+            } else {
+                self.theme.teal.add_modifier(Modifier::BOLD)
+            };
+            if filled_cells > 0 && unfilled_cells > 0 {
+                row_spans.push(Span::styled(
+                    "━".repeat(filled_cells.saturating_sub(1)),
+                    filled_style,
+                ));
+                let marker = if (self.state.tick_count / 2) % 2 == 0 { "◆" } else { "◇" };
+                row_spans.push(Span::styled(
+                    marker,
+                    if modal_active { self.theme.muted } else { self.theme.lavender },
+                ));
+            } else {
+                row_spans.push(Span::styled("━".repeat(filled_cells), filled_style));
+            }
             row_spans.push(Span::styled(
                 "─".repeat(unfilled_cells),
                 if modal_active {
