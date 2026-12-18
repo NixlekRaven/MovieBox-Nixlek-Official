@@ -6,7 +6,11 @@ use std::{
 const INTRO_VIDEO: &[u8] = include_bytes!("../assets/nixlek_intro.mp4");
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum IntroPlayer { Mpv, Vlc, Iina }
+enum IntroPlayer {
+    Mpv,
+    Vlc,
+    Iina,
+}
 
 impl IntroPlayer {
     fn names(self) -> &'static [&'static str] {
@@ -23,14 +27,17 @@ impl IntroPlayer {
             Self::Vlc => "MOVIEBOX_VLC_PATH",
             Self::Iina => "MOVIEBOX_IINA_PATH",
         };
-        std::env::var_os(key).map(PathBuf::from).filter(|p| !p.as_os_str().is_empty())
+        std::env::var_os(key)
+            .map(PathBuf::from)
+            .filter(|p| !p.as_os_str().is_empty())
     }
 
     fn command(self, executable: &Path, video: &Path) -> Command {
         let mut command = Command::new(executable);
         match self {
             Self::Mpv | Self::Iina => {
-                command.arg("--no-audio")
+                command
+                    .arg("--no-audio")
                     .arg("--force-window=yes")
                     .arg("--keep-open=no")
                     .arg("--really-quiet")
@@ -41,7 +48,8 @@ impl IntroPlayer {
                     .arg(video);
             }
             Self::Vlc => {
-                command.arg("--no-audio")
+                command
+                    .arg("--no-audio")
                     .arg("--play-and-exit")
                     .arg("--no-video-title-show")
                     .arg("--qt-minimal-view")
@@ -53,7 +61,10 @@ impl IntroPlayer {
                     .arg(video);
             }
         }
-        command.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+        command
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null());
         command
     }
 }
@@ -70,7 +81,9 @@ fn executable_in_path(name: &str) -> Option<PathBuf> {
 }
 
 fn video_path() -> std::io::Result<PathBuf> {
-    let path = crate::config::cache_dir().join("intro").join("nixlek_intro.mp4");
+    let path = crate::config::cache_dir()
+        .join("intro")
+        .join("nixlek_intro.mp4");
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent)?;
     }
@@ -115,11 +128,15 @@ pub fn play() -> bool {
                 }
             }
         }
+
         #[cfg(target_os = "windows")]
         if player == IntroPlayer::Vlc {
             for variable in ["ProgramFiles", "ProgramFiles(x86)"] {
                 if let Some(root) = std::env::var_os(variable) {
-                    let path = PathBuf::from(root).join("VideoLAN").join("VLC").join("vlc.exe");
+                    let path = PathBuf::from(root)
+                        .join("VideoLAN")
+                        .join("VLC")
+                        .join("vlc.exe");
                     if path.is_file() && !candidates.contains(&path) {
                         candidates.push(path);
                     }
@@ -150,11 +167,15 @@ pub fn play() -> bool {
                     return status.success();
                 }
                 Err(error) => {
-                    log::debug!("could not start intro player {}: {error}", executable.display());
+                    log::debug!(
+                        "could not start intro player {}: {error}",
+                        executable.display()
+                    );
                 }
             }
         }
     }
+
     log::warn!("no supported video player found; skipping the packaged intro");
     false
 }
@@ -168,11 +189,14 @@ mod tests {
         let video = Path::new("intro.mp4");
         for player in [IntroPlayer::Mpv, IntroPlayer::Vlc, IntroPlayer::Iina] {
             let command = player.command(Path::new("player"), video);
-            let args: Vec<String> = command.get_args()
+            let args: Vec<String> = command
+                .get_args()
                 .map(|arg| arg.to_string_lossy().into_owned())
                 .collect();
             assert!(args.iter().any(|arg| arg == "--no-audio"));
-            assert!(!args.iter().any(|arg| arg == "--fullscreen" || arg == "-f"));
+            assert!(!args
+                .iter()
+                .any(|arg| arg == "--fullscreen" || arg == "-f"));
             assert!(args.iter().any(|arg| arg == "intro.mp4"));
         }
     }
