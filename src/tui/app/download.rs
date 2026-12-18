@@ -924,11 +924,11 @@ impl App {
                 self.state
                     .cancel_download
                     .store(true, std::sync::atomic::Ordering::SeqCst);
-                self.state.download_status = Some("Cancelling...".to_string());
+                self.state.download_status = Some("Pausing...".to_string());
                 self.state.notify(
-                    NotificationKind::Warning,
-                    "Cancelling download",
-                    "Partial data will be preserved.",
+                    NotificationKind::Info,
+                    "Pausing download",
+                    "The current progress will be preserved for resume.",
                 );
             }
             _ => return None,
