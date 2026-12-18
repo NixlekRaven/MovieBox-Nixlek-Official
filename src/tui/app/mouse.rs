@@ -1510,8 +1510,8 @@ mod tests {
         assert!(handled);
         assert!(app.action_receiver.try_recv().is_err());
 
-        let handled_cancel = app.handle_overlay_mouse(72, 21, area);
-        assert!(handled_cancel);
+        let handled_pause = app.handle_overlay_mouse(72, 20, area);
+        assert!(handled_pause);
         assert!(matches!(
             app.action_receiver.try_recv().ok(),
             Some(Action::PauseDownload)
