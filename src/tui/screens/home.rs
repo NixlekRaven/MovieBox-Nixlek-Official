@@ -1685,7 +1685,6 @@ pub fn draw(frame: &mut Frame, area: Rect, state: &mut AppState, theme: &Theme) 
             frame.render_widget(list_block, results_area);
 
             let inner_area = results_area;
-            let is_editing = state.input_mode == InputMode::Editing;
             let modal_active = state.has_active_modal();
 
             for slot in 0..metrics.visible_items {
