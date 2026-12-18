@@ -638,7 +638,8 @@ impl App {
         let mut main_area = frame.area();
         let mut download_area = None;
 
-        if self.state.download_progress.is_some() {
+        let download_paused = self.state.download_status.as_deref() == Some("Paused");
+        if self.state.download_progress.is_some() || download_paused {
             let [m, d] = Self::split_main_and_download(main_area);
             main_area = m;
             download_area = Some(d);
@@ -673,7 +674,8 @@ impl App {
             &self.state.notifications,
             &self.theme,
             self.state.basic_terminal,
-            self.state.download_progress.is_some(),
+            self.state.download_progress.is_some()
+                || self.state.download_status.as_deref() == Some("Paused"),
         );
     }
 
@@ -877,12 +879,11 @@ impl App {
     }
 
     fn draw_download_gauge(&self, frame: &mut Frame, download_area: Option<Rect>) {
-        let Some(prog) = self.state.download_progress else {
-            return;
-        };
         let Some(dl_area) = download_area else {
             return;
         };
+        let is_paused = self.state.download_status.as_deref() == Some("Paused");
+        let prog = self.state.download_progress.unwrap_or(0.0);
         if dl_area.width < 16 || dl_area.height < 3 {
             return;
         }
@@ -895,7 +896,9 @@ impl App {
         let is_compact = dl_area.width < 60;
         let basic = self.state.basic_terminal;
         let modal_active = self.state.has_active_modal();
-        let cancel_label = if is_compact { "[x]" } else { "[x] Cancel" };
+        let cancel_label = if is_paused {
+            if is_compact { "[r]" } else { "[r] Resume" }
+        } else if is_compact { "[x]" } else { "[x] Cancel" };
 
         let mut left_title_spans = Vec::new();
         let prefix_style = if modal_active {
@@ -906,7 +909,10 @@ impl App {
         if basic {
             left_title_spans.push(Span::styled(" [DL] ", prefix_style));
         } else {
-            left_title_spans.push(Span::styled(" ⬇ Downloading ", prefix_style));
+            left_title_spans.push(Span::styled(
+                if is_paused { " ⏸ Download Paused " } else { " ⬇ Downloading " },
+                prefix_style,
+            ));
         }
 
         if self.state.download_queue_total > 0 {
