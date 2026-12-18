@@ -697,16 +697,17 @@ impl App {
 
                     // Try the search-result artwork first. If that URL is stale or
                     // invalid, fetch the detail record and retry its canonical poster URL.
-                    let mut poster_bytes = match cover_url.as_deref().filter(|url| !url.is_empty()) {
+                    let mut poster_bytes = match cover_url.as_deref().filter(|url| !url.is_empty())
+                    {
                         Some(url) => service.fetch_poster_bytes(url).await,
                         None => None,
                     };
 
-                    if poster_bytes.is_none() && !cancel.load(std::sync::atomic::Ordering::Relaxed) {
+                    if poster_bytes.is_none() && !cancel.load(std::sync::atomic::Ordering::Relaxed)
+                    {
                         if let Ok(details) = service.details_typed(provider, &id).await
-                            && let Some(fallback_url) = details
-                                .cover_url()
-                                .filter(|url| !url.is_empty())
+                            && let Some(fallback_url) =
+                                details.cover_url().filter(|url| !url.is_empty())
                         {
                             let is_same_url = cover_url.as_deref() == Some(fallback_url);
                             if !is_same_url {
