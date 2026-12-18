@@ -283,6 +283,7 @@ pub struct AppState {
     pub download_title: Option<String>,
     pub cancel_download: std::sync::Arc<std::sync::atomic::AtomicBool>,
     pub download_dir: Option<std::path::PathBuf>,
+    pub pending_download_after_path: Option<bool>,
 
     pub download_queue: std::collections::VecDeque<(usize, usize)>,
     pub download_queue_total: usize,
@@ -462,6 +463,7 @@ impl Default for AppState {
             download_title: None,
             cancel_download: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
             download_dir: None,
+            pending_download_after_path: None,
             download_queue: std::collections::VecDeque::new(),
             download_queue_total: 0,
             language_chosen: false,
