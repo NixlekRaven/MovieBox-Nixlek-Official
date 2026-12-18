@@ -17,7 +17,9 @@ impl App {
             return None;
         }
 
-        let main_area = if self.state.download_progress.is_some() {
+        let download_panel_visible = self.state.download_progress.is_some()
+            || self.state.download_status.as_deref() == Some("Paused");
+        let main_area = if download_panel_visible {
             crate::tui::app::App::split_main_and_download(area)[0]
         } else {
             area
