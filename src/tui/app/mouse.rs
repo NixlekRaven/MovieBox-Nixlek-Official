@@ -49,17 +49,23 @@ impl App {
             }
         }
 
-        if self.state.download_progress.is_some() {
+        let download_paused = self.state.download_status.as_deref() == Some("Paused");
+        if self.state.download_progress.is_some() || download_paused {
             let [_, dl_area] = crate::tui::app::App::split_main_and_download(area);
             if dl_area.contains(ratatui::layout::Position::new(col, row)) {
-                let cancel_rect = Rect {
+                let control_rect = Rect {
                     x: dl_area.right().saturating_sub(14),
                     y: dl_area.y,
                     width: 14.min(dl_area.width),
                     height: 1,
                 };
-                if cancel_rect.contains(ratatui::layout::Position::new(col, row)) {
-                    self.action_sender.send(Action::CancelDownload).ok();
+                if control_rect.contains(ratatui::layout::Position::new(col, row)) {
+                    let action = if download_paused {
+                        Action::ResumeDownload
+                    } else {
+                        Action::CancelDownload
+                    };
+                    self.action_sender.send(action).ok();
                 }
                 return true;
             }
