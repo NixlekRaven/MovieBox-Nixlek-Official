@@ -103,7 +103,7 @@ impl App {
             && !self.state.addon_input_active
             && !self.state.has_active_modal()
         {
-            self.action_sender.send(Action::CancelDownload).ok();
+            self.action_sender.send(Action::PauseDownload).ok();
             return None;
         }
 
@@ -121,7 +121,7 @@ impl App {
             && self.state.input_mode != InputMode::Editing
             && !self.state.has_active_modal()
         {
-            self.action_sender.send(Action::CancelDownload).ok();
+            self.action_sender.send(Action::PauseDownload).ok();
             return None;
         }
 
