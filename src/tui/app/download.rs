@@ -10,7 +10,10 @@ impl App {
         headers: Vec<(String, String)>,
         max_height: Option<u64>,
     ) {
-        if self.state.download_progress.is_some() || self.state.active_screen != Screen::Details {
+        if self.state.download_progress.is_some()
+            || (self.state.active_screen != Screen::Details
+                && self.state.download_status.as_deref() != Some("Resuming..."))
+        {
             return;
         }
         let Some(link) = link else {
