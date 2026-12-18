@@ -116,6 +116,10 @@ async fn main() -> std::io::Result<()> {
 
     moviebox_tui::logging::init();
 
+    // Play the supplied NIXLEK video before taking control of the terminal.
+    // Playback is windowed, muted, and awaited; the TUI starts after it closes.
+    let _intro_played = moviebox_tui::intro::play();
+
     std::panic::set_hook(Box::new(|info| {
         let backtrace = std::backtrace::Backtrace::capture();
         log::error!("panic: {info}\nbacktrace:\n{backtrace}");
