@@ -547,7 +547,7 @@ impl App {
         let download_panel_visible = self.state.download_progress.is_some()
             || matches!(
                 download_status,
-                Some("Paused" | "Resuming..." | "Pausing...")
+                Some("Paused" | "Resuming..." | "Pausing..." | "Cancelling...")
             );
         if download_panel_visible {
             let [m, d] = Self::split_main_and_download(main_area);
