@@ -1561,4 +1561,38 @@ mod tests {
         assert!(fetched);
         assert!(!downloaded);
     }
+
+    #[tokio::test]
+    async fn test_paused_season_download_keeps_queue_and_resumes_current_episode() {
+        let mut app = App::new();
+        app.state.selected_season = 2;
+        app.state.selected_episode = 4;
+        app.state.download_queue.push_back((2, 5));
+        app.state.download_queue_total = 3;
+
+        app.handle_download(Action::DownloadPaused(
+            "/tmp/Breaking Bad - S02E04.mp4".to_string(),
+        ))
+        .await;
+
+        assert_eq!(
+            app.state.download_queue.front(),
+            Some(&(2, 4)),
+            "the interrupted episode must be retried first"
+        );
+        assert_eq!(app.state.download_queue.len(), 2);
+        assert_eq!(app.state.download_queue_total, 3);
+        assert_eq!(app.state.download_status.as_deref(), Some("Paused"));
+
+        app.handle_download(Action::ResumeDownload).await;
+
+        assert_eq!(
+            app.action_receiver.try_recv().ok(),
+            Some(Action::ProcessDownloadQueue)
+        );
+        assert_eq!(
+            app.state.download_status.as_deref(),
+            Some("Resuming...")
+        );
+    }
 }
