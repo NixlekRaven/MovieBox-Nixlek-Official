@@ -1714,9 +1714,17 @@ pub fn draw(frame: &mut Frame, area: Rect, state: &mut AppState, theme: &Theme) 
                     height: metrics.poster_rows_eff,
                 };
 
-                let (poster_area, text_area) = item_slot_rects(item_area, poster_width);
-
                 let is_selected = Some(i) == selected_idx;
+                let is_active_selection =
+                    is_selected && state.input_mode != InputMode::Editing && !modal_active;
+                if is_active_selection {
+                    frame.render_widget(
+                        Block::default().style(Style::default().bg(theme.base)),
+                        item_area,
+                    );
+                }
+
+                let (poster_area, text_area) = item_slot_rects(item_area, poster_width);
 
                 let img_height = poster_area.height.min(state.poster_rows);
                 let img_y_offset = item_area.height.saturating_sub(img_height) / 2;
@@ -1816,7 +1824,6 @@ pub fn draw(frame: &mut Frame, area: Rect, state: &mut AppState, theme: &Theme) 
                     Rect::default()
                 };
 
-                let is_active_selection = is_selected && !is_editing && !modal_active;
                 let title_style = if modal_active {
                     theme.muted
                 } else if is_active_selection {
@@ -1880,11 +1887,14 @@ pub fn draw(frame: &mut Frame, area: Rect, state: &mut AppState, theme: &Theme) 
                 let display_title = crate::tui::text::truncate_width(&res.title, max_title_width);
 
                 let mut row1_spans = Vec::new();
-                if is_active_selection {
-                    row1_spans.push(ratatui::text::Span::styled(" ", title_style));
+                row1_spans.push(if is_active_selection {
+                    ratatui::text::Span::styled(
+                        if state.basic_terminal { ">" } else { "›" },
+                        title_style,
+                    )
                 } else {
-                    row1_spans.push(ratatui::text::Span::raw(" "));
-                }
+                    ratatui::text::Span::raw(" ")
+                });
                 if is_favorited {
                     row1_spans.push(ratatui::text::Span::styled(
                         if state.basic_terminal { "* " } else { "★ " },
