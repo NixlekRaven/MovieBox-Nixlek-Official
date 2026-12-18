@@ -509,7 +509,9 @@ impl App {
                                         "Download Folder",
                                         format!("Download folder set to {}", pb.display()),
                                     );
-                                    if let Some(is_season) = self.state.pending_download_after_path.take() {
+                                    if let Some(is_season) =
+                                        self.state.pending_download_after_path.take()
+                                    {
                                         self.state.show_settings_popup = false;
                                         self.action_sender
                                             .send(if is_season {
@@ -520,8 +522,9 @@ impl App {
                                             .ok();
                                     }
                                 } else if self.state.pending_download_after_path.is_some() {
-                                    self.state.settings_download_dir_input =
-                                        Some(crate::tui::text::TextInputBuffer::from_str(&new_path));
+                                    self.state.settings_download_dir_input = Some(
+                                        crate::tui::text::TextInputBuffer::from_str(&new_path),
+                                    );
                                     self.state.notify(
                                         NotificationKind::Warning,
                                         "Invalid Download Folder",
