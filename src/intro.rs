@@ -193,9 +193,7 @@ mod tests {
                 .map(|arg| arg.to_string_lossy().into_owned())
                 .collect();
             assert!(args.iter().any(|arg| arg == "--no-audio"));
-            assert!(!args
-                .iter()
-                .any(|arg| arg == "--fullscreen" || arg == "-f"));
+            assert!(!args.iter().any(|arg| arg == "--fullscreen" || arg == "-f"));
             assert!(args.iter().any(|arg| arg == "intro.mp4"));
         }
     }
