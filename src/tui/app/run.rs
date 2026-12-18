@@ -799,6 +799,7 @@ impl App {
         let is_paused = download_status == Some("Paused");
         let is_resuming = download_status == Some("Resuming...");
         let is_pausing = download_status == Some("Pausing...");
+        let is_cancelling = download_status == Some("Cancelling...");
         let is_completed = download_status == Some("Completed");
         let prog = self.state.download_progress.unwrap_or(0.0);
         if dl_area.width < 16 || dl_area.height < 4 {
@@ -813,7 +814,7 @@ impl App {
         let is_compact = dl_area.width < 60;
         let basic = self.state.basic_terminal;
         let modal_active = self.state.has_active_modal();
-        let cancel_label = if is_completed {
+        let pause_label = if is_completed {
             if is_compact { "[✓]" } else { "[✓] Done" }
         } else if is_paused {
             if is_compact { "[r]" } else { "[r] Resume" }
@@ -825,11 +826,15 @@ impl App {
             }
         } else if is_pausing {
             if is_compact { "[...]" } else { "[...] Pausing" }
+        } else if is_cancelling {
+            if is_compact { "[...]" } else { "[...] Cancelling" }
         } else if is_compact {
             "[p]"
         } else {
             "[p] Pause"
         };
+        let show_cancel = !is_completed && !is_resuming && !is_pausing && !is_cancelling;
+        let cancel_label = if is_compact { "[x]" } else { "[x] Cancel" };
 
         let mut left_title_spans = Vec::new();
         let prefix_style = if modal_active {
@@ -847,6 +852,8 @@ impl App {
                     " [WAIT] "
                 } else if is_pausing {
                     " [PAUSING] "
+                } else if is_cancelling {
+                    " [CANCEL] "
                 } else {
                     " [DL] "
                 },
@@ -860,6 +867,8 @@ impl App {
             left_title_spans.push(Span::styled(" ◷ Preparing Download ", prefix_style));
         } else if is_pausing {
             left_title_spans.push(Span::styled(" ◷ Pausing Download ", prefix_style));
+        } else if is_cancelling {
+            left_title_spans.push(Span::styled(" ◷ Cancelling Download ", prefix_style));
         } else {
             const DOWNLOAD_FRAMES: [&str; 4] = ["◴", "◷", "◶", "◵"];
             let frame =
@@ -886,19 +895,31 @@ impl App {
         }
 
         let left_title = Line::from(left_title_spans);
-        let right_title = Line::from(vec![Span::styled(
-            format!(" {cancel_label} "),
-            if modal_active {
-                self.theme.muted
-            } else if is_paused || is_completed {
-                self.theme.success.add_modifier(Modifier::BOLD)
-            } else if is_resuming || is_pausing {
-                self.theme.muted
-            } else {
-                self.theme.accent.add_modifier(Modifier::BOLD)
-            },
-        )])
-        .alignment(Alignment::Right);
+        let pause_style = if modal_active {
+            self.theme.muted
+        } else if is_paused || is_completed {
+            self.theme.success.add_modifier(Modifier::BOLD)
+        } else if is_resuming || is_pausing || is_cancelling {
+            self.theme.muted
+        } else {
+            self.theme.accent.add_modifier(Modifier::BOLD)
+        };
+        let mut right_title_spans = vec![Span::styled(
+            format!(" {pause_label} "),
+            pause_style,
+        )];
+        if show_cancel {
+            right_title_spans.push(Span::raw(" "));
+            right_title_spans.push(Span::styled(
+                format!(" {cancel_label} "),
+                if modal_active {
+                    self.theme.muted
+                } else {
+                    self.theme.error.add_modifier(Modifier::BOLD)
+                },
+            ));
+        }
+        let right_title = Line::from(right_title_spans).alignment(Alignment::Right);
 
         let block = Block::default()
             .borders(Borders::ALL)
