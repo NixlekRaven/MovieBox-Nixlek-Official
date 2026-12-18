@@ -97,15 +97,18 @@ impl App {
         }
 
         if let KeyCode::Char('x') | KeyCode::Char('X') = key.code
-            && self.state.download_progress.is_some()
-            && self.state.download_status.as_deref() != Some("Pausing...")
-            && self.state.download_status.as_deref() != Some("Completed")
+            && (self.state.download_progress.is_some()
+                || self.state.download_status.as_deref() == Some("Paused"))
+            && !matches!(
+                self.state.download_status.as_deref(),
+                Some("Pausing..." | "Resuming..." | "Cancelling..." | "Completed")
+            )
             && self.state.input_mode != InputMode::Editing
             && !self.state.tv_input_active
             && !self.state.addon_input_active
             && !self.state.has_active_modal()
         {
-            self.action_sender.send(Action::PauseDownload).ok();
+            self.action_sender.send(Action::CancelDownload).ok();
             return None;
         }
 
