@@ -292,6 +292,7 @@ impl App {
                     .arg(format_spec)
                     .arg("--newline")
                     .arg("--part")
+                    .arg("--continue")
                     .arg("--concurrent-fragments")
                     .arg("32")
                     .arg("--http-chunk-size")
@@ -304,7 +305,6 @@ impl App {
                     .arg("30")
                     .arg("-o")
                     .arg(&destination)
-                    .arg("--force-overwrites")
                     .arg(&link);
                 #[cfg(target_os = "windows")]
                 {
