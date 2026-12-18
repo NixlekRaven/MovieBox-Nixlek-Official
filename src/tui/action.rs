@@ -94,6 +94,7 @@ pub enum Action {
     ClearDownload,
     CancelDownload,
     ResumeDownload,
+    PromptDownloadPath(bool),
     DownloadEpisode,
     DownloadSeason,
     ProcessDownloadQueue,
