@@ -60,11 +60,6 @@ impl App {
             self.action_sender.send(Action::CheckBdixNetwork).ok();
         }
 
-        let now = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap_or_default()
-            .as_secs();
-
         // Check on every launch when automatic updates are enabled; hourly throttling
         // could leave users on an old build after reopening the application.
         if self.state.auto_update {
