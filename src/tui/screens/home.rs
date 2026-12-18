@@ -1834,7 +1834,7 @@ pub fn draw(frame: &mut Frame, area: Rect, state: &mut AppState, theme: &Theme) 
                 let title_style = if modal_active {
                     theme.muted
                 } else if is_active_selection {
-                    provider_accent(res.provider, theme).add_modifier(Modifier::BOLD)
+                    crate::tui::overlay::selection_style(theme, state.basic_terminal)
                 } else {
                     theme.text
                 };
@@ -1897,7 +1897,7 @@ pub fn draw(frame: &mut Frame, area: Rect, state: &mut AppState, theme: &Theme) 
                 row1_spans.push(if is_active_selection {
                     ratatui::text::Span::styled(
                         if state.basic_terminal { ">" } else { "›" },
-                        title_style,
+                        provider_accent(res.provider, theme).add_modifier(Modifier::BOLD),
                     )
                 } else {
                     ratatui::text::Span::raw(" ")
