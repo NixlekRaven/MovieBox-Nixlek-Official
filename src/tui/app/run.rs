@@ -899,7 +899,11 @@ impl App {
         let modal_active = self.state.has_active_modal();
         let cancel_label = if is_paused {
             if is_compact { "[r]" } else { "[r] Resume" }
-        } else if is_compact { "[x]" } else { "[x] Cancel" };
+        } else if is_compact {
+            "[p]".to_string()
+        } else {
+            "[p] Pause".to_string()
+        };
 
         let mut left_title_spans = Vec::new();
         let prefix_style = if modal_active {
