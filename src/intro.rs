@@ -21,14 +21,15 @@ impl IntroPlayer {
         }
     }
 
-    fn configured_path(self) -> Option<PathBuf> {
-        let key = match self {
-            Self::Mpv => "MOVIEBOX_MPV_PATH",
-            Self::Vlc => "MOVIEBOX_VLC_PATH",
-            Self::Iina => "MOVIEBOX_IINA_PATH",
+    fn configured_path(self, config: &crate::config::Config) -> Option<PathBuf> {
+        let (key, saved_path) = match self {
+            Self::Mpv => ("MOVIEBOX_MPV_PATH", config.mpv_path.as_deref()),
+            Self::Vlc => ("MOVIEBOX_VLC_PATH", config.vlc_path.as_deref()),
+            Self::Iina => ("MOVIEBOX_IINA_PATH", config.iina_path.as_deref()),
         };
         std::env::var_os(key)
             .map(PathBuf::from)
+            .or_else(|| saved_path.map(PathBuf::from))
             .filter(|p| !p.as_os_str().is_empty())
     }
 
@@ -111,6 +112,7 @@ pub fn play() -> bool {
         }
     };
 
+    let config = crate::config::load();
     #[cfg(target_os = "macos")]
     let players = [IntroPlayer::Mpv, IntroPlayer::Iina, IntroPlayer::Vlc];
     #[cfg(not(target_os = "macos"))]
@@ -118,7 +120,7 @@ pub fn play() -> bool {
 
     for player in players {
         let mut candidates = Vec::new();
-        if let Some(path) = player.configured_path() {
+        if let Some(path) = player.configured_path(&config) {
             candidates.push(path);
         }
         for name in player.names() {
@@ -199,6 +201,13 @@ mod tests {
                 .any(|arg| arg == "--fullscreen" || arg == "-f"));
             assert!(args.iter().any(|arg| arg == "intro.mp4"));
         }
+    }
+
+    #[test]
+    fn packaged_intro_is_materialized_in_the_cache() {
+        let path = video_path().expect("intro asset should be materialized");
+        let bytes = std::fs::read(path).expect("cached intro should be readable");
+        assert_eq!(bytes, INTRO_VIDEO);
     }
 
     #[test]
