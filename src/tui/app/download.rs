@@ -896,10 +896,9 @@ impl App {
                 }
                 self.state.download_status = Some("Resuming...".to_string());
                 self.state.download_progress = None;
-                self.state.cancel_download.store(
-                    false,
-                    std::sync::atomic::Ordering::SeqCst,
-                );
+                self.state
+                    .cancel_download
+                    .store(false, std::sync::atomic::Ordering::SeqCst);
                 if self.state.download_queue_total > 0 {
                     self.action_sender.send(Action::ProcessDownloadQueue).ok();
                 } else {
@@ -1591,9 +1590,6 @@ mod tests {
             app.action_receiver.try_recv().ok(),
             Some(Action::ProcessDownloadQueue)
         ));
-        assert_eq!(
-            app.state.download_status.as_deref(),
-            Some("Resuming...")
-        );
+        assert_eq!(app.state.download_status.as_deref(), Some("Resuming..."));
     }
 }
