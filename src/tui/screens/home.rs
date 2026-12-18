@@ -2766,9 +2766,10 @@ fn render_provider_popup(
         .border_type(crate::tui::overlay::border_type(state.basic_terminal))
         .border_style(active_accent)
         .title(Line::from(vec![
-            Span::styled(" Providers · ", theme.subtext1),
-            Span::styled(active_glyph, active_accent.add_modifier(Modifier::BOLD)),
-            Span::styled(format!(" {} ", state.active_provider.label()), active_accent),
+            Span::styled(
+                format!(" {active_glyph} Providers "),
+                active_accent.add_modifier(Modifier::BOLD),
+            ),
         ]))
         .title_style(theme.title);
 
