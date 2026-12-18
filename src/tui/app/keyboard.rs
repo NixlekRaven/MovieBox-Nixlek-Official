@@ -1211,10 +1211,14 @@ impl App {
                                     self.state.details_pane
                                 {
                                     if !self.state.available_seasons.is_empty() {
-                                        self.action_sender.send(Action::DownloadSeason).ok();
+                                        self.action_sender
+                                            .send(Action::PromptDownloadPath(true))
+                                            .ok();
                                     }
                                 } else {
-                                    self.action_sender.send(Action::DownloadEpisode).ok();
+                                    self.action_sender
+                                        .send(Action::PromptDownloadPath(false))
+                                        .ok();
                                 }
                             }
                         }
