@@ -107,6 +107,15 @@ impl App {
             return None;
         }
 
+        if let KeyCode::Char('r') | KeyCode::Char('R') = key.code
+            && self.state.download_status.as_deref() == Some("Paused")
+            && self.state.input_mode != InputMode::Editing
+            && !self.state.has_active_modal()
+        {
+            self.action_sender.send(Action::ResumeDownload).ok();
+            return None;
+        }
+
         if self.state.input_mode != InputMode::Editing {
             if let Some((version, _)) = &self.state.update_available {
                 let env = std::env::current_exe()
