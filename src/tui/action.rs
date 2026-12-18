@@ -92,7 +92,7 @@ pub enum Action {
     DownloadFailed(String),
     DownloadPaused(String),
     ClearDownload,
-    CancelDownload,
+    PauseDownload,
     ResumeDownload,
     PromptDownloadPath(bool),
     DownloadEpisode,
