@@ -900,9 +900,9 @@ impl App {
         let cancel_label = if is_paused {
             if is_compact { "[r]" } else { "[r] Resume" }
         } else if is_compact {
-            "[p]".to_string()
+            "[p]"
         } else {
-            "[p] Pause".to_string()
+            "[p] Pause"
         };
 
         let mut left_title_spans = Vec::new();
