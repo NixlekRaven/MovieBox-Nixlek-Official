@@ -920,7 +920,7 @@ impl App {
                     self.state.download_queue_total = 0;
                 }
             }
-            Action::CancelDownload => {
+            Action::PauseDownload => {
                 self.state
                     .cancel_download
                     .store(true, std::sync::atomic::Ordering::SeqCst);
