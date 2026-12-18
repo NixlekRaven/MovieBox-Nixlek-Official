@@ -533,7 +533,10 @@ impl App {
                                         "Invalid Download Folder",
                                         "Enter a valid folder path before starting the download.",
                                     );
-                                } else {
+                                } else if new_path.is_empty()
+                                    || new_path.eq_ignore_ascii_case("default")
+                                    || new_path.eq_ignore_ascii_case("reset")
+                                {
                                     self.state.download_dir = None;
                                     self.persist_config();
                                     let default_dir = crate::logging::sanitize_path(
@@ -545,6 +548,15 @@ impl App {
                                         NotificationKind::Success,
                                         "Download Folder",
                                         format!("Reset download folder to default ({default_dir})"),
+                                    );
+                                } else {
+                                    self.state.settings_download_dir_input = Some(
+                                        crate::tui::text::TextInputBuffer::from_str(&new_path),
+                                    );
+                                    self.state.notify(
+                                        NotificationKind::Warning,
+                                        "Invalid Download Folder",
+                                        "That folder could not be created. Check the path and permissions.",
                                     );
                                 }
                             } else {
