@@ -1853,7 +1853,7 @@ mod tests {
         }
 
         assert!(rendered.contains("Downloading"));
-        assert!(!rendered.contains("Ek Deewane Ki Deewaniyat"));
+        assert!(rendered.contains("Ek Deewane Ki Deewaniyat"));
         assert!(rendered.contains("[p] Pause"));
         assert!(rendered.contains("93.2%"));
         assert!(rendered.contains("778.6 MB"));
