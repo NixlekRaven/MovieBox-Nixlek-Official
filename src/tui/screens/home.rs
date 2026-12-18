@@ -4201,4 +4201,30 @@ mod tests {
         assert!(rendered.contains("8.8"));
         assert!(rendered.contains("★"));
     }
+
+    #[test]
+    fn test_provider_selector_glyphs_are_unique_and_terminal_safe() {
+        use crate::providers::models::ProviderKind;
+
+        let providers = [
+            ProviderKind::MovieBox,
+            ProviderKind::FourKHdHub,
+            ProviderKind::BdixCircleFtp,
+            ProviderKind::BdixDhakaFlix,
+            ProviderKind::Addons,
+            ProviderKind::Dramachi,
+        ];
+        let graphical = providers
+            .iter()
+            .map(|provider| provider_glyph(*provider, false))
+            .collect::<std::collections::HashSet<_>>();
+        let basic = providers
+            .iter()
+            .map(|provider| provider_glyph(*provider, true))
+            .collect::<std::collections::HashSet<_>>();
+
+        assert_eq!(graphical.len(), providers.len());
+        assert_eq!(basic.len(), providers.len());
+        assert!(basic.iter().all(|glyph| glyph.is_ascii()));
+    }
 }
