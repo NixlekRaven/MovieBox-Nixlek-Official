@@ -1662,12 +1662,10 @@ mod tests {
         assert!(app.state.download_status.is_none());
         assert!(app.state.download_title.is_none());
         assert!(!app.state.cancel_download.load(std::sync::atomic::Ordering::SeqCst));
-        assert!(app.state
-            .notifications
-            .back()
-            .unwrap()
-            .message
-            .contains("Partial data was preserved"));
+        assert_eq!(
+            app.state.notifications.back().unwrap().title,
+            "Download cancelled"
+        );
     }
 
     #[tokio::test]
