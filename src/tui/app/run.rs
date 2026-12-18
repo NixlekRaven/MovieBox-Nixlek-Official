@@ -920,11 +920,9 @@ impl App {
             left_title_spans.push(Span::styled(" ⏸ Download Paused ", prefix_style));
         } else {
             const DOWNLOAD_FRAMES: [&str; 4] = ["◴", "◷", "◶", "◵"];
-            let frame = DOWNLOAD_FRAMES[(self.state.tick_count as usize / 2) % DOWNLOAD_FRAMES.len()];
-            left_title_spans.push(Span::styled(
-                format!(" {frame} Downloading "),
-                prefix_style,
-            ));
+            let frame =
+                DOWNLOAD_FRAMES[(self.state.tick_count as usize / 2) % DOWNLOAD_FRAMES.len()];
+            left_title_spans.push(Span::styled(format!(" {frame} Downloading "), prefix_style));
         }
 
         if self.state.download_queue_total > 0 {
@@ -1063,10 +1061,18 @@ impl App {
                     "━".repeat(filled_cells.saturating_sub(1)),
                     filled_style,
                 ));
-                let marker = if (self.state.tick_count / 2) % 2 == 0 { "◆" } else { "◇" };
+                let marker = if (self.state.tick_count / 2) % 2 == 0 {
+                    "◆"
+                } else {
+                    "◇"
+                };
                 row_spans.push(Span::styled(
                     marker,
-                    if modal_active { self.theme.muted } else { self.theme.lavender },
+                    if modal_active {
+                        self.theme.muted
+                    } else {
+                        self.theme.lavender
+                    },
                 ));
             } else {
                 row_spans.push(Span::styled("━".repeat(filled_cells), filled_style));
