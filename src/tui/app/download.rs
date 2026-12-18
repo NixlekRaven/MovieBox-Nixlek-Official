@@ -549,6 +549,30 @@ impl App {
 }
 
 impl App {
+    fn finish_cancelled_download(&mut self, path: Option<String>) {
+        let display_name = path
+            .as_deref()
+            .and_then(|value| std::path::Path::new(value).file_name())
+            .map(|name| name.to_string_lossy().into_owned())
+            .or_else(|| self.state.download_title.clone())
+            .unwrap_or_else(|| "download".to_string());
+
+        self.state.download_progress = None;
+        self.state.download_status = None;
+        self.state.download_title = None;
+        self.state.download_queue.clear();
+        self.state.download_queue_total = 0;
+        self.state
+            .cancel_download
+            .store(false, std::sync::atomic::Ordering::SeqCst);
+        self.state.notify(
+            NotificationKind::Warning,
+            "Download cancelled",
+            format!("Cancelled {display_name}. Partial data was preserved."),
+        );
+        self.state.dirty = true;
+    }
+
     pub(super) async fn handle_download(&mut self, action: Action) -> Option<()> {
         match action {
             Action::DownloadStream(subtitle_url) => {
@@ -844,6 +868,10 @@ impl App {
                 });
             }
             Action::DownloadFailed(error) => {
+                if self.state.download_status.as_deref() == Some("Cancelling...") {
+                    self.finish_cancelled_download(None);
+                    return None;
+                }
                 self.state.download_progress = None;
                 self.state.download_status = None;
                 self.state.download_title = None;
@@ -864,6 +892,10 @@ impl App {
                 self.state.download_queue_total = 0;
             }
             Action::DownloadPaused(path) => {
+                if self.state.download_status.as_deref() == Some("Cancelling...") {
+                    self.finish_cancelled_download(Some(path));
+                    return None;
+                }
                 self.state.download_status = Some("Paused".to_string());
                 if self.state.download_queue_total > 0 {
                     // ProcessDownloadQueue removes the active episode before fetching its
@@ -922,6 +954,14 @@ impl App {
                 }
             }
             Action::PauseDownload => {
+                if self.state.download_progress.is_none()
+                    || matches!(
+                        self.state.download_status.as_deref(),
+                        Some("Paused" | "Pausing..." | "Resuming..." | "Cancelling..." | "Completed")
+                    )
+                {
+                    return None;
+                }
                 self.state
                     .cancel_download
                     .store(true, std::sync::atomic::Ordering::SeqCst);
@@ -931,6 +971,26 @@ impl App {
                     "Pausing download",
                     "The current progress will be preserved for resume.",
                 );
+            }
+            Action::CancelDownload => {
+                if self.state.download_status.as_deref() == Some("Paused") {
+                    self.finish_cancelled_download(None);
+                } else if self.state.download_progress.is_some()
+                    && !matches!(
+                        self.state.download_status.as_deref(),
+                        Some("Pausing..." | "Resuming..." | "Cancelling..." | "Completed")
+                    )
+                {
+                    self.state
+                        .cancel_download
+                        .store(true, std::sync::atomic::Ordering::SeqCst);
+                    self.state.download_status = Some("Cancelling...".to_string());
+                    self.state.notify(
+                        NotificationKind::Warning,
+                        "Cancelling download",
+                        "Partial data will be preserved.",
+                    );
+                }
             }
             _ => return None,
         }
