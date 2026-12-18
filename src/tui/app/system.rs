@@ -356,14 +356,11 @@ impl App {
                 self.state.show_settings_popup = true;
                 self.state.settings_category = crate::tui::state::SettingsCategory::General;
                 self.state.settings_selected_row = 2;
-                self.state.settings_download_dir_input = Some(
-                    crate::tui::text::TextInputBuffer::from_str(
-                        &crate::service::resolve_download_dir(
-                            self.state.download_dir.as_deref(),
-                        )
-                        .to_string_lossy(),
-                    ),
-                );
+                self.state.settings_download_dir_input =
+                    Some(crate::tui::text::TextInputBuffer::from_str(
+                        &crate::service::resolve_download_dir(self.state.download_dir.as_deref())
+                            .to_string_lossy(),
+                    ));
                 self.state.notify(
                     NotificationKind::Info,
                     "Choose Download Folder",
