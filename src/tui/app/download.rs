@@ -288,6 +288,7 @@ impl App {
                     }
                 }
                 let format_spec = crate::player::ytdlp_format_selector(max_height);
+                // Keep yt-dlp's .part file resumable; --force-overwrites implies --no-continue.
                 cmd.arg("-f")
                     .arg(format_spec)
                     .arg("--newline")
