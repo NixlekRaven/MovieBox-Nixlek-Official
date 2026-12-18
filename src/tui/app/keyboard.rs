@@ -117,7 +117,9 @@ impl App {
         }
 
         if let KeyCode::Char('p') | KeyCode::Char('P') = key.code
-            && self.state.download_progress.is_some()
+            && (self.state.download_progress.is_some()
+                || self.state.download_status.as_deref() == Some("Resuming..."))
+            && self.state.download_status.as_deref() != Some("Pausing...")
             && self.state.input_mode != InputMode::Editing
             && !self.state.has_active_modal()
         {
