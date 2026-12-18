@@ -997,7 +997,7 @@ fn render_search_bar(
         } else if state.animations_enabled && state.input_mode == InputMode::Editing {
             theme.accent
         } else {
-            theme.surface1
+            provider_accent(state.active_provider, theme)
         };
 
         let block = Block::default()
