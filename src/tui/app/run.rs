@@ -616,7 +616,8 @@ impl App {
             | Action::DownloadFailed(..)
             | Action::DownloadPaused(..)
             | Action::ClearDownload
-            | Action::CancelDownload => {
+            | Action::CancelDownload
+            | Action::ResumeDownload => {
                 self.handle_download(action).await;
             }
         }
