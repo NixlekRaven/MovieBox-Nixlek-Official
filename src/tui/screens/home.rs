@@ -50,6 +50,79 @@ fn provider_glyph(
     }
 }
 
+fn render_search_poster_placeholder(
+    frame: &mut Frame,
+    area: Rect,
+    title: &str,
+    provider: crate::providers::models::ProviderKind,
+    theme: &Theme,
+    basic_terminal: bool,
+    is_in_flight: bool,
+    tick: u64,
+    modal_active: bool,
+) {
+    if is_in_flight {
+        render_poster_placeholder(
+            frame,
+            area,
+            theme,
+            basic_terminal,
+            true,
+            tick,
+            modal_active,
+        );
+        return;
+    }
+    if area.width < 2 || area.height < 2 {
+        return;
+    }
+
+    let accent = if modal_active {
+        theme.muted
+    } else {
+        provider_accent(provider, theme)
+    };
+    let block = Block::default()
+        .borders(Borders::ALL)
+        .border_type(crate::tui::overlay::border_type(basic_terminal))
+        .border_style(if modal_active { theme.muted } else { accent });
+    let inner = block.inner(area);
+    frame.render_widget(block, area);
+    if inner.width == 0 || inner.height == 0 {
+        return;
+    }
+
+    let initials: String = title
+        .split_whitespace()
+        .filter_map(|word| word.chars().find(|ch| ch.is_alphanumeric()))
+        .take(2)
+        .flat_map(char::to_uppercase)
+        .collect();
+    let initials = if initials.is_empty() { "•" } else { &initials };
+    let glyph = provider_glyph(provider, basic_terminal);
+    let mut lines = vec![Line::from("")];
+    if inner.height >= 4 {
+        lines.push(Line::from(Span::styled(
+            crate::tui::text::truncate_width(initials, inner.width as usize),
+            accent.add_modifier(Modifier::BOLD),
+        )));
+        lines.push(Line::from(Span::styled(glyph, accent)));
+        lines.push(Line::from(Span::styled(
+            "NO ART",
+            if modal_active { theme.muted } else { theme.text_dim },
+        )));
+    } else {
+        lines.push(Line::from(Span::styled(
+            crate::tui::text::truncate_width(initials, inner.width as usize),
+            accent.add_modifier(Modifier::BOLD),
+        )));
+    }
+    frame.render_widget(
+        Paragraph::new(lines).alignment(Alignment::Center),
+        inner,
+    );
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum SearchViewState {
     Empty,
@@ -1770,9 +1843,11 @@ pub fn draw(frame: &mut Frame, area: Rect, state: &mut AppState, theme: &Theme) 
                         }
                     } else {
                         let is_in_flight = state.in_flight_posters.contains(&res.id);
-                        render_poster_placeholder(
+                        render_search_poster_placeholder(
                             frame,
                             p_area,
+                            &res.title,
+                            res.provider,
                             theme,
                             state.basic_terminal,
                             is_in_flight,
@@ -1781,9 +1856,11 @@ pub fn draw(frame: &mut Frame, area: Rect, state: &mut AppState, theme: &Theme) 
                         );
                     }
                 } else if poster_area.width > 0 {
-                    render_poster_placeholder(
+                    render_search_poster_placeholder(
                         frame,
                         p_area,
+                        &res.title,
+                        res.provider,
                         theme,
                         state.basic_terminal,
                         false,
