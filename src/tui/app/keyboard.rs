@@ -1678,7 +1678,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn test_details_download_key_triggers_download_directly() {
+    async fn test_details_download_key_prompts_for_destination_first() {
         let mut app = App::new();
         app.state.active_screen = Screen::Details;
         app.state.details_pane = crate::tui::state::DetailsPane::Streams;
@@ -1686,7 +1686,7 @@ mod tests {
             .await;
         assert!(matches!(
             app.action_receiver.try_recv().ok(),
-            Some(Action::DownloadEpisode)
+            Some(Action::PromptDownloadPath(false))
         ));
 
         app.state.details_pane = crate::tui::state::DetailsPane::Seasons;
@@ -1698,7 +1698,7 @@ mod tests {
             .await;
         assert!(matches!(
             app.action_receiver.try_recv().ok(),
-            Some(Action::DownloadSeason)
+            Some(Action::PromptDownloadPath(true))
         ));
     }
     #[tokio::test]
