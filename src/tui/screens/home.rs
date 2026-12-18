@@ -1491,8 +1491,14 @@ pub fn draw(frame: &mut Frame, area: Rect, state: &mut AppState, theme: &Theme) 
         let modal_active = state.has_active_modal() || state.show_settings_popup || update_active;
         let logo_style = if modal_active {
             theme.overlay0
-        } else {
+        } else if basic_terminal {
             theme.title
+        } else {
+            match (state.tick_count / 4) % 3 {
+                0 => theme.title,
+                1 => theme.lavender.add_modifier(Modifier::BOLD),
+                _ => theme.sapphire.add_modifier(Modifier::BOLD),
+            }
         };
         let title_art = Paragraph::new(logo_text)
             .alignment(Alignment::Left)
@@ -1516,6 +1522,8 @@ pub fn draw(frame: &mut Frame, area: Rect, state: &mut AppState, theme: &Theme) 
             .alignment(Alignment::Center)
             .style(if modal_active {
                 theme.muted
+            } else if !basic_terminal && (state.tick_count / 6) % 2 == 0 {
+                theme.accent.add_modifier(Modifier::BOLD)
             } else {
                 theme.subtext1.add_modifier(Modifier::BOLD)
             });
