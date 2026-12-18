@@ -348,6 +348,29 @@ impl App {
                 self.state.settings_select_category(cat);
             }
 
+            Action::PromptDownloadPath(is_season) => {
+                if self.state.download_progress.is_some() {
+                    return None;
+                }
+                self.state.pending_download_after_path = Some(is_season);
+                self.state.show_settings_popup = true;
+                self.state.settings_category = crate::tui::state::SettingsCategory::General;
+                self.state.settings_selected_row = 2;
+                self.state.settings_download_dir_input = Some(
+                    crate::tui::text::TextInputBuffer::from_str(
+                        &crate::service::resolve_download_dir(
+                            self.state.download_dir.as_deref(),
+                        )
+                        .to_string_lossy(),
+                    ),
+                );
+                self.state.notify(
+                    NotificationKind::Info,
+                    "Choose Download Folder",
+                    "Edit the destination and press Enter to continue, or Esc to cancel.",
+                );
+            }
+
             Action::SettingsResetDownloadDir => {
                 self.state.download_dir = None;
                 self.state.settings_download_dir_input = None;
@@ -486,6 +509,16 @@ impl App {
                                         "Download Folder",
                                         format!("Download folder set to {}", pb.display()),
                                     );
+                                    if let Some(is_season) = self.state.pending_download_after_path.take() {
+                                        self.state.show_settings_popup = false;
+                                        self.action_sender
+                                            .send(if is_season {
+                                                Action::DownloadSeason
+                                            } else {
+                                                Action::DownloadEpisode
+                                            })
+                                            .ok();
+                                    }
                                 } else {
                                     self.state.download_dir = None;
                                     self.persist_config();
