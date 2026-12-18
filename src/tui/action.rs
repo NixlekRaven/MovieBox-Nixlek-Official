@@ -93,6 +93,7 @@ pub enum Action {
     DownloadPaused(String),
     ClearDownload,
     CancelDownload,
+    ResumeDownload,
     DownloadEpisode,
     DownloadSeason,
     ProcessDownloadQueue,
