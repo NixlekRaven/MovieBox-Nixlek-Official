@@ -862,7 +862,6 @@ impl App {
             Action::DownloadPaused(path) => {
                 self.state.download_progress = None;
                 self.state.download_status = Some("Paused".to_string());
-                self.state.download_title = self.state.download_title.take();
                 if self.state.download_queue_total > 0 {
                     // ProcessDownloadQueue removes the active episode before fetching its
                     // stream. Put it back so Resume can continue this episode before the rest.
