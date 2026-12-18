@@ -1586,10 +1586,10 @@ mod tests {
 
         app.handle_download(Action::ResumeDownload).await;
 
-        assert_eq!(
+        assert!(matches!(
             app.action_receiver.try_recv().ok(),
             Some(Action::ProcessDownloadQueue)
-        );
+        ));
         assert_eq!(
             app.state.download_status.as_deref(),
             Some("Resuming...")
