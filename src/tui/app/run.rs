@@ -1798,6 +1798,33 @@ mod tests {
     }
 
     #[test]
+    fn test_download_panel_stays_visible_while_resuming() {
+        let backend = TestBackend::new(100, 24);
+        let mut terminal = Terminal::new(backend).unwrap();
+        let mut app = App::new();
+        app.state.download_status = Some("Resuming...".to_string());
+        app.state.download_title = Some("Test Movie".to_string());
+
+        terminal
+            .draw(|frame| {
+                app.draw(frame);
+            })
+            .unwrap();
+
+        let mut rendered = String::new();
+        for y in 0..24 {
+            for x in 0..100 {
+                rendered.push_str(terminal.backend().buffer().cell((x, y)).unwrap().symbol());
+            }
+            rendered.push('\n');
+        }
+
+        assert!(rendered.contains("Resuming..."));
+        assert!(rendered.contains("[p] Pause"));
+        assert!(rendered.contains("Test Movie"));
+    }
+
+    #[test]
     fn test_download_bar_dimmed_when_modal_active() {
         let backend = TestBackend::new(100, 24);
         let mut terminal = Terminal::new(backend).unwrap();
