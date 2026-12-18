@@ -18,7 +18,10 @@ impl App {
         }
 
         let download_panel_visible = self.state.download_progress.is_some()
-            || self.state.download_status.as_deref() == Some("Paused");
+            || matches!(
+                self.state.download_status.as_deref(),
+                Some("Paused" | "Resuming..." | "Pausing...")
+            );
         let main_area = if download_panel_visible {
             crate::tui::app::App::split_main_and_download(area)[0]
         } else {
@@ -51,8 +54,11 @@ impl App {
             }
         }
 
-        let download_paused = self.state.download_status.as_deref() == Some("Paused");
-        if self.state.download_progress.is_some() || download_paused {
+        let download_status = self.state.download_status.as_deref();
+        let download_paused = download_status == Some("Paused");
+        let download_panel_visible = self.state.download_progress.is_some()
+            || matches!(download_status, Some("Paused" | "Resuming..." | "Pausing..."));
+        if download_panel_visible {
             let [_, dl_area] = crate::tui::app::App::split_main_and_download(area);
             if dl_area.contains(ratatui::layout::Position::new(col, row)) {
                 let control_rect = Rect {
