@@ -74,7 +74,7 @@ impl App {
                 if control_rect.contains(ratatui::layout::Position::new(col, row)) {
                     let is_transitioning = matches!(
                         download_status,
-                        Some("Resuming..." | "Pausing...")
+                        Some("Resuming..." | "Pausing..." | "Completed")
                     );
                     if !is_transitioning {
                         let action = if download_paused {
