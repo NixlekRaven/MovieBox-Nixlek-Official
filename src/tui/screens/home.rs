@@ -1834,7 +1834,7 @@ pub fn draw(frame: &mut Frame, area: Rect, state: &mut AppState, theme: &Theme) 
                 let title_style = if modal_active {
                     theme.muted
                 } else if is_active_selection {
-                    crate::tui::overlay::selection_style(theme, state.basic_terminal)
+                    provider_accent(res.provider, theme).add_modifier(Modifier::BOLD)
                 } else {
                     theme.text
                 };
@@ -2759,11 +2759,17 @@ fn render_provider_popup(
 
     crate::tui::clear_area(frame, container_area, theme);
 
+    let active_glyph = provider_glyph(state.active_provider, state.basic_terminal);
+    let active_accent = provider_accent(state.active_provider, theme);
     let container_block = Block::default()
         .borders(Borders::ALL)
         .border_type(crate::tui::overlay::border_type(state.basic_terminal))
-        .border_style(theme.border_focus)
-        .title(" Providers ")
+        .border_style(active_accent)
+        .title(Line::from(vec![
+            Span::styled(" Providers · ", theme.subtext1),
+            Span::styled(active_glyph, active_accent.add_modifier(Modifier::BOLD)),
+            Span::styled(format!(" {} ", state.active_provider.label()), active_accent),
+        ]))
         .title_style(theme.title);
 
     frame.render_widget(container_block, container_area);
