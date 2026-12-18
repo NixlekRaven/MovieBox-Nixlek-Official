@@ -796,6 +796,7 @@ impl App {
         let is_paused = download_status == Some("Paused");
         let is_resuming = download_status == Some("Resuming...");
         let is_pausing = download_status == Some("Pausing...");
+        let is_completed = download_status == Some("Completed");
         let prog = self.state.download_progress.unwrap_or(0.0);
         if dl_area.width < 16 || dl_area.height < 4 {
             return;
@@ -809,7 +810,9 @@ impl App {
         let is_compact = dl_area.width < 60;
         let basic = self.state.basic_terminal;
         let modal_active = self.state.has_active_modal();
-        let cancel_label = if is_paused {
+        let cancel_label = if is_completed {
+            if is_compact { "[✓]" } else { "[✓] Done" }
+        } else if is_paused {
             if is_compact { "[r]" } else { "[r] Resume" }
         } else if is_resuming {
             if is_compact { "[...]" } else { "[...] Preparing" }
@@ -829,7 +832,9 @@ impl App {
         };
         if basic {
             left_title_spans.push(Span::styled(
-                if is_paused {
+                if is_completed {
+                    " [DONE] "
+                } else if is_paused {
                     " [PAUSED] "
                 } else if is_resuming {
                     " [WAIT] "
@@ -840,6 +845,8 @@ impl App {
                 },
                 prefix_style,
             ));
+        } else if is_completed {
+            left_title_spans.push(Span::styled(" ✓ Download Complete ", prefix_style));
         } else if is_paused {
             left_title_spans.push(Span::styled(" ⏸ Download Paused ", prefix_style));
         } else if is_resuming {
@@ -876,7 +883,7 @@ impl App {
             format!(" {cancel_label} "),
             if modal_active {
                 self.theme.muted
-            } else if is_paused {
+            } else if is_paused || is_completed {
                 self.theme.success.add_modifier(Modifier::BOLD)
             } else if is_resuming || is_pausing {
                 self.theme.muted
