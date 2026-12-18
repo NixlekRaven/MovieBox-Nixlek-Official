@@ -98,14 +98,18 @@ fn render_search_poster_placeholder(
         .take(2)
         .flat_map(char::to_uppercase)
         .collect();
-    let initials = if initials.is_empty() { "•" } else { &initials };
+    let initials = if initials.is_empty() {
+        "•".to_string()
+    } else {
+        initials
+    };
     let glyph = provider_glyph(provider, basic_terminal);
     let mut lines = Vec::new();
     if inner.height >= 4 {
         lines.push(Line::from(""));
     }
     lines.push(Line::from(Span::styled(
-        crate::tui::text::truncate_width(initials, inner.width as usize),
+        crate::tui::text::truncate_width(&initials, inner.width as usize),
         accent.add_modifier(Modifier::BOLD),
     )));
     if inner.height >= 4 {
