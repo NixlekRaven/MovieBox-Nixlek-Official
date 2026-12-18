@@ -792,7 +792,10 @@ impl App {
         let Some(dl_area) = download_area else {
             return;
         };
-        let is_paused = self.state.download_status.as_deref() == Some("Paused");
+        let download_status = self.state.download_status.as_deref();
+        let is_paused = download_status == Some("Paused");
+        let is_resuming = download_status == Some("Resuming...");
+        let is_pausing = download_status == Some("Pausing...");
         let prog = self.state.download_progress.unwrap_or(0.0);
         if dl_area.width < 16 || dl_area.height < 4 {
             return;
@@ -808,6 +811,10 @@ impl App {
         let modal_active = self.state.has_active_modal();
         let cancel_label = if is_paused {
             if is_compact { "[r]" } else { "[r] Resume" }
+        } else if is_resuming {
+            if is_compact { "[...]" } else { "[...] Preparing" }
+        } else if is_pausing {
+            if is_compact { "[...]" } else { "[...] Pausing" }
         } else if is_compact {
             "[p]"
         } else {
@@ -822,11 +829,23 @@ impl App {
         };
         if basic {
             left_title_spans.push(Span::styled(
-                if is_paused { " [PAUSED] " } else { " [DL] " },
+                if is_paused {
+                    " [PAUSED] "
+                } else if is_resuming {
+                    " [WAIT] "
+                } else if is_pausing {
+                    " [PAUSING] "
+                } else {
+                    " [DL] "
+                },
                 prefix_style,
             ));
         } else if is_paused {
             left_title_spans.push(Span::styled(" ⏸ Download Paused ", prefix_style));
+        } else if is_resuming {
+            left_title_spans.push(Span::styled(" ◷ Preparing Download ", prefix_style));
+        } else if is_pausing {
+            left_title_spans.push(Span::styled(" ◷ Pausing Download ", prefix_style));
         } else {
             const DOWNLOAD_FRAMES: [&str; 4] = ["◴", "◷", "◶", "◵"];
             let frame =
@@ -859,6 +878,8 @@ impl App {
                 self.theme.muted
             } else if is_paused {
                 self.theme.success.add_modifier(Modifier::BOLD)
+            } else if is_resuming || is_pausing {
+                self.theme.muted
             } else {
                 self.theme.accent.add_modifier(Modifier::BOLD)
             },
@@ -1820,7 +1841,7 @@ mod tests {
         }
 
         assert!(rendered.contains("Resuming..."));
-        assert!(rendered.contains("[p] Pause"));
+        assert!(rendered.contains("Preparing"));
         assert!(rendered.contains("Test Movie"));
     }
 
