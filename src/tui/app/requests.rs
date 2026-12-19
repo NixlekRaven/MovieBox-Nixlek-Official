@@ -2131,4 +2131,17 @@ mod tests {
 
         assert_eq!(app.state.resource_list_state.selected(), Some(1));
     }
+    #[tokio::test]
+    async fn cancelled_search_poster_clears_in_flight_without_failure_cooldown() {
+        let mut app = App::new();
+        let key = "moviebox::poster-123".to_string();
+        app.state.in_flight_posters.insert(key.clone());
+
+        app.handle_requests(Action::SearchPosterCancelled(key.clone()))
+            .await;
+
+        assert!(!app.state.in_flight_posters.contains(&key));
+        assert!(!app.state.failed_poster_recently(&key));
+    }
+
 }
