@@ -1819,9 +1819,11 @@ pub fn draw(frame: &mut Frame, area: Rect, state: &mut AppState, theme: &Theme) 
                 if state.image_supported && poster_area.width > 0 {
                     if let Some(img) = state.search_posters.peek(&poster_key) {
                         let target_dims = (poster_area.width, state.poster_rows);
-                        let needs_protocol =
-                            state.search_poster_protocols.peek(&poster_key).map(|(d, _)| *d)
-                                != Some(target_dims);
+                        let needs_protocol = state
+                            .search_poster_protocols
+                            .peek(&poster_key)
+                            .map(|(d, _)| *d)
+                            != Some(target_dims);
                         if needs_protocol {
                             if let Some(picker) = &mut state.image_picker {
                                 let size = ratatui::layout::Size::new(target_dims.0, target_dims.1);
