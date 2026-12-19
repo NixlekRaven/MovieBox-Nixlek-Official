@@ -43,6 +43,9 @@ async fn test_update_check_guard_clears_on_error() {
 #[tokio::test]
 async fn test_update_check_guard_clears_on_success() {
     let mut app = App::new();
+    // Keep this test focused on the update-available UI path; automatic installation
+    // is covered separately by the startup/update lifecycle behavior.
+    app.state_mut().auto_update = false;
     app.handle_action(Action::CheckForUpdates).await;
     assert!(app.state().is_checking_updates);
 

@@ -510,7 +510,7 @@ pub fn draw(frame: &mut Frame, area: Rect, state: &mut AppState, theme: &Theme) 
         .border_style(if modal_active {
             theme.muted
         } else {
-            theme.surface1
+            super::home::provider_accent(details.id.provider, theme)
         })
         .padding(ratatui::widgets::Padding::new(
             if matches!(tier, DetailsLayoutTier::Wide) {
@@ -627,7 +627,7 @@ pub fn draw(frame: &mut Frame, area: Rect, state: &mut AppState, theme: &Theme) 
     let title_style = if modal_active {
         theme.muted
     } else {
-        theme.title.add_modifier(Modifier::BOLD)
+        super::home::provider_accent(details.id.provider, theme).add_modifier(Modifier::BOLD)
     };
     let title_w = crate::tui::text::width(title);
     if title_w <= text_width {

@@ -17,7 +17,12 @@ impl App {
             return None;
         }
 
-        let main_area = if self.state.download_progress.is_some() {
+        let download_panel_visible = self.state.download_progress.is_some()
+            || matches!(
+                self.state.download_status.as_deref(),
+                Some("Paused" | "Resuming..." | "Pausing..." | "Cancelling...")
+            );
+        let main_area = if download_panel_visible {
             crate::tui::app::App::split_main_and_download(area)[0]
         } else {
             area
@@ -39,7 +44,11 @@ impl App {
                 area,
                 &self.state.notifications,
                 self.state.basic_terminal,
-                self.state.download_progress.is_some(),
+                self.state.download_progress.is_some()
+                    || matches!(
+                        self.state.download_status.as_deref(),
+                        Some("Paused" | "Resuming..." | "Pausing..." | "Cancelling...")
+                    ),
             );
             for (idx, rect) in rects {
                 if rect.contains(ratatui::layout::Position::new(col, row)) {
@@ -49,17 +58,51 @@ impl App {
             }
         }
 
-        if self.state.download_progress.is_some() {
+        let download_status = self.state.download_status.as_deref();
+        let download_paused = download_status == Some("Paused");
+        let download_panel_visible = self.state.download_progress.is_some()
+            || matches!(
+                download_status,
+                Some("Paused" | "Resuming..." | "Pausing..." | "Cancelling...")
+            );
+        if download_panel_visible {
             let [_, dl_area] = crate::tui::app::App::split_main_and_download(area);
             if dl_area.contains(ratatui::layout::Position::new(col, row)) {
-                let cancel_rect = Rect {
-                    x: dl_area.right().saturating_sub(14),
-                    y: dl_area.y,
-                    width: 14.min(dl_area.width),
-                    height: 1,
-                };
-                if cancel_rect.contains(ratatui::layout::Position::new(col, row)) {
-                    self.action_sender.send(Action::CancelDownload).ok();
+                if dl_area.width >= 16 {
+                    let compact = dl_area.width < 60;
+                    let pause_width = if compact { 5 } else { 11 };
+                    let cancel_width = if compact { 5 } else { 12 };
+                    let gap = 1;
+                    let cancel_rect = Rect {
+                        x: dl_area.right().saturating_sub(cancel_width),
+                        y: dl_area.y,
+                        width: cancel_width,
+                        height: 1,
+                    };
+                    let pause_rect = Rect {
+                        x: cancel_rect
+                            .x
+                            .saturating_sub(gap)
+                            .saturating_sub(pause_width),
+                        y: dl_area.y,
+                        width: pause_width,
+                        height: 1,
+                    };
+                    let is_transitioning = matches!(
+                        download_status,
+                        Some("Resuming..." | "Pausing..." | "Cancelling..." | "Completed")
+                    );
+                    let position = ratatui::layout::Position::new(col, row);
+                    if !is_transitioning && cancel_rect.contains(position) {
+                        self.action_sender.send(Action::CancelDownload).ok();
+                    } else if !is_transitioning && pause_rect.contains(position) {
+                        let action = if download_paused {
+                            Action::ResumeDownload
+                        } else {
+                            Action::PauseDownload
+                        };
+                        self.action_sender.send(action).ok();
+                    }
                 }
                 return true;
             }
@@ -1244,11 +1287,9 @@ impl App {
                         }
                     },
                     FooterAction::Download => {
-                        if is_seasons {
-                            self.action_sender.send(Action::DownloadSeason).ok();
-                        } else {
-                            self.action_sender.send(Action::DownloadEpisode).ok();
-                        }
+                        self.action_sender
+                            .send(Action::PromptDownloadPath(is_seasons))
+                            .ok();
                     }
                     FooterAction::Favorite => {
                         self.action_sender.send(Action::ToggleFavorite).ok();
@@ -1299,6 +1340,24 @@ mod tests {
     use crate::tui::action::Action;
     use crate::tui::state::DetailsPane;
     use ratatui::layout::Rect;
+
+    #[test]
+    fn test_details_download_footer_prompts_for_destination() {
+        let mut app = App::new();
+        app.state.details_pane = DetailsPane::Streams;
+        app.handle_details_footer_click(50, 0, 120);
+        assert!(matches!(
+            app.action_receiver.try_recv().ok(),
+            Some(Action::PromptDownloadPath(false))
+        ));
+
+        app.state.details_pane = DetailsPane::Seasons;
+        app.handle_details_footer_click(40, 0, 120);
+        assert!(matches!(
+            app.action_receiver.try_recv().ok(),
+            Some(Action::PromptDownloadPath(true))
+        ));
+    }
 
     #[test]
     fn test_details_streams_panel_click_empty_space_does_not_open_stream() {
@@ -1502,7 +1561,14 @@ mod tests {
         assert!(handled);
         assert!(app.action_receiver.try_recv().is_err());
 
-        let handled_cancel = app.handle_overlay_mouse(72, 21, area);
+        let handled_pause = app.handle_overlay_mouse(60, 20, area);
+        assert!(handled_pause);
+        assert!(matches!(
+            app.action_receiver.try_recv().ok(),
+            Some(Action::PauseDownload)
+        ));
+
+        let handled_cancel = app.handle_overlay_mouse(72, 20, area);
         assert!(handled_cancel);
         assert!(matches!(
             app.action_receiver.try_recv().ok(),

@@ -348,6 +348,26 @@ impl App {
                 self.state.settings_select_category(cat);
             }
 
+            Action::PromptDownloadPath(is_season) => {
+                if self.state.download_progress.is_some() {
+                    return None;
+                }
+                self.state.pending_download_after_path = Some(is_season);
+                self.state.show_settings_popup = true;
+                self.state.settings_category = crate::tui::state::SettingsCategory::General;
+                self.state.settings_selected_row = 2;
+                self.state.settings_download_dir_input =
+                    Some(crate::tui::text::TextInputBuffer::from_str(
+                        &crate::service::resolve_download_dir(self.state.download_dir.as_deref())
+                            .to_string_lossy(),
+                    ));
+                self.state.notify(
+                    NotificationKind::Info,
+                    "Choose Download Folder",
+                    "Edit the destination and press Enter to continue, or Esc to cancel.",
+                );
+            }
+
             Action::SettingsResetDownloadDir => {
                 self.state.download_dir = None;
                 self.state.settings_download_dir_input = None;
@@ -475,9 +495,12 @@ impl App {
                         }
                         2 => {
                             if let Some(input) = self.state.settings_download_dir_input.take() {
-                                let new_path = input.as_str().trim();
+                                let new_path = input.as_str().trim().to_string();
                                 if let Some(pb) =
-                                    crate::tui::state::AppState::expand_download_path(new_path)
+                                    crate::tui::state::AppState::expand_download_path(&new_path)
+                                        .filter(|path| {
+                                            std::fs::create_dir_all(path).is_ok() && path.is_dir()
+                                        })
                                 {
                                     self.state.download_dir = Some(pb.clone());
                                     self.persist_config();
@@ -486,7 +509,31 @@ impl App {
                                         "Download Folder",
                                         format!("Download folder set to {}", pb.display()),
                                     );
-                                } else {
+                                    if let Some(is_season) =
+                                        self.state.pending_download_after_path.take()
+                                    {
+                                        self.state.show_settings_popup = false;
+                                        self.action_sender
+                                            .send(if is_season {
+                                                Action::DownloadSeason
+                                            } else {
+                                                Action::DownloadEpisode
+                                            })
+                                            .ok();
+                                    }
+                                } else if self.state.pending_download_after_path.is_some() {
+                                    self.state.settings_download_dir_input = Some(
+                                        crate::tui::text::TextInputBuffer::from_str(&new_path),
+                                    );
+                                    self.state.notify(
+                                        NotificationKind::Warning,
+                                        "Invalid Download Folder",
+                                        "Enter a valid folder path before starting the download.",
+                                    );
+                                } else if new_path.is_empty()
+                                    || new_path.eq_ignore_ascii_case("default")
+                                    || new_path.eq_ignore_ascii_case("reset")
+                                {
                                     self.state.download_dir = None;
                                     self.persist_config();
                                     let default_dir = crate::logging::sanitize_path(
@@ -498,6 +545,15 @@ impl App {
                                         NotificationKind::Success,
                                         "Download Folder",
                                         format!("Reset download folder to default ({default_dir})"),
+                                    );
+                                } else {
+                                    self.state.settings_download_dir_input = Some(
+                                        crate::tui::text::TextInputBuffer::from_str(&new_path),
+                                    );
+                                    self.state.notify(
+                                        NotificationKind::Warning,
+                                        "Invalid Download Folder",
+                                        "That folder could not be created. Check the path and permissions.",
                                     );
                                 }
                             } else {
@@ -806,7 +862,18 @@ impl App {
                         let version = release.version.clone();
                         let notes = release.notes.clone();
                         self.state.update_release = Some(release);
-                        if self.state.input_mode == crate::tui::state::InputMode::Editing {
+                        if self.state.auto_update
+                            && self.state.input_mode != crate::tui::state::InputMode::Editing
+                            && !self.state.is_playing
+                            && self.state.download_progress.is_none()
+                        {
+                            self.state.notify(
+                                NotificationKind::Info,
+                                "Automatic Update",
+                                format!("Installing MovieBox-Nixlek v{version}..."),
+                            );
+                            self.action_sender.send(Action::StartSelfUpdate).ok();
+                        } else if self.state.input_mode == crate::tui::state::InputMode::Editing {
                             self.state.update_available = Some((version.clone(), notes));
                             self.state.notify(
                                 NotificationKind::Info,

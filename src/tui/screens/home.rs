@@ -11,6 +11,117 @@ use ratatui::{
     widgets::{Block, Borders, List, ListItem, ListState, Paragraph},
 };
 
+pub(super) fn provider_accent(
+    provider: crate::providers::models::ProviderKind,
+    theme: &Theme,
+) -> Style {
+    match provider {
+        crate::providers::models::ProviderKind::MovieBox => theme.lavender,
+        crate::providers::models::ProviderKind::FourKHdHub => theme.sapphire,
+        crate::providers::models::ProviderKind::BdixCircleFtp => theme.teal,
+        crate::providers::models::ProviderKind::BdixDhakaFlix => theme.success,
+        crate::providers::models::ProviderKind::Addons => theme.flamingo,
+        crate::providers::models::ProviderKind::Dramachi => theme.rosewater,
+    }
+}
+
+fn provider_glyph(
+    provider: crate::providers::models::ProviderKind,
+    basic_terminal: bool,
+) -> &'static str {
+    if basic_terminal {
+        match provider {
+            crate::providers::models::ProviderKind::MovieBox => "MB",
+            crate::providers::models::ProviderKind::FourKHdHub => "4K",
+            crate::providers::models::ProviderKind::BdixCircleFtp => "CF",
+            crate::providers::models::ProviderKind::BdixDhakaFlix => "DF",
+            crate::providers::models::ProviderKind::Addons => "AD",
+            crate::providers::models::ProviderKind::Dramachi => "DR",
+        }
+    } else {
+        match provider {
+            crate::providers::models::ProviderKind::MovieBox => "◆",
+            crate::providers::models::ProviderKind::FourKHdHub => "▣",
+            crate::providers::models::ProviderKind::BdixCircleFtp => "◈",
+            crate::providers::models::ProviderKind::BdixDhakaFlix => "◇",
+            crate::providers::models::ProviderKind::Addons => "✦",
+            crate::providers::models::ProviderKind::Dramachi => "✧",
+        }
+    }
+}
+
+fn render_search_poster_placeholder(
+    frame: &mut Frame,
+    area: Rect,
+    title: &str,
+    provider: crate::providers::models::ProviderKind,
+    theme: &Theme,
+    basic_terminal: bool,
+    is_in_flight: bool,
+    tick: u64,
+    modal_active: bool,
+) {
+    if is_in_flight {
+        render_poster_placeholder(frame, area, theme, basic_terminal, true, tick, modal_active);
+        return;
+    }
+    if area.width < 2 || area.height < 2 {
+        return;
+    }
+
+    let accent = if modal_active {
+        theme.muted
+    } else {
+        provider_accent(provider, theme)
+    };
+    let block = Block::default()
+        .borders(Borders::ALL)
+        .border_type(crate::tui::overlay::border_type(basic_terminal))
+        .border_style(if modal_active { theme.muted } else { accent });
+    let inner = block.inner(area);
+    frame.render_widget(block, area);
+    if inner.width == 0 || inner.height == 0 {
+        return;
+    }
+
+    let initials: String = title
+        .split_whitespace()
+        .filter_map(|word| word.chars().find(|ch| ch.is_alphanumeric()))
+        .take(2)
+        .flat_map(char::to_uppercase)
+        .collect();
+    let initials = if initials.is_empty() {
+        if basic_terminal {
+            "?".to_string()
+        } else {
+            "•".to_string()
+        }
+    } else {
+        initials
+    };
+    let glyph = provider_glyph(provider, basic_terminal);
+    let mut lines = Vec::new();
+    if inner.height >= 4 {
+        lines.push(Line::from(""));
+    }
+    lines.push(Line::from(Span::styled(
+        crate::tui::text::truncate_width(&initials, inner.width as usize),
+        accent.add_modifier(Modifier::BOLD),
+    )));
+    if inner.height >= 4 {
+        lines.push(Line::from(Span::styled(glyph, accent)));
+        lines.push(Line::from(Span::styled(
+            crate::tui::text::truncate_width("NO ART", inner.width as usize),
+            if modal_active {
+                theme.muted
+            } else {
+                theme.text_dim
+            },
+        )));
+    }
+    frame.render_widget(Paragraph::new(lines).alignment(Alignment::Center), inner);
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum SearchViewState {
     Empty,
@@ -961,7 +1072,7 @@ fn render_search_bar(
         } else if state.animations_enabled && state.input_mode == InputMode::Editing {
             theme.accent
         } else {
-            theme.surface1
+            provider_accent(state.active_provider, theme)
         };
 
         let block = Block::default()
@@ -994,7 +1105,7 @@ fn render_search_bar(
                 let sep = if state.basic_terminal { "-" } else { "·" };
                 format!("[{label} {sep} {ctrl_p}]")
             };
-            let style = theme.muted;
+            let style = provider_accent(state.active_provider, theme);
             (text, style)
         } else if modal_active {
             let text = if !is_query_empty {
@@ -1043,10 +1154,11 @@ fn render_search_bar(
                 let sep = if state.basic_terminal { "-" } else { "·" };
                 format!("[{label} {sep} {ctrl_p}]")
             };
+            let accent = provider_accent(state.active_provider, theme);
             let style = if state.basic_terminal {
-                theme.sapphire
+                accent
             } else {
-                theme.sapphire.add_modifier(Modifier::BOLD)
+                accent.add_modifier(Modifier::BOLD)
             };
             (text, style)
         };
@@ -1454,8 +1566,14 @@ pub fn draw(frame: &mut Frame, area: Rect, state: &mut AppState, theme: &Theme) 
         let modal_active = state.has_active_modal() || state.show_settings_popup || update_active;
         let logo_style = if modal_active {
             theme.overlay0
-        } else {
+        } else if basic_terminal {
             theme.title
+        } else {
+            match (state.tick_count / 4) % 3 {
+                0 => theme.title,
+                1 => theme.lavender.add_modifier(Modifier::BOLD),
+                _ => theme.sapphire.add_modifier(Modifier::BOLD),
+            }
         };
         let title_art = Paragraph::new(logo_text)
             .alignment(Alignment::Left)
@@ -1479,6 +1597,8 @@ pub fn draw(frame: &mut Frame, area: Rect, state: &mut AppState, theme: &Theme) 
             .alignment(Alignment::Center)
             .style(if modal_active {
                 theme.muted
+            } else if !basic_terminal && (state.tick_count / 6) % 2 == 0 {
+                theme.accent.add_modifier(Modifier::BOLD)
             } else {
                 theme.subtext1.add_modifier(Modifier::BOLD)
             });
@@ -1648,7 +1768,6 @@ pub fn draw(frame: &mut Frame, area: Rect, state: &mut AppState, theme: &Theme) 
             frame.render_widget(list_block, results_area);
 
             let inner_area = results_area;
-            let is_editing = state.input_mode == InputMode::Editing;
             let modal_active = state.has_active_modal();
 
             for slot in 0..metrics.visible_items {
@@ -1677,9 +1796,17 @@ pub fn draw(frame: &mut Frame, area: Rect, state: &mut AppState, theme: &Theme) 
                     height: metrics.poster_rows_eff,
                 };
 
-                let (poster_area, text_area) = item_slot_rects(item_area, poster_width);
-
                 let is_selected = Some(i) == selected_idx;
+                let is_active_selection =
+                    is_selected && state.input_mode != InputMode::Editing && !modal_active;
+                if is_active_selection {
+                    frame.render_widget(
+                        Block::default().style(Style::default().bg(theme.base)),
+                        item_area,
+                    );
+                }
+
+                let (poster_area, text_area) = item_slot_rects(item_area, poster_width);
 
                 let img_height = poster_area.height.min(state.poster_rows);
                 let img_y_offset = item_area.height.saturating_sub(img_height) / 2;
@@ -1715,9 +1842,11 @@ pub fn draw(frame: &mut Frame, area: Rect, state: &mut AppState, theme: &Theme) 
                         }
                     } else {
                         let is_in_flight = state.in_flight_posters.contains(&res.id);
-                        render_poster_placeholder(
+                        render_search_poster_placeholder(
                             frame,
                             p_area,
+                            &res.title,
+                            res.provider,
                             theme,
                             state.basic_terminal,
                             is_in_flight,
@@ -1726,9 +1855,11 @@ pub fn draw(frame: &mut Frame, area: Rect, state: &mut AppState, theme: &Theme) 
                         );
                     }
                 } else if poster_area.width > 0 {
-                    render_poster_placeholder(
+                    render_search_poster_placeholder(
                         frame,
                         p_area,
+                        &res.title,
+                        res.provider,
                         theme,
                         state.basic_terminal,
                         false,
@@ -1779,7 +1910,6 @@ pub fn draw(frame: &mut Frame, area: Rect, state: &mut AppState, theme: &Theme) 
                     Rect::default()
                 };
 
-                let is_active_selection = is_selected && !is_editing && !modal_active;
                 let title_style = if modal_active {
                     theme.muted
                 } else if is_active_selection {
@@ -1843,11 +1973,14 @@ pub fn draw(frame: &mut Frame, area: Rect, state: &mut AppState, theme: &Theme) 
                 let display_title = crate::tui::text::truncate_width(&res.title, max_title_width);
 
                 let mut row1_spans = Vec::new();
-                if is_active_selection {
-                    row1_spans.push(ratatui::text::Span::styled(" ", title_style));
+                row1_spans.push(if is_active_selection {
+                    ratatui::text::Span::styled(
+                        if state.basic_terminal { ">" } else { "›" },
+                        provider_accent(res.provider, theme).add_modifier(Modifier::BOLD),
+                    )
                 } else {
-                    row1_spans.push(ratatui::text::Span::raw(" "));
-                }
+                    ratatui::text::Span::raw(" ")
+                });
                 if is_favorited {
                     row1_spans.push(ratatui::text::Span::styled(
                         if state.basic_terminal { "* " } else { "★ " },
@@ -2705,11 +2838,16 @@ fn render_provider_popup(
 
     crate::tui::clear_area(frame, container_area, theme);
 
+    let active_glyph = provider_glyph(state.active_provider, state.basic_terminal);
+    let active_accent = provider_accent(state.active_provider, theme);
     let container_block = Block::default()
         .borders(Borders::ALL)
         .border_type(crate::tui::overlay::border_type(state.basic_terminal))
-        .border_style(theme.border_focus)
-        .title(" Providers ")
+        .border_style(active_accent)
+        .title(Line::from(vec![Span::styled(
+            format!(" {active_glyph} Providers "),
+            active_accent.add_modifier(Modifier::BOLD),
+        )]))
         .title_style(theme.title);
 
     frame.render_widget(container_block, container_area);
@@ -2727,15 +2865,23 @@ fn render_provider_popup(
             } else {
                 ("", 0)
             };
+            let accent = provider_accent(*provider, theme);
             let active_style = if is_active {
-                theme.success.add_modifier(Modifier::BOLD)
+                accent.add_modifier(Modifier::BOLD)
             } else {
-                Style::default()
+                accent
             };
-            let label_style = theme.text;
+            let label_style = if is_active {
+                theme.text.add_modifier(Modifier::BOLD)
+            } else {
+                theme.subtext1
+            };
+            let glyph = provider_glyph(*provider, state.basic_terminal);
             ListItem::new(Line::from(vec![
-                Span::raw(if prefix_width == 0 { "    " } else { "  " }),
-                Span::styled(active_prefix, active_style),
+                Span::raw(if prefix_width == 0 { " " } else { " " }),
+                Span::styled(glyph, active_style),
+                Span::raw(" "),
+                Span::styled(active_prefix, theme.success.add_modifier(Modifier::BOLD)),
                 Span::styled(provider.label(), label_style),
             ]))
         })
@@ -3171,9 +3317,9 @@ mod tests {
             rendered.push('\n');
         }
         assert!(rendered.contains("Providers"));
-        assert!(rendered.contains("  ✓ MovieBox"));
-        assert!(rendered.contains("    4KHDHub"));
-        assert!(rendered.contains("    Dramachi"));
+        assert!(rendered.contains("✓ MovieBox"));
+        assert!(rendered.contains("4KHDHub"));
+        assert!(rendered.contains("Dramachi"));
         assert!(!rendered.contains('●'));
         assert!(!rendered.contains('○'));
     }
@@ -4146,5 +4292,64 @@ mod tests {
         }
         assert!(rendered.contains("8.8"));
         assert!(rendered.contains("★"));
+    }
+
+    #[test]
+    fn test_search_poster_fallback_uses_title_and_provider_identity() {
+        let backend = TestBackend::new(30, 12);
+        let mut terminal = Terminal::new(backend).unwrap();
+        let theme = Theme::mocha();
+        terminal
+            .draw(|frame| {
+                render_search_poster_placeholder(
+                    frame,
+                    Rect::new(2, 2, 10, 7),
+                    "The Matrix",
+                    crate::providers::models::ProviderKind::MovieBox,
+                    &theme,
+                    false,
+                    false,
+                    0,
+                    false,
+                );
+            })
+            .unwrap();
+
+        let mut rendered = String::new();
+        for y in 0..12 {
+            for x in 0..30 {
+                rendered.push_str(terminal.backend().buffer().cell((x, y)).unwrap().symbol());
+            }
+            rendered.push('\n');
+        }
+        assert!(rendered.contains("TM"));
+        assert!(rendered.contains("◆"));
+        assert!(rendered.contains("NO ART"));
+    }
+
+    #[test]
+    fn test_provider_selector_glyphs_are_unique_and_terminal_safe() {
+        use crate::providers::models::ProviderKind;
+
+        let providers = [
+            ProviderKind::MovieBox,
+            ProviderKind::FourKHdHub,
+            ProviderKind::BdixCircleFtp,
+            ProviderKind::BdixDhakaFlix,
+            ProviderKind::Addons,
+            ProviderKind::Dramachi,
+        ];
+        let graphical = providers
+            .iter()
+            .map(|provider| provider_glyph(*provider, false))
+            .collect::<std::collections::HashSet<_>>();
+        let basic = providers
+            .iter()
+            .map(|provider| provider_glyph(*provider, true))
+            .collect::<std::collections::HashSet<_>>();
+
+        assert_eq!(graphical.len(), providers.len());
+        assert_eq!(basic.len(), providers.len());
+        assert!(basic.iter().all(|glyph| glyph.is_ascii()));
     }
 }

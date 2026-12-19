@@ -10,7 +10,10 @@ impl App {
         headers: Vec<(String, String)>,
         max_height: Option<u64>,
     ) {
-        if self.state.download_progress.is_some() || self.state.active_screen != Screen::Details {
+        if self.state.download_progress.is_some()
+            || (self.state.active_screen != Screen::Details
+                && self.state.download_status.as_deref() != Some("Resuming..."))
+        {
             return;
         }
         let Some(link) = link else {
@@ -285,10 +288,12 @@ impl App {
                     }
                 }
                 let format_spec = crate::player::ytdlp_format_selector(max_height);
+                // Keep yt-dlp's .part file resumable; --force-overwrites implies --no-continue.
                 cmd.arg("-f")
                     .arg(format_spec)
                     .arg("--newline")
                     .arg("--part")
+                    .arg("--continue")
                     .arg("--concurrent-fragments")
                     .arg("32")
                     .arg("--http-chunk-size")
@@ -301,7 +306,6 @@ impl App {
                     .arg("30")
                     .arg("-o")
                     .arg(&destination)
-                    .arg("--force-overwrites")
                     .arg(&link);
                 #[cfg(target_os = "windows")]
                 {
@@ -470,17 +474,19 @@ impl App {
                             0.0
                         };
                         let speed = progress.bytes_per_second / 1024.0 / 1024.0;
+                        let remaining = total.saturating_sub(progress.downloaded);
                         let eta = if total > progress.downloaded && progress.bytes_per_second > 0.0
                         {
-                            (total - progress.downloaded) as f64 / progress.bytes_per_second
+                            remaining as f64 / progress.bytes_per_second
                         } else {
                             0.0
                         };
                         let status = if total > 0 {
                             format!(
-                                "{:.1}/{:.1} MB | {:.1} MB/s | ETA {:.0}s | {}x | attempt {}",
+                                "{:.1}/{:.1} MB | {:.1} MB remaining | {:.1} MB/s | ETA {:.0}s | {}x | attempt {}",
                                 progress.downloaded as f64 / 1024.0 / 1024.0,
                                 total as f64 / 1024.0 / 1024.0,
+                                remaining as f64 / 1024.0 / 1024.0,
                                 speed,
                                 eta,
                                 progress.workers,
@@ -545,6 +551,30 @@ impl App {
 }
 
 impl App {
+    fn finish_cancelled_download(&mut self, path: Option<String>) {
+        let display_name = path
+            .as_deref()
+            .and_then(|value| std::path::Path::new(value).file_name())
+            .map(|name| name.to_string_lossy().into_owned())
+            .or_else(|| self.state.download_title.clone())
+            .unwrap_or_else(|| "download".to_string());
+
+        self.state.download_progress = None;
+        self.state.download_status = None;
+        self.state.download_title = None;
+        self.state.download_queue.clear();
+        self.state.download_queue_total = 0;
+        self.state
+            .cancel_download
+            .store(false, std::sync::atomic::Ordering::SeqCst);
+        self.state.notify(
+            NotificationKind::Warning,
+            "Download cancelled",
+            format!("Cancelled {display_name}. Partial data was preserved."),
+        );
+        self.state.dirty = true;
+    }
+
     pub(super) async fn handle_download(&mut self, action: Action) -> Option<()> {
         match action {
             Action::DownloadStream(subtitle_url) => {
@@ -840,6 +870,10 @@ impl App {
                 });
             }
             Action::DownloadFailed(error) => {
+                if self.state.download_status.as_deref() == Some("Cancelling...") {
+                    self.finish_cancelled_download(None);
+                    return None;
+                }
                 self.state.download_progress = None;
                 self.state.download_status = None;
                 self.state.download_title = None;
@@ -860,17 +894,24 @@ impl App {
                 self.state.download_queue_total = 0;
             }
             Action::DownloadPaused(path) => {
-                self.state.download_progress = None;
-                self.state.download_status = None;
-                self.state.download_title = None;
+                if self.state.download_status.as_deref() == Some("Cancelling...") {
+                    self.finish_cancelled_download(Some(path));
+                    return None;
+                }
+                self.state.download_status = Some("Paused".to_string());
                 if self.state.download_queue_total > 0 {
+                    // ProcessDownloadQueue removes the active episode before fetching its
+                    // stream. Put it back so Resume can continue this episode before the rest.
+                    self.state
+                        .download_queue
+                        .push_front((self.state.selected_season, self.state.selected_episode));
                     let total = self.state.download_queue_total;
                     let remaining = self.state.download_queue.len();
-                    let completed = total.saturating_sub(remaining + 1);
+                    let completed = total.saturating_sub(remaining);
                     self.state.notify(
                         NotificationKind::Warning,
                         "Season Download Paused",
-                        format!("{completed}/{total} finished."),
+                        format!("{completed}/{total} finished. Press R to resume."),
                     );
                 } else {
                     let file_name = std::path::Path::new(&path)
@@ -880,11 +921,24 @@ impl App {
                     self.state.notify(
                         NotificationKind::Warning,
                         "Download Paused",
-                        format!("Paused {file_name}"),
+                        format!("Paused {file_name}. Press R to resume."),
                     );
                 }
-                self.state.download_queue.clear();
-                self.state.download_queue_total = 0;
+            }
+            Action::ResumeDownload => {
+                if self.state.download_status.as_deref() != Some("Paused") {
+                    return None;
+                }
+                self.state.download_status = Some("Resuming...".to_string());
+                self.state.download_progress = None;
+                self.state
+                    .cancel_download
+                    .store(false, std::sync::atomic::Ordering::SeqCst);
+                if self.state.download_queue_total > 0 {
+                    self.action_sender.send(Action::ProcessDownloadQueue).ok();
+                } else {
+                    self.action_sender.send(Action::DownloadEpisode).ok();
+                }
             }
             Action::ClearDownload => {
                 self.state.download_progress = None;
@@ -901,16 +955,46 @@ impl App {
                     self.state.download_queue_total = 0;
                 }
             }
-            Action::CancelDownload => {
+            Action::PauseDownload => {
+                if self.state.download_progress.is_none()
+                    || matches!(
+                        self.state.download_status.as_deref(),
+                        Some(
+                            "Paused" | "Pausing..." | "Resuming..." | "Cancelling..." | "Completed"
+                        )
+                    )
+                {
+                    return None;
+                }
                 self.state
                     .cancel_download
                     .store(true, std::sync::atomic::Ordering::SeqCst);
-                self.state.download_status = Some("Cancelling...".to_string());
+                self.state.download_status = Some("Pausing...".to_string());
                 self.state.notify(
-                    NotificationKind::Warning,
-                    "Cancelling download",
-                    "Partial data will be preserved.",
+                    NotificationKind::Info,
+                    "Pausing download",
+                    "The current progress will be preserved for resume.",
                 );
+            }
+            Action::CancelDownload => {
+                if self.state.download_status.as_deref() == Some("Paused") {
+                    self.finish_cancelled_download(None);
+                } else if self.state.download_progress.is_some()
+                    && !matches!(
+                        self.state.download_status.as_deref(),
+                        Some("Pausing..." | "Resuming..." | "Cancelling..." | "Completed")
+                    )
+                {
+                    self.state
+                        .cancel_download
+                        .store(true, std::sync::atomic::Ordering::SeqCst);
+                    self.state.download_status = Some("Cancelling...".to_string());
+                    self.state.notify(
+                        NotificationKind::Warning,
+                        "Cancelling download",
+                        "Partial data will be preserved.",
+                    );
+                }
             }
             _ => return None,
         }
@@ -1539,5 +1623,90 @@ mod tests {
         }
         assert!(fetched);
         assert!(!downloaded);
+    }
+
+    #[tokio::test]
+    async fn test_cancel_active_download_preserves_partial_and_clears_queue() {
+        let mut app = App::new();
+        app.state.download_progress = Some(42.0);
+        app.state.download_title = Some("Test Movie".to_string());
+        app.state.download_queue.push_back((1, 2));
+        app.state.download_queue_total = 2;
+
+        app.handle_download(Action::CancelDownload).await;
+        assert_eq!(app.state.download_status.as_deref(), Some("Cancelling..."));
+        assert!(
+            app.state
+                .cancel_download
+                .load(std::sync::atomic::Ordering::SeqCst)
+        );
+
+        app.handle_download(Action::DownloadPaused("/tmp/Test Movie.mp4".to_string()))
+            .await;
+        assert!(app.state.download_progress.is_none());
+        assert!(app.state.download_status.is_none());
+        assert!(app.state.download_title.is_none());
+        assert!(app.state.download_queue.is_empty());
+        assert_eq!(app.state.download_queue_total, 0);
+        assert_eq!(
+            app.state.notifications.back().unwrap().title,
+            "Download cancelled"
+        );
+    }
+
+    #[tokio::test]
+    async fn test_cancel_paused_download_clears_controls_without_deleting_partial() {
+        let mut app = App::new();
+        app.state.download_status = Some("Paused".to_string());
+        app.state.download_progress = Some(42.0);
+        app.state.download_title = Some("Test Movie".to_string());
+
+        app.handle_download(Action::CancelDownload).await;
+
+        assert!(app.state.download_progress.is_none());
+        assert!(app.state.download_status.is_none());
+        assert!(app.state.download_title.is_none());
+        assert!(
+            !app.state
+                .cancel_download
+                .load(std::sync::atomic::Ordering::SeqCst)
+        );
+        assert_eq!(
+            app.state.notifications.back().unwrap().title,
+            "Download cancelled"
+        );
+    }
+
+    #[tokio::test]
+    async fn test_paused_season_download_keeps_queue_and_resumes_current_episode() {
+        let mut app = App::new();
+        app.state.selected_season = 2;
+        app.state.selected_episode = 4;
+        app.state.download_progress = Some(42.0);
+        app.state.download_queue.push_back((2, 5));
+        app.state.download_queue_total = 3;
+
+        app.handle_download(Action::DownloadPaused(
+            "/tmp/Breaking Bad - S02E04.mp4".to_string(),
+        ))
+        .await;
+
+        assert_eq!(
+            app.state.download_queue.front(),
+            Some(&(2, 4)),
+            "the interrupted episode must be retried first"
+        );
+        assert_eq!(app.state.download_queue.len(), 2);
+        assert_eq!(app.state.download_queue_total, 3);
+        assert_eq!(app.state.download_status.as_deref(), Some("Paused"));
+        assert_eq!(app.state.download_progress, Some(42.0));
+
+        app.handle_download(Action::ResumeDownload).await;
+
+        assert!(matches!(
+            app.action_receiver.try_recv().ok(),
+            Some(Action::ProcessDownloadQueue)
+        ));
+        assert_eq!(app.state.download_status.as_deref(), Some("Resuming..."));
     }
 }

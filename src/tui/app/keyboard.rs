@@ -97,13 +97,39 @@ impl App {
         }
 
         if let KeyCode::Char('x') | KeyCode::Char('X') = key.code
-            && self.state.download_progress.is_some()
+            && (self.state.download_progress.is_some()
+                || self.state.download_status.as_deref() == Some("Paused"))
+            && !matches!(
+                self.state.download_status.as_deref(),
+                Some("Pausing..." | "Resuming..." | "Cancelling..." | "Completed")
+            )
             && self.state.input_mode != InputMode::Editing
             && !self.state.tv_input_active
             && !self.state.addon_input_active
             && !self.state.has_active_modal()
         {
             self.action_sender.send(Action::CancelDownload).ok();
+            return None;
+        }
+
+        if let KeyCode::Char('r') | KeyCode::Char('R') = key.code
+            && self.state.download_status.as_deref() == Some("Paused")
+            && self.state.input_mode != InputMode::Editing
+            && !self.state.has_active_modal()
+        {
+            self.action_sender.send(Action::ResumeDownload).ok();
+            return None;
+        }
+
+        if let KeyCode::Char('p') | KeyCode::Char('P') = key.code
+            && self.state.download_progress.is_some()
+            && self.state.download_status.as_deref() != Some("Pausing...")
+            && self.state.download_status.as_deref() != Some("Cancelling...")
+            && self.state.download_status.as_deref() != Some("Completed")
+            && self.state.input_mode != InputMode::Editing
+            && !self.state.has_active_modal()
+        {
+            self.action_sender.send(Action::PauseDownload).ok();
             return None;
         }
 
@@ -469,6 +495,9 @@ impl App {
                 match key.code {
                     KeyCode::Esc => {
                         self.state.settings_download_dir_input = None;
+                        if self.state.pending_download_after_path.take().is_some() {
+                            self.state.show_settings_popup = false;
+                        }
                     }
                     KeyCode::Enter => {
                         self.action_sender.send(Action::SettingsActivateRow).ok();
@@ -484,6 +513,7 @@ impl App {
                 KeyCode::Esc | KeyCode::Char('q') | KeyCode::Char('Q') => {
                     self.state.show_settings_popup = false;
                     self.state.settings_download_dir_input = None;
+                    self.state.pending_download_after_path = None;
                     self.persist_config();
                 }
                 KeyCode::Tab => {
@@ -1202,10 +1232,14 @@ impl App {
                                     self.state.details_pane
                                 {
                                     if !self.state.available_seasons.is_empty() {
-                                        self.action_sender.send(Action::DownloadSeason).ok();
+                                        self.action_sender
+                                            .send(Action::PromptDownloadPath(true))
+                                            .ok();
                                     }
                                 } else {
-                                    self.action_sender.send(Action::DownloadEpisode).ok();
+                                    self.action_sender
+                                        .send(Action::PromptDownloadPath(false))
+                                        .ok();
                                 }
                             }
                         }
@@ -1661,7 +1695,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn test_details_download_key_triggers_download_directly() {
+    async fn test_details_download_key_prompts_for_destination_first() {
         let mut app = App::new();
         app.state.active_screen = Screen::Details;
         app.state.details_pane = crate::tui::state::DetailsPane::Streams;
@@ -1669,7 +1703,7 @@ mod tests {
             .await;
         assert!(matches!(
             app.action_receiver.try_recv().ok(),
-            Some(Action::DownloadEpisode)
+            Some(Action::PromptDownloadPath(false))
         ));
 
         app.state.details_pane = crate::tui::state::DetailsPane::Seasons;
@@ -1681,7 +1715,7 @@ mod tests {
             .await;
         assert!(matches!(
             app.action_receiver.try_recv().ok(),
-            Some(Action::DownloadSeason)
+            Some(Action::PromptDownloadPath(true))
         ));
     }
     #[tokio::test]

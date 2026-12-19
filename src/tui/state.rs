@@ -283,6 +283,7 @@ pub struct AppState {
     pub download_title: Option<String>,
     pub cancel_download: std::sync::Arc<std::sync::atomic::AtomicBool>,
     pub download_dir: Option<std::path::PathBuf>,
+    pub pending_download_after_path: Option<bool>,
 
     pub download_queue: std::collections::VecDeque<(usize, usize)>,
     pub download_queue_total: usize,
@@ -462,6 +463,7 @@ impl Default for AppState {
             download_title: None,
             cancel_download: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
             download_dir: None,
+            pending_download_after_path: None,
             download_queue: std::collections::VecDeque::new(),
             download_queue_total: 0,
             language_chosen: false,
@@ -1069,7 +1071,7 @@ impl AppState {
         self.streaming_enabled
     }
     pub fn expand_download_path(raw: &str) -> Option<std::path::PathBuf> {
-        let clean = raw.trim_matches(|c| c == '\'' || c == '"').trim();
+        let clean = raw.trim().trim_matches(|c| c == '\'' || c == '"').trim();
         if clean.is_empty()
             || clean.eq_ignore_ascii_case("default")
             || clean.eq_ignore_ascii_case("reset")
@@ -1355,6 +1357,37 @@ mod tests {
             });
         }
         state
+    }
+
+    #[test]
+    fn download_path_input_handles_quotes_and_spaces() {
+        let temp = tempfile::tempdir().unwrap();
+        let raw = format!("  \"{}\"  ", temp.path().display());
+        assert_eq!(
+            AppState::expand_download_path(&raw),
+            Some(temp.path().to_path_buf())
+        );
+    }
+
+    #[test]
+    fn download_path_input_rejects_empty_and_reset_tokens() {
+        for value in ["", "  ", "default", "RESET", "<path>", "dir"] {
+            assert_eq!(
+                AppState::expand_download_path(value),
+                None,
+                "expected {value:?} to request the default or be rejected"
+            );
+        }
+    }
+
+    #[test]
+    fn download_path_input_expands_home_directory() {
+        if let Some(home) = dirs::home_dir() {
+            assert_eq!(
+                AppState::expand_download_path("~/MovieBox Downloads"),
+                Some(home.join("MovieBox Downloads"))
+            );
+        }
     }
 
     #[test]

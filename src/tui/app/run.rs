@@ -5,14 +5,8 @@ use crate::tui::{
     event::EventHandler,
     state::{InputMode, Screen},
 };
-use ratatui::{
-    Frame,
-    layout::{Alignment, Constraint, Direction, Layout, Rect},
-    style::{Color, Modifier, Style},
-    text::{Line, Span},
-    widgets::Paragraph,
-};
-use std::time::{Duration, Instant};
+use ratatui::{Frame, layout::Rect};
+use std::time::Duration;
 
 enum ForcedProtocol {
     None,
@@ -33,10 +27,6 @@ impl App {
         }
 
         let mut events = EventHandler::new(Duration::from_millis(100));
-        // The NIXLEK splash is deliberately non-skippable; Ctrl+C remains available.
-        let intro_started = Instant::now();
-        let mut intro_finished = false;
-
         // Poll local interface counters in the background; never run a speed test.
         let network_sender = self.action_sender.clone();
         tokio::spawn(async move {
@@ -64,12 +54,9 @@ impl App {
             self.action_sender.send(Action::CheckBdixNetwork).ok();
         }
 
-        let now = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap_or_default()
-            .as_secs();
-
-        if self.state.auto_update && now.saturating_sub(self.state.last_update_check) > 3600 {
+        // Check on every launch when automatic updates are enabled; hourly throttling
+        // could leave users on an old build after reopening the application.
+        if self.state.auto_update {
             self.state.manual_update_check = false;
             self.action_sender.send(Action::CheckForUpdates).ok();
         }
@@ -115,10 +102,6 @@ impl App {
         let mut last_window_title = String::new();
 
         loop {
-            if !intro_finished && intro_started.elapsed() >= Duration::from_secs(3) {
-                intro_finished = true;
-                self.state.dirty = true;
-            }
             let want_beam =
                 self.state.input_mode == InputMode::Editing && !self.state.basic_terminal;
             if want_beam != self.state.cursor_beam {
@@ -148,15 +131,8 @@ impl App {
                 self.state.clear_terminal_before_draw = false;
                 self.state.dirty = true;
             }
-            if self.state.dirty || !intro_finished {
-                let elapsed = intro_started.elapsed();
-                if let Err(err) = terminal.draw(|frame| {
-                    if intro_finished {
-                        self.draw(frame);
-                    } else {
-                        self.draw_intro(frame, elapsed);
-                    }
-                }) {
+            if self.state.dirty {
+                if let Err(err) = terminal.draw(|frame| self.draw(frame)) {
                     log::warn!("transient draw warning: {err}");
                 }
                 self.state.dirty = false;
@@ -164,11 +140,11 @@ impl App {
 
             tokio::select! {
                 Some(action) = events.next() => {
-                    if let Some(quit) = self.handle_startup_action(action, intro_finished).await {
+                    if let Some(quit) = self.handle_action(action).await {
                         return Ok(quit);
                     }
                     while let Ok(action) = events.try_recv() {
-                        if let Some(quit) = self.handle_startup_action(action, intro_finished).await {
+                        if let Some(quit) = self.handle_action(action).await {
                             return Ok(quit);
                         }
                     }
@@ -185,82 +161,6 @@ impl App {
                 }
             }
         }
-    }
-
-    async fn handle_startup_action(&mut self, action: Action, intro_finished: bool) -> Option<()> {
-        if intro_finished {
-            return self.handle_action(action).await;
-        }
-
-        match action {
-            Action::Quit => self.handle_action(Action::Quit).await,
-            Action::Key(key) => {
-                use crossterm::event::{KeyCode, KeyModifiers};
-                if key.code == KeyCode::Char('c') && key.modifiers.contains(KeyModifiers::CONTROL) {
-                    self.handle_action(Action::Quit).await
-                } else {
-                    None
-                }
-            }
-            // Keep terminal resizing and background service completions responsive
-            // while preventing the splash from being skipped by normal navigation.
-            Action::Resize(..) => self.handle_action(action).await,
-            Action::MouseClick(..) | Action::WheelScroll { .. } => None,
-            _ => self.handle_action(action).await,
-        }
-    }
-
-    fn draw_intro(&self, frame: &mut Frame, elapsed: Duration) {
-        let area = frame.area();
-        let phase = if self.state.animations_enabled {
-            (elapsed.as_millis() as u64 / 90) % 8
-        } else {
-            0
-        };
-        let glow = [116_u8, 132, 150, 174, 190, 174, 150, 132][phase as usize];
-        let accent = Color::Rgb(glow, 104, 238);
-        let progress = if self.state.animations_enabled {
-            (elapsed.as_millis().min(3000) * 24 / 3000) as usize
-        } else {
-            24
-        };
-        let bar = format!("{}{}", "━".repeat(progress), "─".repeat(24 - progress));
-
-        let chunks = Layout::default()
-            .direction(Direction::Vertical)
-            .constraints([
-                Constraint::Min(1),
-                Constraint::Length(7),
-                Constraint::Min(1),
-            ])
-            .split(area);
-        let lines = vec![
-            Line::from(""),
-            Line::from(Span::styled(
-                "N I X L E K",
-                Style::default().fg(accent).add_modifier(Modifier::BOLD),
-            )),
-            Line::from(Span::styled(
-                "━━━━━━━━━━━━━━━━━━━━━━━━",
-                Style::default().fg(Color::Rgb(82, 58, 112)),
-            )),
-            Line::from(Span::styled(
-                "MOVIEBOX",
-                Style::default()
-                    .fg(Color::Rgb(220, 198, 255))
-                    .add_modifier(Modifier::BOLD),
-            )),
-            Line::from(Span::styled(
-                "DEVELOPED BY NIXLEK",
-                Style::default().fg(Color::Rgb(160, 154, 184)),
-            )),
-            Line::from(""),
-            Line::from(Span::styled(bar, Style::default().fg(accent))),
-        ];
-        frame.render_widget(
-            Paragraph::new(lines).alignment(Alignment::Center),
-            chunks[1],
-        );
     }
 
     pub(super) async fn probe_terminal(&mut self) {
@@ -520,6 +420,7 @@ impl App {
             | Action::SettingsAdjustValue(..)
             | Action::SettingsActivateRow
             | Action::SettingsResetDownloadDir
+            | Action::PromptDownloadPath(..)
             | Action::ToggleProvider(..)
             | Action::CheckBdixNetwork
             | Action::BdixProbeResult { .. } => {
@@ -614,6 +515,8 @@ impl App {
             | Action::DownloadFailed(..)
             | Action::DownloadPaused(..)
             | Action::ClearDownload
+            | Action::PauseDownload
+            | Action::ResumeDownload
             | Action::CancelDownload => {
                 self.handle_download(action).await;
             }
@@ -635,7 +538,13 @@ impl App {
         let mut main_area = frame.area();
         let mut download_area = None;
 
-        if self.state.download_progress.is_some() {
+        let download_status = self.state.download_status.as_deref();
+        let download_panel_visible = self.state.download_progress.is_some()
+            || matches!(
+                download_status,
+                Some("Paused" | "Resuming..." | "Pausing..." | "Cancelling...")
+            );
+        if download_panel_visible {
             let [m, d] = Self::split_main_and_download(main_area);
             main_area = m;
             download_area = Some(d);
@@ -670,7 +579,11 @@ impl App {
             &self.state.notifications,
             &self.theme,
             self.state.basic_terminal,
-            self.state.download_progress.is_some(),
+            self.state.download_progress.is_some()
+                || matches!(
+                    self.state.download_status.as_deref(),
+                    Some("Paused" | "Resuming..." | "Pausing...")
+                ),
         );
     }
 
@@ -789,7 +702,7 @@ impl App {
         use ratatui::layout::{Constraint, Direction, Layout};
         let chunks = Layout::default()
             .direction(Direction::Vertical)
-            .constraints([Constraint::Min(0), Constraint::Length(3)])
+            .constraints([Constraint::Min(0), Constraint::Length(4)])
             .split(area);
         [chunks[0], chunks[1]]
     }
@@ -874,13 +787,17 @@ impl App {
     }
 
     fn draw_download_gauge(&self, frame: &mut Frame, download_area: Option<Rect>) {
-        let Some(prog) = self.state.download_progress else {
-            return;
-        };
         let Some(dl_area) = download_area else {
             return;
         };
-        if dl_area.width < 16 || dl_area.height < 3 {
+        let download_status = self.state.download_status.as_deref();
+        let is_paused = download_status == Some("Paused");
+        let is_resuming = download_status == Some("Resuming...");
+        let is_pausing = download_status == Some("Pausing...");
+        let is_cancelling = download_status == Some("Cancelling...");
+        let is_completed = download_status == Some("Completed");
+        let prog = self.state.download_progress.unwrap_or(0.0);
+        if dl_area.width < 16 || dl_area.height < 4 {
             return;
         }
 
@@ -892,6 +809,30 @@ impl App {
         let is_compact = dl_area.width < 60;
         let basic = self.state.basic_terminal;
         let modal_active = self.state.has_active_modal();
+        let pause_label = if is_completed {
+            if is_compact { "[✓]" } else { "[✓] Done" }
+        } else if is_paused {
+            if is_compact { "[r]" } else { "[r] Resume" }
+        } else if is_resuming {
+            if is_compact {
+                "[...]"
+            } else {
+                "[...] Preparing"
+            }
+        } else if is_pausing {
+            if is_compact { "[...]" } else { "[...] Pausing" }
+        } else if is_cancelling {
+            if is_compact {
+                "[...]"
+            } else {
+                "[...] Cancelling"
+            }
+        } else if is_compact {
+            "[p]"
+        } else {
+            "[p] Pause"
+        };
+        let show_cancel = !is_completed && !is_resuming && !is_pausing && !is_cancelling;
         let cancel_label = if is_compact { "[x]" } else { "[x] Cancel" };
 
         let mut left_title_spans = Vec::new();
@@ -901,9 +842,37 @@ impl App {
             self.theme.teal.add_modifier(Modifier::BOLD)
         };
         if basic {
-            left_title_spans.push(Span::styled(" [DL] ", prefix_style));
+            left_title_spans.push(Span::styled(
+                if is_completed {
+                    " [DONE] "
+                } else if is_paused {
+                    " [PAUSED] "
+                } else if is_resuming {
+                    " [WAIT] "
+                } else if is_pausing {
+                    " [PAUSING] "
+                } else if is_cancelling {
+                    " [CANCEL] "
+                } else {
+                    " [DL] "
+                },
+                prefix_style,
+            ));
+        } else if is_completed {
+            left_title_spans.push(Span::styled(" ✓ Download Complete ", prefix_style));
+        } else if is_paused {
+            left_title_spans.push(Span::styled(" ⏸ Download Paused ", prefix_style));
+        } else if is_resuming {
+            left_title_spans.push(Span::styled(" ◷ Preparing Download ", prefix_style));
+        } else if is_pausing {
+            left_title_spans.push(Span::styled(" ◷ Pausing Download ", prefix_style));
+        } else if is_cancelling {
+            left_title_spans.push(Span::styled(" ◷ Cancelling Download ", prefix_style));
         } else {
-            left_title_spans.push(Span::styled(" ⬇ Downloading ", prefix_style));
+            const DOWNLOAD_FRAMES: [&str; 4] = ["◴", "◷", "◶", "◵"];
+            let frame =
+                DOWNLOAD_FRAMES[(self.state.tick_count as usize / 2) % DOWNLOAD_FRAMES.len()];
+            left_title_spans.push(Span::styled(format!(" {frame} Downloading "), prefix_style));
         }
 
         if self.state.download_queue_total > 0 {
@@ -925,15 +894,28 @@ impl App {
         }
 
         let left_title = Line::from(left_title_spans);
-        let right_title = Line::from(vec![Span::styled(
-            format!(" {cancel_label} "),
-            if modal_active {
-                self.theme.muted
-            } else {
-                self.theme.error.add_modifier(Modifier::BOLD)
-            },
-        )])
-        .alignment(Alignment::Right);
+        let pause_style = if modal_active {
+            self.theme.muted
+        } else if is_paused || is_completed {
+            self.theme.success.add_modifier(Modifier::BOLD)
+        } else if is_resuming || is_pausing || is_cancelling {
+            self.theme.muted
+        } else {
+            self.theme.accent.add_modifier(Modifier::BOLD)
+        };
+        let mut right_title_spans = vec![Span::styled(format!(" {pause_label} "), pause_style)];
+        if show_cancel {
+            right_title_spans.push(Span::raw(" "));
+            right_title_spans.push(Span::styled(
+                format!(" {cancel_label} "),
+                if modal_active {
+                    self.theme.muted
+                } else {
+                    self.theme.error.add_modifier(Modifier::BOLD)
+                },
+            ));
+        }
+        let right_title = Line::from(right_title_spans).alignment(Alignment::Right);
 
         let block = Block::default()
             .borders(Borders::ALL)
@@ -1030,14 +1012,32 @@ impl App {
                 },
             ));
         } else {
-            row_spans.push(Span::styled(
-                "━".repeat(filled_cells),
-                if modal_active {
-                    self.theme.muted
+            let filled_style = if modal_active {
+                self.theme.muted
+            } else {
+                self.theme.teal.add_modifier(Modifier::BOLD)
+            };
+            if filled_cells > 0 && unfilled_cells > 0 {
+                row_spans.push(Span::styled(
+                    "━".repeat(filled_cells.saturating_sub(1)),
+                    filled_style,
+                ));
+                let marker = if (self.state.tick_count / 2) % 2 == 0 {
+                    "◆"
                 } else {
-                    self.theme.teal.add_modifier(Modifier::BOLD)
-                },
-            ));
+                    "◇"
+                };
+                row_spans.push(Span::styled(
+                    marker,
+                    if modal_active {
+                        self.theme.muted
+                    } else {
+                        self.theme.lavender
+                    },
+                ));
+            } else {
+                row_spans.push(Span::styled("━".repeat(filled_cells), filled_style));
+            }
             row_spans.push(Span::styled(
                 "─".repeat(unfilled_cells),
                 if modal_active {
@@ -1166,7 +1166,36 @@ impl App {
                 ));
             }
         }
-        frame.render_widget(Paragraph::new(Line::from(row_spans)), inner_area);
+        let title = self
+            .state
+            .download_title
+            .as_deref()
+            .unwrap_or("Preparing media...");
+        let title_line = Line::from(vec![
+            Span::styled(
+                if basic { "FILE  " } else { "▰  " },
+                if modal_active {
+                    self.theme.muted
+                } else {
+                    self.theme.lavender.add_modifier(Modifier::BOLD)
+                },
+            ),
+            Span::styled(
+                crate::tui::text::truncate_width(
+                    title,
+                    inner_area.width.saturating_sub(7) as usize,
+                ),
+                if modal_active {
+                    self.theme.muted
+                } else {
+                    self.theme.text.add_modifier(Modifier::BOLD)
+                },
+            ),
+        ]);
+        frame.render_widget(
+            Paragraph::new(vec![title_line, Line::from(row_spans)]),
+            inner_area,
+        );
     }
 
     fn draw_theme_picker(&mut self, frame: &mut Frame, area: Rect) {
@@ -1785,7 +1814,8 @@ mod tests {
         }
 
         assert!(rendered.contains("Downloading"));
-        assert!(!rendered.contains("Ek Deewane Ki Deewaniyat"));
+        assert!(rendered.contains("Ek Deewane Ki Deewaniyat"));
+        assert!(rendered.contains("[p] Pause"));
         assert!(rendered.contains("[x] Cancel"));
         assert!(rendered.contains("93.2%"));
         assert!(rendered.contains("778.6 MB"));
@@ -1810,6 +1840,7 @@ mod tests {
 
         assert!(basic_rendered.contains("[DL]"));
         assert!(basic_rendered.contains("===="));
+        assert!(basic_rendered.contains("[p] Pause"));
         assert!(basic_rendered.contains("[x] Cancel"));
 
         let narrow_backend = TestBackend::new(45, 24);
@@ -1818,6 +1849,33 @@ mod tests {
             app.draw(f);
         });
         assert!(res.is_ok());
+    }
+
+    #[test]
+    fn test_download_panel_stays_visible_while_resuming() {
+        let backend = TestBackend::new(100, 24);
+        let mut terminal = Terminal::new(backend).unwrap();
+        let mut app = App::new();
+        app.state.download_status = Some("Resuming...".to_string());
+        app.state.download_title = Some("Test Movie".to_string());
+
+        terminal
+            .draw(|frame| {
+                app.draw(frame);
+            })
+            .unwrap();
+
+        let mut rendered = String::new();
+        for y in 0..24 {
+            for x in 0..100 {
+                rendered.push_str(terminal.backend().buffer().cell((x, y)).unwrap().symbol());
+            }
+            rendered.push('\n');
+        }
+
+        assert!(rendered.contains("Resuming..."));
+        assert!(rendered.contains("Preparing"));
+        assert!(rendered.contains("Test Movie"));
     }
 
     #[test]
