@@ -20,7 +20,15 @@ You can set a default player via `/settings` (Media Player), or override it with
 
 ## Startup Intro
 
-The packaged NIXLEK intro video is played in a separate window before the terminal interface starts. It uses the first available supported desktop player (MPV or VLC), disables audio, keeps the video windowed, and waits for the player process to finish before opening the TUI. Keyboard playback/seek controls are disabled where the player supports it. Closing the player window manually can still end playback early.
+The packaged NIXLEK intro video is played in a separate window before the terminal interface starts. It uses the first available supported desktop player (MPV or VLC), disables audio, keeps the video windowed, and waits for the player process to finish before opening the TUI. Keyboard playback/seek controls are disabled where the player supports it. Closing the player window manually can still end playback early; an external desktop player cannot prevent the operating system from closing its window.
+
+**What users need to install:**
+- **Windows:** Install VLC or MPV. VLC is detected from its standard Program Files folders; MPV must be on PATH or supplied through `MOVIEBOX_MPV_PATH`.
+- **macOS:** Install VLC or MPV. VLC is detected in the standard Applications locations; MPV must be on PATH or supplied through `MOVIEBOX_MPV_PATH`.
+- **Linux:** Install MPV or VLC and make its command available on PATH.
+- **Headless Termux:** No action is needed; the windowed intro is skipped because there is no desktop window to display it. Termux with a graphical X11/Wayland display can use MPV or VLC.
+
+To check your setup, run `mpv --version` or `vlc --version` in a terminal. If the command is not recognized, install the player or configure its full executable path with `MOVIEBOX_MPV_PATH` or `MOVIEBOX_VLC_PATH`.
 
 On Windows, the intro checks the standard VLC installation folders as well as PATH. On macOS, it checks the standard VLC application location. Custom player binaries can be supplied with `MOVIEBOX_MPV_PATH` or `MOVIEBOX_VLC_PATH`.
 
