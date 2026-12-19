@@ -734,9 +734,9 @@ impl App {
                         && !cancel.load(std::sync::atomic::Ordering::Relaxed)
                     {
                         if let Some(img) = crate::service::decode_poster(bytes.clone()).await {
-                            let id_c = id.clone();
+                            let key = cache_key.clone();
                             let _ = tokio::task::spawn_blocking(move || {
-                                crate::cache::set_namespaced_image_cache("posters", &id_c, &bytes);
+                                crate::cache::set_namespaced_image_cache("posters", &key, &bytes);
                             })
                             .await;
                             if cancel.load(std::sync::atomic::Ordering::Relaxed) {
