@@ -695,50 +695,52 @@ impl App {
                         }
                     }
 
-                    // Try the search-result artwork first. If that URL is stale or
-                    // invalid, fetch the detail record and retry its canonical poster URL.
-                    let mut poster_bytes = match cover_url.as_deref().filter(|url| !url.is_empty())
-                    {
-                        Some(url) => service.fetch_poster_bytes(url).await,
-                        None => None,
-                    };
-
-                    if poster_bytes.is_none() && !cancel.load(std::sync::atomic::Ordering::Relaxed)
-                    {
-                        if let Ok(details) = service.details_typed(provider, &id).await
-                            && let Some(fallback_url) =
-                                details.cover_url().filter(|url| !url.is_empty())
-                        {
-                            let is_same_url = cover_url.as_deref() == Some(fallback_url);
-                            if !is_same_url {
-                                poster_bytes = service.fetch_poster_bytes(fallback_url).await;
-                            }
-                        }
+                    // Try the search-result artwork first, then the canonical detail
+                    // artwork. Validate each response before caching it so stale HTML,
+                    // broken image data, or an invalid CDN response cannot poison the cache.
+                    let mut poster_urls = Vec::with_capacity(2);
+                    if let Some(url) = cover_url.as_deref().filter(|url| !url.trim().is_empty()) {
+                        poster_urls.push(url.to_string());
                     }
 
-                    if let Some(bytes) = poster_bytes {
+                    if !cancel.load(std::sync::atomic::Ordering::Relaxed)
+                        && let Ok(details) = service.details_typed(provider, &id).await
+                        && let Some(fallback_url) =
+                            details.cover_url().filter(|url| !url.trim().is_empty())
+                        && !poster_urls.iter().any(|url| url == fallback_url)
+                    {
+                        poster_urls.push(fallback_url.to_string());
+                    }
+
+                    for poster_url in poster_urls {
                         if cancel.load(std::sync::atomic::Ordering::Relaxed) {
                             return;
                         }
-                        let bytes_clone = bytes.clone();
+                        let Some(bytes) = service.fetch_poster_bytes(&poster_url).await else {
+                            continue;
+                        };
+                        if cancel.load(std::sync::atomic::Ordering::Relaxed) {
+                            return;
+                        }
+                        let Some(img) = crate::service::decode_poster(bytes.clone()).await else {
+                            log::debug!(
+                                "provider returned unusable poster data for {}",
+                                crate::logging::sanitize_url(&poster_url)
+                            );
+                            continue;
+                        };
+
                         let id_c = id.clone();
                         let _ = tokio::task::spawn_blocking(move || {
-                            crate::cache::set_namespaced_image_cache(
-                                "posters",
-                                &id_c,
-                                &bytes_clone,
-                            );
+                            crate::cache::set_namespaced_image_cache("posters", &id_c, &bytes);
                         })
                         .await;
 
                         if cancel.load(std::sync::atomic::Ordering::Relaxed) {
                             return;
                         }
-
-                        if let Some(img) = crate::service::decode_poster(bytes).await {
-                            tx.send(Action::SearchPosterLoaded(id, Some(img))).ok();
-                            return;
-                        }
+                        tx.send(Action::SearchPosterLoaded(id, Some(img))).ok();
+                        return;
                     }
 
                     tx.send(Action::SearchPosterLoaded(id, None)).ok();
