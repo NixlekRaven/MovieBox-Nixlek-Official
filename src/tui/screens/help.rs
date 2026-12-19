@@ -65,7 +65,11 @@ pub fn build_help_columns(
             theme,
         ));
         left.push(help_row("p", "Pause active download", theme));
-        left.push(help_row("r", "Resume paused download (while paused)", theme));
+        left.push(help_row(
+            "r",
+            "Resume paused download (while paused)",
+            theme,
+        ));
         left.push(help_row("x", "Cancel active or paused download", theme));
         left.push(help_row("Del", "Remove from history", theme));
         left.push(help_row("f", "Favorite / unfavorite title", theme));
@@ -74,7 +78,11 @@ pub fn build_help_columns(
             &format!("Cycle provider ({})", state.active_provider.label()),
             theme,
         ));
-        left.push(help_row("r", "Refresh active results (when not paused)", theme));
+        left.push(help_row(
+            "r",
+            "Refresh active results (when not paused)",
+            theme,
+        ));
     }
 
     right.push(help_section_header("Content Modes", theme));
