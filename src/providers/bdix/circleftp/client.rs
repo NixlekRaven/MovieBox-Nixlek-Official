@@ -103,7 +103,7 @@ impl CircleFtpClient {
             .get("image")
             .or(json.get("imageSm"))
             .and_then(|v| v.as_str())
-            .map(|s| format!("{UPLOADS_URL}{}", s));
+            .and_then(poster_url);
 
         let mut seasons = Vec::new();
         if media_type == MediaType::Series {
@@ -319,6 +319,26 @@ impl CircleFtpClient {
 
         Ok(releases)
     }
+}
+
+pub(super) fn poster_url(image: &str) -> Option<String> {
+    let image = image.trim();
+    if image.is_empty() {
+        return None;
+    }
+
+    let url = if let Ok(url) = reqwest::Url::parse(image) {
+        url
+    } else {
+        let base = if image.starts_with("/uploads/") || image.starts_with("uploads/") {
+            reqwest::Url::parse(BASE_URL).ok()?
+        } else {
+            reqwest::Url::parse(UPLOADS_URL).ok()?
+        };
+        base.join(image.trim_start_matches('/')).ok()?
+    };
+
+    matches!(url.scheme(), "http" | "https").then(|| url.to_string())
 }
 
 fn build_client() -> reqwest::Client {
