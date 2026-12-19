@@ -1,4 +1,20 @@
 use crate::tui::widgets::render_poster_placeholder;
+
+fn matching_search_preview<'a>(
+    state: &'a AppState,
+    result: &crate::models::SearchResult,
+) -> Option<&'a crate::models::MediaDetails> {
+    state
+        .search_preview
+        .as_ref()
+        .filter(|meta| meta.id.value == result.id && meta.id.provider == result.provider)
+        .or_else(|| {
+            state
+                .preview_cache
+                .peek(&result.id)
+                .filter(|meta| meta.id.provider == result.provider)
+        })
+}
 use crate::tui::{
     state::{AppState, InputMode},
     theme::Theme,
@@ -2121,18 +2137,7 @@ pub fn draw(frame: &mut Frame, area: Rect, state: &mut AppState, theme: &Theme) 
                         modal_active,
                     ));
                 } else {
-                    let matching_meta = state
-                        .search_preview
-                        .as_ref()
-                        .filter(|meta| {
-                            meta.id.value == res.id && meta.id.provider == res.provider
-                        })
-                        .or_else(|| {
-                            state
-                                .preview_cache
-                                .peek(&res.id)
-                                .filter(|meta| meta.id.provider == res.provider)
-                        });
+                    let matching_meta = matching_search_preview(state, res);
                     if let Some(r) = matching_meta.and_then(|m| m.imdb_rating.as_deref()) {
                         let star = if state.basic_terminal { "* " } else { "★ " };
                         row2_spans.push(ratatui::text::Span::styled(
