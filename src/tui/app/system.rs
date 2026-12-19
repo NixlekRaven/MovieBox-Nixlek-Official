@@ -1165,7 +1165,10 @@ mod tests {
         assert_eq!(app.state.pending_download_after_path, Some(false));
         assert!(app.state.show_settings_popup);
         assert_eq!(
-            app.state.settings_download_dir_input.as_ref().map(|input| input.as_str()),
+            app.state
+                .settings_download_dir_input
+                .as_ref()
+                .map(|input| input.as_str()),
             Some(invalid_folder.as_str()),
             "invalid path should remain editable"
         );
@@ -1174,7 +1177,10 @@ mod tests {
             "download must not start with an invalid destination"
         );
         assert_eq!(
-            app.state.notifications.back().map(|notice| notice.title.as_str()),
+            app.state
+                .notifications
+                .back()
+                .map(|notice| notice.title.as_str()),
             Some("Invalid Download Folder")
         );
     }
