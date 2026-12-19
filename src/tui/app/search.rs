@@ -693,7 +693,7 @@ impl App {
                     .await
                     {
                         if let Some(img) = crate::service::decode_poster(bytes).await {
-                            tx.send(Action::SearchPosterLoaded(id_clone, Some(img)))
+                            tx.send(Action::SearchPosterLoaded(id.clone(), Some(img)))
                                 .ok();
                             return;
                         }
