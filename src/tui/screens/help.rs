@@ -217,7 +217,7 @@ mod tests {
         assert!(left_text.contains("Play selected release"));
         assert!(left_text.contains("Download episode / season"));
         assert!(left_text.contains("Pause active download"));
-        assert!(left_text.contains("Resume paused download (while paused)"));
+        assert!(left_text.contains("Resume download when paused; refresh results otherwise"));
         assert!(left_text.contains("Cancel active or paused download"));
         assert!(left_text.contains("Remove from history"));
 
