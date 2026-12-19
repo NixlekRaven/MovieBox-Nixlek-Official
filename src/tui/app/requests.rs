@@ -744,7 +744,15 @@ impl App {
                 self.state.search_preview = Some((*details).clone());
                 self.state.poster_image = None;
                 self.state.poster_protocol = None;
-                if let Some(cached_img) = self.state.image_cache.get(&id) {
+                let poster_key =
+                    super::search::poster_cache_key(details.id.provider, &id);
+                if let Some(cached_img) = self
+                    .state
+                    .image_cache
+                    .get(&id)
+                    .or_else(|| self.state.image_cache.get(&poster_key))
+                    .or_else(|| self.state.search_posters.get(&poster_key))
+                {
                     self.state.poster_image = Some(std::sync::Arc::clone(cached_img));
                 } else if self.state.image_supported
                     && let Some(url) = details.cover_url()
