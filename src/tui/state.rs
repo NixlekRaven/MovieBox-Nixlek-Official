@@ -1360,6 +1360,37 @@ mod tests {
     }
 
     #[test]
+    fn download_path_input_handles_quotes_and_spaces() {
+        let temp = tempfile::tempdir().unwrap();
+        let raw = format!("  \"{}\"  ", temp.path().display());
+        assert_eq!(
+            AppState::expand_download_path(&raw),
+            Some(temp.path().to_path_buf())
+        );
+    }
+
+    #[test]
+    fn download_path_input_rejects_empty_and_reset_tokens() {
+        for value in ["", "  ", "default", "RESET", "<path>", "dir"] {
+            assert_eq!(
+                AppState::expand_download_path(value),
+                None,
+                "expected {value:?} to request the default or be rejected"
+            );
+        }
+    }
+
+    #[test]
+    fn download_path_input_expands_home_directory() {
+        if let Some(home) = dirs::home_dir() {
+            assert_eq!(
+                AppState::expand_download_path("~/MovieBox Downloads"),
+                Some(home.join("MovieBox Downloads"))
+            );
+        }
+    }
+
+    #[test]
     fn columns_follow_width_tiers() {
         assert_eq!(result_columns_for(60), 1);
         assert_eq!(result_columns_for(80), 1);
