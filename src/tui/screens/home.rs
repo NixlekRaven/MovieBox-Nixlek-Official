@@ -2125,7 +2125,12 @@ pub fn draw(frame: &mut Frame, area: Rect, state: &mut AppState, theme: &Theme) 
                         .search_preview
                         .as_ref()
                         .filter(|m| m.id.value == res.id && m.id.provider == res.provider)
-                        .or_else(|| state.preview_cache.peek(&res.id));
+                        .or_else(|| {
+                            state
+                                .preview_cache
+                                .peek(&res.id)
+                                .filter(|meta| meta.id.provider == res.provider)
+                        });
                     if let Some(r) = matching_meta.and_then(|m| m.imdb_rating.as_deref()) {
                         let star = if state.basic_terminal { "* " } else { "★ " };
                         row2_spans.push(ratatui::text::Span::styled(
