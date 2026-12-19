@@ -7,7 +7,7 @@ use crate::tui::{
     state::{InputMode, Screen, SearchResult},
 };
 
-fn poster_cache_key(provider: ProviderKind, id: &str) -> String {
+pub(super) fn poster_cache_key(provider: ProviderKind, id: &str) -> String {
     format!("{}::{id}", provider.cache_key())
 }
 
