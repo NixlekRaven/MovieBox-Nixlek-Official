@@ -341,7 +341,6 @@ pub(super) fn poster_url(image: &str) -> Option<String> {
     matches!(url.scheme(), "http" | "https").then(|| url.to_string())
 }
 
-
 #[cfg(test)]
 mod poster_url_tests {
     use super::poster_url;

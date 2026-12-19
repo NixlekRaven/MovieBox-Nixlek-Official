@@ -78,7 +78,6 @@ pub fn build_help_columns(
             &format!("Cycle provider ({})", state.active_provider.label()),
             theme,
         ));
-
     }
 
     right.push(help_section_header("Content Modes", theme));
