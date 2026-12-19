@@ -78,9 +78,17 @@ pub fn play() -> bool {
         );
         let pulse = (frame % 20) as u8;
         let accent = if pulse < 10 {
-            Color::Rgb { r: 155, g: 75 + pulse * 12, b: 255 }
+            Color::Rgb {
+                r: 155,
+                g: 75 + pulse * 12,
+                b: 255,
+            }
         } else {
-            Color::Rgb { r: 65, g: 185 + (pulse - 10) * 6, b: 255 }
+            Color::Rgb {
+                r: 65,
+                g: 185 + (pulse - 10) * 6,
+                b: 255,
+            }
         };
         let spinner = ["◒", "◐", "◓", "◑"][frame as usize % 4];
         let status = match frame / 6 {
