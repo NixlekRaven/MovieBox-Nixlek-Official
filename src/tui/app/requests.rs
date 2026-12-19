@@ -2143,4 +2143,17 @@ mod tests {
         assert!(!app.state.in_flight_posters.contains(&key));
         assert!(!app.state.failed_poster_recently(&key));
     }
+
+    #[tokio::test]
+    async fn unavailable_search_poster_sets_failure_cooldown() {
+        let mut app = App::new();
+        let key = "moviebox::poster-missing".to_string();
+        app.state.in_flight_posters.insert(key.clone());
+
+        app.handle_requests(Action::SearchPosterLoaded(key.clone(), None))
+            .await;
+
+        assert!(!app.state.in_flight_posters.contains(&key));
+        assert!(app.state.failed_poster_recently(&key));
+    }
 }
