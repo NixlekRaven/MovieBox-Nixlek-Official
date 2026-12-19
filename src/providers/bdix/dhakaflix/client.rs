@@ -290,7 +290,7 @@ impl DhakaFlixClient {
         if let Some((base_url, path)) = parse_dhakaflix_id(id) {
             let path_parts: Vec<&str> = path.split('/').filter(|p| !p.is_empty()).collect();
             if let Some(first_part) = path_parts.first() {
-                let api_url = format!("{}/{}", base_url, first_part);
+                let api_url = format!("{}/{}/", base_url, first_part);
                 let body = json!({
                     "action": "get",
                     "items": {
