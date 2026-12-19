@@ -67,7 +67,7 @@ pub fn build_help_columns(
         left.push(help_row("p", "Pause active download", theme));
         left.push(help_row(
             "r",
-            "Resume paused download (while paused)",
+            "Resume download when paused; refresh results otherwise",
             theme,
         ));
         left.push(help_row("x", "Cancel active or paused download", theme));
@@ -78,11 +78,7 @@ pub fn build_help_columns(
             &format!("Cycle provider ({})", state.active_provider.label()),
             theme,
         ));
-        left.push(help_row(
-            "r",
-            "Refresh active results (when not paused)",
-            theme,
-        ));
+
     }
 
     right.push(help_section_header("Content Modes", theme));
