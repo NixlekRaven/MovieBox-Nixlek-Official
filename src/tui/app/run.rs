@@ -481,7 +481,8 @@ impl App {
             | Action::InitStreamPool(..)
             | Action::StreamPoolInitialized(..)
             | Action::PosterSuccess(..)
-            | Action::SearchPosterLoaded(..) => {
+            | Action::SearchPosterLoaded(..)
+            | Action::SearchPosterCancelled(..) => {
                 self.handle_requests(action).await;
             }
 
