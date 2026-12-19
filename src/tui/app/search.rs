@@ -685,10 +685,11 @@ impl App {
 
                 tokio::spawn(async move {
                     let _permit = permit;
+                    let cache_key = poster_cache_key(provider, &id);
                     if cancel.load(std::sync::atomic::Ordering::Relaxed) {
+                        tx.send(Action::SearchPosterLoaded(cache_key, None)).ok();
                         return;
                     }
-                    let cache_key = poster_cache_key(provider, &id);
                     if let Ok(Some(bytes)) = tokio::task::spawn_blocking({
                         let key = cache_key.clone();
                         move || crate::cache::get_namespaced_image_cache("posters", &key)
@@ -717,6 +718,7 @@ impl App {
                             })
                             .await;
                             if cancel.load(std::sync::atomic::Ordering::Relaxed) {
+                                tx.send(Action::SearchPosterLoaded(cache_key, None)).ok();
                                 return;
                             }
                             tx.send(Action::SearchPosterLoaded(cache_key.clone(), Some(img)))
@@ -744,6 +746,7 @@ impl App {
                             })
                             .await;
                             if cancel.load(std::sync::atomic::Ordering::Relaxed) {
+                                tx.send(Action::SearchPosterLoaded(cache_key, None)).ok();
                                 return;
                             }
                             tx.send(Action::SearchPosterLoaded(cache_key.clone(), Some(img)))
