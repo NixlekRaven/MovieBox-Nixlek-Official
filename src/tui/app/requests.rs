@@ -2143,5 +2143,4 @@ mod tests {
         assert!(!app.state.in_flight_posters.contains(&key));
         assert!(!app.state.failed_poster_recently(&key));
     }
-
 }
