@@ -422,13 +422,10 @@ impl DhakaFlixClient {
 }
 
 fn poster_url_from_items(base_url: &str, data: &serde_json::Value) -> Option<String> {
-    data.get("items")?
-        .as_array()?
-        .iter()
-        .find_map(|item| {
-            let href = item.get("href")?.as_str()?;
-            is_poster_image_href(href).then(|| format!("{base_url}{href}"))
-        })
+    data.get("items")?.as_array()?.iter().find_map(|item| {
+        let href = item.get("href")?.as_str()?;
+        is_poster_image_href(href).then(|| format!("{base_url}{href}"))
+    })
 }
 
 fn is_poster_image_href(href: &str) -> bool {
