@@ -1151,6 +1151,29 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn test_season_download_folder_confirmation_starts_season_queue() {
+        let mut app = App::new();
+        let folder = tempfile::tempdir().expect("temporary season download folder");
+        let folder_path = folder.path().to_string_lossy().into_owned();
+
+        app.state.pending_download_after_path = Some(true);
+        app.state.settings_selected_row = 2;
+        app.state.settings_download_dir_input =
+            Some(crate::tui::text::TextInputBuffer::from_str(&folder_path));
+        app.state.show_settings_popup = true;
+
+        app.handle_system(Action::SettingsActivateRow).await;
+
+        assert_eq!(app.state.download_dir.as_deref(), Some(folder.path()));
+        assert_eq!(app.state.pending_download_after_path, None);
+        assert!(!app.state.show_settings_popup);
+        assert!(matches!(
+            app.action_receiver.try_recv().ok(),
+            Some(Action::DownloadSeason)
+        ));
+    }
+
+    #[tokio::test]
     async fn test_invalid_download_folder_keeps_prompt_open_and_does_not_start_download() {
         let mut app = App::new();
         let file = tempfile::NamedTempFile::new().expect("temporary file");
