@@ -15,7 +15,6 @@ use unicode_width::UnicodeWidthChar;
 
 const INTRO_FRAMES: u32 = 30;
 const INTRO_FRAME_DELAY: Duration = Duration::from_millis(100);
-const INTRO_DURATION: Duration = Duration::from_secs(3);
 
 fn centered(line: &str, width: usize) -> String {
     let mut fitted = String::new();
@@ -29,7 +28,12 @@ fn centered(line: &str, width: usize) -> String {
         used += next;
     }
     let remaining = width.saturating_sub(used);
-    format!("{}{}{}", " ".repeat(remaining / 2), fitted, " ".repeat(remaining - remaining / 2))
+    format!(
+        "{}{}{}",
+        " ".repeat(remaining / 2),
+        fitted,
+        " ".repeat(remaining - remaining / 2)
+    )
 }
 
 /// Runs the three-second NIXLEK animation inside the current terminal.
@@ -173,7 +177,7 @@ mod tests {
     #[test]
     fn intro_is_a_three_second_full_terminal_animation() {
         assert_eq!(INTRO_FRAMES, 30);
-        assert_eq!(INTRO_FRAME_DELAY * INTRO_FRAMES, INTRO_DURATION);
+        assert_eq!(INTRO_FRAME_DELAY * INTRO_FRAMES, Duration::from_secs(3));
     }
 
     #[test]
