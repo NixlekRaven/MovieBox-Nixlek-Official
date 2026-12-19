@@ -257,11 +257,7 @@ impl DhakaFlixClient {
                                         if let Some(href) =
                                             file.get("href").and_then(|v| v.as_str())
                                         {
-                                            let href_lower = href.to_lowercase();
-                                            if href_lower.ends_with(".jpg")
-                                                || href_lower.ends_with(".jpeg")
-                                                || href_lower.ends_with(".png")
-                                            {
+                                            if is_poster_image_href(href) {
                                                 return (
                                                     idx,
                                                     Some(format!("{}{}", base_url, href)),
@@ -416,6 +412,17 @@ impl DhakaFlixClient {
     }
 }
 
+fn is_poster_image_href(href: &str) -> bool {
+    let path = href
+        .split(['?', '#'])
+        .next()
+        .unwrap_or_default()
+        .to_ascii_lowercase();
+    [".jpg", ".jpeg", ".png", ".webp", ".avif", ".gif"]
+        .iter()
+        .any(|extension| path.ends_with(extension))
+}
+
 fn parse_dhakaflix_id(id: &str) -> Option<(&str, &str)> {
     if let Some(pos) = id.rfind(":/") {
         Some((&id[..pos], &id[pos + 1..]))
@@ -427,6 +434,32 @@ fn parse_dhakaflix_id(id: &str) -> Option<(&str, &str)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn poster_image_detection_accepts_common_formats_and_query_strings() {
+        for href in [
+            "/posters/movie.jpg",
+            "/posters/movie.JPEG",
+            "/posters/movie.png?width=300",
+            "/posters/movie.webp?v=2",
+            "/posters/movie.avif#poster",
+            "/posters/movie.gif",
+        ] {
+            assert!(is_poster_image_href(href), "expected image: {href}");
+        }
+    }
+
+    #[test]
+    fn poster_image_detection_rejects_non_image_files() {
+        for href in [
+            "/movies/film.mkv",
+            "/posters/readme.txt",
+            "/posters/movie.jpg.exe",
+            "/posters/movie",
+        ] {
+            assert!(!is_poster_image_href(href), "unexpected image: {href}");
+        }
+    }
 
     #[test]
     fn test_parse_dhakaflix_id_with_port() {
