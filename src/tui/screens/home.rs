@@ -1815,11 +1815,12 @@ pub fn draw(frame: &mut Frame, area: Rect, state: &mut AppState, theme: &Theme) 
                     height: img_height,
                     ..poster_area
                 };
+                let poster_key = format!("{}::{}", res.provider.cache_key(), res.id);
                 if state.image_supported && poster_area.width > 0 {
-                    if let Some(img) = state.search_posters.peek(&res.id) {
+                    if let Some(img) = state.search_posters.peek(&poster_key) {
                         let target_dims = (poster_area.width, state.poster_rows);
                         let needs_protocol =
-                            state.search_poster_protocols.peek(&res.id).map(|(d, _)| *d)
+                            state.search_poster_protocols.peek(&poster_key).map(|(d, _)| *d)
                                 != Some(target_dims);
                         if needs_protocol {
                             if let Some(picker) = &mut state.image_picker {
@@ -1831,17 +1832,17 @@ pub fn draw(frame: &mut Frame, area: Rect, state: &mut AppState, theme: &Theme) 
                                 ) {
                                     state
                                         .search_poster_protocols
-                                        .put(res.id.clone(), (target_dims, proto));
+                                        .put(poster_key.clone(), (target_dims, proto));
                                 }
                             }
                         }
-                        if let Some((_, proto)) = state.search_poster_protocols.peek(&res.id) {
+                        if let Some((_, proto)) = state.search_poster_protocols.peek(&poster_key) {
                             if !state.has_active_modal() {
                                 frame.render_widget(ratatui_image::Image::new(proto), p_area);
                             }
                         }
                     } else {
-                        let is_in_flight = state.in_flight_posters.contains(&res.id);
+                        let is_in_flight = state.in_flight_posters.contains(&poster_key);
                         render_search_poster_placeholder(
                             frame,
                             p_area,
