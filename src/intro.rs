@@ -5,9 +5,7 @@ use std::{
 };
 
 use crossterm::{
-    cursor,
-    execute,
-    queue,
+    cursor, execute, queue,
     style::{Color, Print, ResetColor, SetBackgroundColor, SetForegroundColor},
     terminal::{self, Clear, ClearType, EnterAlternateScreen, LeaveAlternateScreen},
 };
@@ -103,7 +101,10 @@ pub fn play() -> bool {
 
         let mut lines = Vec::new();
         lines.push(top.clone());
-        lines.push(centered("N I X L E K   /   CINEMATIC TERMINAL", panel_width));
+        lines.push(centered(
+            "N I X L E K   /   CINEMATIC TERMINAL",
+            panel_width,
+        ));
         lines.push(centered(scan, panel_width));
         lines.push(String::new());
         for logo_line in logo {
@@ -113,7 +114,10 @@ pub fn play() -> bool {
         lines.push(centered("BUILT FOR PERFORMANCE", panel_width));
         lines.push(centered(&format!("{spinner}  {status}"), panel_width));
         lines.push(centered(&bar, panel_width));
-        lines.push(centered("MOVIEBOX  •  DISCOVER  •  STREAM  •  ENJOY", panel_width));
+        lines.push(centered(
+            "MOVIEBOX  •  DISCOVER  •  STREAM  •  ENJOY",
+            panel_width,
+        ));
         lines.push(bottom.clone());
 
         let scene_height = lines.len();
@@ -149,10 +153,7 @@ pub fn play() -> bool {
             }
         }
 
-        if !succeeded
-            || queue!(stdout, ResetColor).is_err()
-            || stdout.flush().is_err()
-        {
+        if !succeeded || queue!(stdout, ResetColor).is_err() || stdout.flush().is_err() {
             succeeded = false;
             break;
         }
