@@ -341,6 +341,35 @@ pub(super) fn poster_url(image: &str) -> Option<String> {
     matches!(url.scheme(), "http" | "https").then(|| url.to_string())
 }
 
+
+#[cfg(test)]
+mod poster_url_tests {
+    use super::poster_url;
+
+    #[test]
+    fn normalizes_relative_and_absolute_poster_urls() {
+        assert_eq!(
+            poster_url("poster.jpg").as_deref(),
+            Some("http://new.circleftp.net:5000/uploads/poster.jpg")
+        );
+        assert_eq!(
+            poster_url("/uploads/poster.jpg").as_deref(),
+            Some("http://new.circleftp.net:5000/uploads/poster.jpg")
+        );
+        assert_eq!(
+            poster_url("https://cdn.example/poster.webp").as_deref(),
+            Some("https://cdn.example/poster.webp")
+        );
+    }
+
+    #[test]
+    fn rejects_empty_and_non_http_poster_urls() {
+        assert_eq!(poster_url("  "), None);
+        assert_eq!(poster_url("javascript:alert(1)"), None);
+        assert_eq!(poster_url("file:///tmp/poster.jpg"), None);
+    }
+}
+
 fn build_client() -> reqwest::Client {
     crate::net::http_client_builder()
         .timeout(Duration::from_secs(5))
