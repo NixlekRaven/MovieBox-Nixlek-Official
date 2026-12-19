@@ -744,8 +744,7 @@ impl App {
                 self.state.search_preview = Some((*details).clone());
                 self.state.poster_image = None;
                 self.state.poster_protocol = None;
-                let poster_key =
-                    super::search::poster_cache_key(details.id.provider, &id);
+                let poster_key = super::search::poster_cache_key(details.id.provider, &id);
                 if let Some(cached_img) = self
                     .state
                     .image_cache
@@ -920,8 +919,7 @@ impl App {
                 self.state.selected_details = Some(details.clone());
 
                 if self.state.poster_image.is_none() {
-                    let poster_key =
-                        super::search::poster_cache_key(context.provider, &id);
+                    let poster_key = super::search::poster_cache_key(context.provider, &id);
                     if let Some(cached_img) = self
                         .state
                         .image_cache
@@ -1133,8 +1131,7 @@ impl App {
                         self.state.active_subject_id = Some(id.clone());
 
                         if self.state.poster_image.is_none() {
-                            let poster_key =
-                                super::search::poster_cache_key(context.provider, &id);
+                            let poster_key = super::search::poster_cache_key(context.provider, &id);
                             if let Some(cached_img) = self
                                 .state
                                 .image_cache
