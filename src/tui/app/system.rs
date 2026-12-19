@@ -1130,6 +1130,7 @@ mod tests {
         let folder_path = folder.path().to_string_lossy().into_owned();
 
         app.state.pending_download_after_path = Some(false);
+        app.state.settings_selected_row = 2;
         app.state.settings_download_dir_input =
             Some(crate::tui::text::TextInputBuffer::from_str(&folder_path));
         app.state.show_settings_popup = true;
@@ -1156,6 +1157,7 @@ mod tests {
         let invalid_folder = file.path().to_string_lossy().into_owned();
 
         app.state.pending_download_after_path = Some(false);
+        app.state.settings_selected_row = 2;
         app.state.settings_download_dir_input =
             Some(crate::tui::text::TextInputBuffer::from_str(&invalid_folder));
         app.state.show_settings_popup = true;
