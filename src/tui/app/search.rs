@@ -719,7 +719,8 @@ impl App {
                             if cancel.load(std::sync::atomic::Ordering::Relaxed) {
                                 return;
                             }
-                            tx.send(Action::SearchPosterLoaded(cache_key.clone(), Some(img))).ok();
+                            tx.send(Action::SearchPosterLoaded(cache_key.clone(), Some(img)))
+                                .ok();
                             return;
                         }
                         log::debug!(
@@ -745,7 +746,8 @@ impl App {
                             if cancel.load(std::sync::atomic::Ordering::Relaxed) {
                                 return;
                             }
-                            tx.send(Action::SearchPosterLoaded(cache_key.clone(), Some(img))).ok();
+                            tx.send(Action::SearchPosterLoaded(cache_key.clone(), Some(img)))
+                                .ok();
                             return;
                         }
                         log::debug!(
@@ -791,7 +793,11 @@ mod tests {
         );
 
         assert_eq!(
-            app.state.search_posters.peek(&moviebox_key).unwrap().width(),
+            app.state
+                .search_posters
+                .peek(&moviebox_key)
+                .unwrap()
+                .width(),
             2
         );
         assert_eq!(
