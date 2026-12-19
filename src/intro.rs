@@ -45,7 +45,7 @@ pub fn play() -> bool {
         stdout,
         EnterAlternateScreen,
         cursor::Hide,
-        SetBackgroundColor(Color::Rgb(8, 8, 16)),
+        SetBackgroundColor(Color::Rgb { r: 8, g: 8, b: 16 }),
         Clear(ClearType::All)
     )
     .is_err()
@@ -78,9 +78,9 @@ pub fn play() -> bool {
         );
         let pulse = (frame % 20) as u8;
         let accent = if pulse < 10 {
-            Color::Rgb(155, 75 + pulse * 12, 255)
+            Color::Rgb { r: 155, g: 75 + pulse * 12, b: 255 }
         } else {
-            Color::Rgb(65, 185 + (pulse - 10) * 6, 255)
+            Color::Rgb { r: 65, g: 185 + (pulse - 10) * 6, b: 255 }
         };
         let spinner = ["◒", "◐", "◓", "◑"][frame as usize % 4];
         let status = match frame / 6 {
@@ -126,7 +126,7 @@ pub fn play() -> bool {
 
         if queue!(
             stdout,
-            SetBackgroundColor(Color::Rgb(8, 8, 16)),
+            SetBackgroundColor(Color::Rgb { r: 8, g: 8, b: 16 }),
             Clear(ClearType::All),
             SetForegroundColor(accent)
         )
