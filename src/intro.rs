@@ -11,7 +11,7 @@ use crossterm::{
     style::{Color, Print, ResetColor, SetBackgroundColor, SetForegroundColor},
     terminal::{self, Clear, ClearType, EnterAlternateScreen, LeaveAlternateScreen},
 };
-use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
+use unicode_width::UnicodeWidthChar;
 
 const INTRO_FRAMES: u32 = 30;
 const INTRO_FRAME_DELAY: Duration = Duration::from_millis(100);
@@ -168,6 +168,7 @@ pub fn play() -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use unicode_width::UnicodeWidthStr;
 
     #[test]
     fn intro_is_a_three_second_full_terminal_animation() {
