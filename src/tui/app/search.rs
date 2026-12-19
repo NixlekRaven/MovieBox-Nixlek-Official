@@ -654,10 +654,13 @@ impl App {
 
         let mut to_fetch = Vec::new();
         for (id, cover_url, provider) in results {
-            if self.state.search_posters.contains(&id) || self.state.failed_poster_recently(&id) {
+            let poster_key = poster_cache_key(provider, &id);
+            if self.state.search_posters.contains(&poster_key)
+                || self.state.failed_poster_recently(&poster_key)
+            {
                 continue;
             }
-            if !self.state.in_flight_posters.insert(id.clone()) {
+            if !self.state.in_flight_posters.insert(poster_key) {
                 continue;
             }
             to_fetch.push((id, cover_url, provider));
@@ -693,7 +696,7 @@ impl App {
                     .await
                     {
                         if let Some(img) = crate::service::decode_poster(bytes).await {
-                            tx.send(Action::SearchPosterLoaded(id.clone(), Some(img)))
+                            tx.send(Action::SearchPosterLoaded(cache_key.clone(), Some(img)))
                                 .ok();
                             return;
                         }
@@ -716,7 +719,7 @@ impl App {
                             if cancel.load(std::sync::atomic::Ordering::Relaxed) {
                                 return;
                             }
-                            tx.send(Action::SearchPosterLoaded(id, Some(img))).ok();
+                            tx.send(Action::SearchPosterLoaded(cache_key.clone(), Some(img))).ok();
                             return;
                         }
                         log::debug!(
@@ -751,7 +754,7 @@ impl App {
                         );
                     }
 
-                    tx.send(Action::SearchPosterLoaded(id, None)).ok();
+                    tx.send(Action::SearchPosterLoaded(cache_key, None)).ok();
                 });
             }
         });
