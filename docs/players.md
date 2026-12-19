@@ -20,19 +20,9 @@ You can set a default player via `/settings` (Media Player), or override it with
 
 ## Startup Intro
 
-The packaged NIXLEK intro video is played in a separate window before the terminal interface starts on Windows and macOS. It is a 10-second sequence, uses the first available supported desktop player (MPV or VLC), disables audio, keeps the video windowed, and waits for playback to finish before opening the TUI. Keyboard playback/seek controls are disabled where the player supports it. Closing the player window manually can still end playback early; an external desktop player cannot prevent the operating system from closing its window. Android / Termux uses a separate 3-second animated intro rendered directly in the terminal, so it does not require MPV, VLC, or a graphical display.
+Every launch begins with a **three-second animated NIXLEK intro rendered directly inside the terminal** on Windows, macOS, Linux, and Android / Termux. It uses a full-screen alternate terminal view with animated brand graphics, a moving accent, a boot-status sequence, and a progress animation before transitioning into the MovieBox interface.
 
-**What users need to install:**
-- **Windows:** Install VLC or MPV. VLC is detected from its standard Program Files folders; MPV must be on PATH or supplied through `MOVIEBOX_MPV_PATH`.
-- **macOS:** Install VLC or MPV. VLC is detected in the standard Applications locations; MPV must be on PATH or supplied through `MOVIEBOX_MPV_PATH`.
-- **Linux:** Install MPV or VLC and make its command available on PATH.
-- **Android / Termux:** No action is needed. A 3-second animated NIXLEK intro runs inside the terminal in both headless and graphical Termux sessions; no external player is required.
-
-To check your setup, run `mpv --version` or `vlc --version` in a terminal. If the command is not recognized, install the player or configure its full executable path with `MOVIEBOX_MPV_PATH` or `MOVIEBOX_VLC_PATH`.
-
-On Windows, the intro checks the standard VLC installation folders as well as PATH. On macOS, it checks the standard VLC application location. Custom player binaries can be supplied with `MOVIEBOX_MPV_PATH` or `MOVIEBOX_VLC_PATH`.
-
-MPV or VLC is required for the 10-second desktop video intro on Windows and macOS. Android / Termux uses the built-in 3-second terminal animation instead; normal media playback remains unchanged.
+The intro is built into the application. **No VLC, MPV, video file, network connection, or external window is required.** It runs in headless Termux as well as desktop terminals. The terminal is restored before the main interface starts.
 
 ## Player Invocations
 
