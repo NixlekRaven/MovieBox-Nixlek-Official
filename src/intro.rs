@@ -36,6 +36,7 @@ impl IntroPlayer {
             Self::Mpv => {
                 command
                     .arg("--no-audio")
+                    .arg("--length=10")
                     .arg("--force-window=yes")
                     .arg("--keep-open=no")
                     .arg("--really-quiet")
@@ -48,6 +49,7 @@ impl IntroPlayer {
             Self::Vlc => {
                 command
                     .arg("--no-audio")
+                    .arg("--run-time=10")
                     .arg("--play-and-exit")
                     .arg("--no-one-instance")
                     .arg("--no-video-title-show")
@@ -94,12 +96,12 @@ fn video_path() -> std::io::Result<PathBuf> {
 
 /// Plays the packaged intro in a separate window and waits for playback to finish.
 pub fn play() -> bool {
-    // Android's headless Termux session cannot guarantee a separate window or
-    // wait for an external Android intent player to finish. Only attempt playback
-    // there when a real X11/Wayland desktop is present.
-    if cfg!(target_os = "android") && !crate::player::has_graphical_display() {
-        log::info!("skipping windowed intro in headless Termux");
-        return true;
+    // Android and Termux use a self-contained terminal animation: it works in
+    // both headless shells and graphical terminal sessions without an external
+    // video player or Android intent hand-off.
+    #[cfg(target_os = "android")]
+    {
+        return play_android_terminal_intro();
     }
 
     let video = match video_path() {
@@ -182,6 +184,105 @@ pub fn play() -> bool {
     false
 }
 
+#[cfg(target_os = "android")]
+fn play_android_terminal_intro() -> bool {
+    use std::{
+        io::{self, Write},
+        thread,
+        time::Duration,
+    };
+
+    use crossterm::{
+        cursor,
+        queue,
+        style::{Color, Print, ResetColor, SetForegroundColor},
+        terminal::{self, Clear, ClearType},
+    };
+
+    const FRAMES: u32 = 30;
+    const FRAME_DELAY: Duration = Duration::from_millis(100);
+    const LOGO: [&str; 5] = [
+        "╔══════════════════════════════════════════════════════════════╗",
+        "║   ███╗   ██╗██╗██╗  ██╗██╗     ███████╗██╗  ██╗             ║",
+        "║   ████╗  ██║██║╚██╗██╔╝██║     ██╔════╝██║ ██╔╝             ║",
+        "║   ██╔██╗ ██║██║ ╚███╔╝ ██║     █████╗  █████╔╝              ║",
+        "║   ██║╚██╗██║██║ ██╔██╗ ██║     ██╔══╝  ██╔═██╗              ║",
+        "║   ██║ ╚████║██║██╔╝ ██╗███████╗███████╗██║  ██╗             ║",
+        "╚══════════════════════════════════════════════════════════════╝",
+    ];
+
+    fn centered(line: &str, width: usize) -> String {
+        let len = line.chars().count();
+        let left = width.saturating_sub(len) / 2;
+        format!("{}{}\r\n", " ".repeat(left), line)
+    }
+
+    let (width, height) = terminal::size().unwrap_or((80, 24));
+    let width = usize::from(width);
+    let mut stdout = io::stdout();
+
+    if crossterm::execute!(stdout, cursor::Hide, Clear(ClearType::All)).is_err() {
+        return false;
+    }
+
+    for frame in 0..FRAMES {
+        let progress = (frame + 1) * 100 / FRAMES;
+        let filled = (width.saturating_sub(26) * progress as usize) / 100;
+        let bar_width = width.saturating_sub(26).min(42);
+        let filled = filled.min(bar_width);
+        let bar = format!(
+            "[{}{}] {:>3}%",
+            "█".repeat(filled),
+            "─".repeat(bar_width.saturating_sub(filled)),
+            progress
+        );
+        let pulse = (frame % 20) as u8;
+        let accent = if pulse < 10 {
+            Color::Rgb(155, 90 + pulse.saturating_mul(10), 255)
+        } else {
+            Color::Rgb(70, 190 + pulse.saturating_mul(5), 255)
+        };
+
+        let mut scene = String::new();
+        let top = "✦  N I X L E K   /   CINEMATIC TERMINAL BOOT  ✦";
+        scene.push_str(&"\r\n".repeat(usize::from(height.saturating_sub(14)) / 2));
+        scene.push_str(&centered("╭──────────────────────────────────────────────────────────────╮", width));
+        scene.push_str(&centered(top, width));
+        scene.push_str(&centered("╰──────────────────────────────────────────────────────────────╯", width));
+        for line in LOGO.iter().skip(1).take(5) {
+            scene.push_str(&centered(line, width));
+        }
+        scene.push_str(&centered("B U I L T   F O R   P E R F O R M A N C E", width));
+        scene.push_str(&centered(&bar, width));
+        let scan = match frame % 4 {
+            0 => "◈  INITIALIZING VISUAL ENGINE       ···········",
+            1 => "◈  LOADING PROVIDER INTERFACE       ▰··········",
+            2 => "◈  CALIBRATING STREAM DECK          ▰▰▰········",
+            _ => "◈  READYING YOUR MOVIE EXPERIENCE   ▰▰▰▰▰▰▰▰▰▰",
+        };
+        scene.push_str(&centered(scan, width));
+
+        if queue!(
+            stdout,
+            cursor::MoveTo(0, 0),
+            Clear(ClearType::All),
+            SetForegroundColor(accent),
+            Print(scene),
+            ResetColor
+        )
+        .and_then(|_| stdout.flush())
+        .is_err()
+        {
+            let _ = crossterm::execute!(stdout, cursor::Show, Clear(ClearType::All));
+            return false;
+        }
+        thread::sleep(FRAME_DELAY);
+    }
+
+    let _ = crossterm::execute!(stdout, ResetColor, cursor::Show, Clear(ClearType::All));
+    true
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -195,7 +296,7 @@ mod tests {
                 .get_args()
                 .map(|arg| arg.to_string_lossy().into_owned())
                 .collect();
-            assert!(args.iter().any(|arg| arg == "--no-audio"));
+            assert!(args.iter().any(|arg| arg == "--no-audio"));\n            assert!(args.iter().any(|arg| arg == "--length=10" || arg == "--run-time=10"));
             assert!(!args.iter().any(|arg| arg == "--fullscreen" || arg == "-f"));
             assert!(args.iter().any(|arg| arg == "intro.mp4"));
         }
