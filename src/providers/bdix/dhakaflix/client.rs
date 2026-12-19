@@ -252,20 +252,7 @@ impl DhakaFlixClient {
 
                         if let Ok(resp) = client.post(&api_url).json(&body).send().await {
                             if let Ok(json) = resp.json::<serde_json::Value>().await {
-                                if let Some(items) = json.get("items").and_then(|v| v.as_array()) {
-                                    for file in items {
-                                        if let Some(href) =
-                                            file.get("href").and_then(|v| v.as_str())
-                                        {
-                                            if is_poster_image_href(href) {
-                                                return (
-                                                    idx,
-                                                    Some(format!("{}{}", base_url, href)),
-                                                );
-                                            }
-                                        }
-                                    }
-                                }
+                                return (idx, poster_url_from_items(base_url, &json));
                             }
                         }
                     }
@@ -297,6 +284,28 @@ impl DhakaFlixClient {
 
         let (clean_title, year) = parse_title_and_year(&title);
 
+        // DhakaFlix exposes artwork through its folder-items endpoint rather
+        // than the search metadata. Fetch it when opening details as well.
+        let mut poster_url = None;
+        if let Some((base_url, path)) = parse_dhakaflix_id(id) {
+            let path_parts: Vec<&str> = path.split('/').filter(|p| !p.is_empty()).collect();
+            if let Some(first_part) = path_parts.first() {
+                let api_url = format!("{}/{}", base_url, first_part);
+                let body = json!({
+                    "action": "get",
+                    "items": {
+                        "href": path,
+                        "what": 1
+                    }
+                });
+                if let Ok(response) = self.client.post(&api_url).json(&body).send().await
+                    && let Ok(data) = response.json::<serde_json::Value>().await
+                {
+                    poster_url = poster_url_from_items(base_url, &data);
+                }
+            }
+        }
+
         Ok(MediaDetails {
             id: ProviderMediaId {
                 provider: ProviderKind::BdixDhakaFlix,
@@ -312,7 +321,7 @@ impl DhakaFlixClient {
             stars: None,
             prints: None,
             audios: None,
-            poster_url: None,
+            poster_url,
             duration: None,
             genres: vec![],
             seasons: vec![],
@@ -412,6 +421,16 @@ impl DhakaFlixClient {
     }
 }
 
+fn poster_url_from_items(base_url: &str, data: &serde_json::Value) -> Option<String> {
+    data.get("items")?
+        .as_array()?
+        .iter()
+        .find_map(|item| {
+            let href = item.get("href")?.as_str()?;
+            is_poster_image_href(href).then(|| format!("{base_url}{href}"))
+        })
+}
+
 fn is_poster_image_href(href: &str) -> bool {
     let path = href
         .split(['?', '#'])
@@ -434,6 +453,29 @@ fn parse_dhakaflix_id(id: &str) -> Option<(&str, &str)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn poster_lookup_selects_first_image_and_ignores_video_files() {
+        let data = serde_json::json!({
+            "items": [
+                {"href": "/Movies/film.mkv"},
+                {"href": "/Movies/poster.webp?size=large"},
+                {"href": "/Movies/other.jpg"}
+            ]
+        });
+        assert_eq!(
+            poster_url_from_items("http://172.16.50.7", &data).as_deref(),
+            Some("http://172.16.50.7/Movies/poster.webp?size=large")
+        );
+    }
+
+    #[test]
+    fn poster_lookup_returns_none_when_no_image_exists() {
+        let data = serde_json::json!({
+            "items": [{"href": "/Movies/film.mkv"}]
+        });
+        assert_eq!(poster_url_from_items("http://172.16.50.7", &data), None);
+    }
 
     #[test]
     fn poster_image_detection_accepts_common_formats_and_query_strings() {
