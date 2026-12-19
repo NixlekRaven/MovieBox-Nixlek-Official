@@ -702,7 +702,7 @@ impl App {
         use ratatui::layout::{Constraint, Direction, Layout};
         let chunks = Layout::default()
             .direction(Direction::Vertical)
-            .constraints([Constraint::Min(0), Constraint::Length(4)])
+            .constraints([Constraint::Min(0), Constraint::Length(5)])
             .split(area);
         [chunks[0], chunks[1]]
     }
@@ -1192,8 +1192,32 @@ impl App {
                 },
             ),
         ]);
+        let destination = crate::service::resolve_download_dir(self.state.download_dir.as_deref())
+            .display()
+            .to_string();
+        let destination_line = Line::from(vec![
+            Span::styled(
+                if basic { "SAVE TO  " } else { "↳ SAVE TO  " },
+                if modal_active {
+                    self.theme.muted
+                } else {
+                    self.theme.subtext1.add_modifier(Modifier::BOLD)
+                },
+            ),
+            Span::styled(
+                crate::tui::text::truncate_width(
+                    &destination,
+                    inner_area.width.saturating_sub(if basic { 9 } else { 11 }) as usize,
+                ),
+                if modal_active {
+                    self.theme.muted
+                } else {
+                    self.theme.subtext1
+                },
+            ),
+        ]);
         frame.render_widget(
-            Paragraph::new(vec![title_line, Line::from(row_spans)]),
+            Paragraph::new(vec![title_line, Line::from(row_spans), destination_line]),
             inner_area,
         );
     }
