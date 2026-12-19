@@ -5,7 +5,7 @@ use crate::tui::{
     event::EventHandler,
     state::{InputMode, Screen},
 };
-use ratatui::{layout::Rect, Frame};
+use ratatui::{Frame, layout::Rect};
 use std::time::Duration;
 
 enum ForcedProtocol {
