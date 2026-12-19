@@ -36,7 +36,7 @@ impl IntroPlayer {
             Self::Mpv => {
                 command
                     .arg("--no-audio")
-                    .arg("--length=10")
+                    .arg("--end=10")
                     .arg("--force-window=yes")
                     .arg("--keep-open=no")
                     .arg("--really-quiet")
@@ -296,7 +296,7 @@ mod tests {
                 .get_args()
                 .map(|arg| arg.to_string_lossy().into_owned())
                 .collect();
-            assert!(args.iter().any(|arg| arg == "--no-audio"));\n            assert!(args.iter().any(|arg| arg == "--length=10" || arg == "--run-time=10"));
+            assert!(args.iter().any(|arg| arg == "--no-audio"));\n            assert!(args.iter().any(|arg| arg == "--end=10" || arg == "--run-time=10"));
             assert!(!args.iter().any(|arg| arg == "--fullscreen" || arg == "-f"));
             assert!(args.iter().any(|arg| arg == "intro.mp4"));
         }
