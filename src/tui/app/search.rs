@@ -774,6 +774,35 @@ mod tests {
         assert!(fourk.ends_with("::12345"));
     }
 
+    #[test]
+    fn search_poster_cache_and_in_flight_state_are_provider_scoped() {
+        let mut app = super::App::new();
+        let id = "shared-provider-id";
+        let moviebox_key = poster_cache_key(ProviderKind::MovieBox, id);
+        let fourk_key = poster_cache_key(ProviderKind::FourKHdHub, id);
+
+        app.state.search_posters.put(
+            moviebox_key.clone(),
+            std::sync::Arc::new(image::DynamicImage::new_rgb8(2, 2)),
+        );
+        app.state.search_posters.put(
+            fourk_key.clone(),
+            std::sync::Arc::new(image::DynamicImage::new_rgb8(4, 4)),
+        );
+
+        assert_eq!(
+            app.state.search_posters.peek(&moviebox_key).unwrap().width(),
+            2
+        );
+        assert_eq!(
+            app.state.search_posters.peek(&fourk_key).unwrap().width(),
+            4
+        );
+        assert!(app.state.in_flight_posters.insert(moviebox_key));
+        assert!(app.state.in_flight_posters.insert(fourk_key));
+        assert_eq!(app.state.in_flight_posters.len(), 2);
+    }
+
     use super::*;
 
     #[tokio::test]
