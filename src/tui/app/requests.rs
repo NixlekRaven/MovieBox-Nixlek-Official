@@ -640,7 +640,14 @@ impl App {
                     self.state.search_preview = Some(cached.clone());
                     self.state.poster_image = None;
                     self.state.poster_protocol = None;
-                    if let Some(img) = self.state.image_cache.get(&id) {
+                    let poster_key = super::search::poster_cache_key(prov, &id);
+                    if let Some(img) = self
+                        .state
+                        .image_cache
+                        .get(&id)
+                        .or_else(|| self.state.image_cache.get(&poster_key))
+                        .or_else(|| self.state.search_posters.get(&poster_key))
+                    {
                         self.state.poster_image = Some(std::sync::Arc::clone(img));
                     } else if self.state.image_supported
                         && let Some(url) = cached.cover_url()
@@ -905,11 +912,14 @@ impl App {
                 self.state.selected_details = Some(details.clone());
 
                 if self.state.poster_image.is_none() {
+                    let poster_key =
+                        super::search::poster_cache_key(context.provider, &id);
                     if let Some(cached_img) = self
                         .state
                         .image_cache
                         .get(&id)
-                        .or_else(|| self.state.search_posters.get(&id))
+                        .or_else(|| self.state.image_cache.get(&poster_key))
+                        .or_else(|| self.state.search_posters.get(&poster_key))
                     {
                         self.state.poster_image = Some(std::sync::Arc::clone(cached_img));
                     } else if let Some(url) = details.cover_url() {
@@ -1115,11 +1125,14 @@ impl App {
                         self.state.active_subject_id = Some(id.clone());
 
                         if self.state.poster_image.is_none() {
+                            let poster_key =
+                                super::search::poster_cache_key(context.provider, &id);
                             if let Some(cached_img) = self
                                 .state
                                 .image_cache
                                 .get(&id)
-                                .or_else(|| self.state.search_posters.get(&id))
+                                .or_else(|| self.state.image_cache.get(&poster_key))
+                                .or_else(|| self.state.search_posters.get(&poster_key))
                             {
                                 self.state.poster_image = Some(std::sync::Arc::clone(cached_img));
                             } else if self.state.image_supported
