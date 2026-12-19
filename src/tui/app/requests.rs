@@ -777,6 +777,10 @@ impl App {
                 }
             }
 
+            Action::SearchPosterCancelled(id) => {
+                self.state.in_flight_posters.remove(&id);
+            }
+
             Action::SearchPosterLoaded(id, img_opt) => {
                 self.state.in_flight_posters.remove(&id);
                 if let Some(img) = img_opt {
