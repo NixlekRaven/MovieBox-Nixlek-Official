@@ -1124,6 +1124,62 @@ mod tests {
     use crate::tui::{action::Action, app::App, overlay::NotificationKind, state::Screen};
 
     #[tokio::test]
+    async fn test_download_folder_confirmation_stores_destination_and_starts_download() {
+        let mut app = App::new();
+        let folder = tempfile::tempdir().expect("temporary download folder");
+        let folder_path = folder.path().to_string_lossy().into_owned();
+
+        app.state.pending_download_after_path = Some(false);
+        app.state.settings_download_dir_input =
+            Some(crate::tui::text::TextInputBuffer::from_str(&folder_path));
+        app.state.show_settings_popup = true;
+
+        app.handle_system(Action::SettingsActivateRow).await;
+
+        assert_eq!(
+            app.state.download_dir.as_deref(),
+            Some(folder.path()),
+            "confirmed destination should be persisted in app state"
+        );
+        assert_eq!(app.state.pending_download_after_path, None);
+        assert!(!app.state.show_settings_popup);
+        assert!(matches!(
+            app.action_receiver.try_recv().ok(),
+            Some(Action::DownloadEpisode)
+        ));
+    }
+
+    #[tokio::test]
+    async fn test_invalid_download_folder_keeps_prompt_open_and_does_not_start_download() {
+        let mut app = App::new();
+        let file = tempfile::NamedTempFile::new().expect("temporary file");
+        let invalid_folder = file.path().to_string_lossy().into_owned();
+
+        app.state.pending_download_after_path = Some(false);
+        app.state.settings_download_dir_input =
+            Some(crate::tui::text::TextInputBuffer::from_str(&invalid_folder));
+        app.state.show_settings_popup = true;
+
+        app.handle_system(Action::SettingsActivateRow).await;
+
+        assert_eq!(app.state.pending_download_after_path, Some(false));
+        assert!(app.state.show_settings_popup);
+        assert_eq!(
+            app.state.settings_download_dir_input.as_ref().map(|input| input.as_str()),
+            Some(invalid_folder.as_str()),
+            "invalid path should remain editable"
+        );
+        assert!(
+            app.action_receiver.try_recv().is_err(),
+            "download must not start with an invalid destination"
+        );
+        assert_eq!(
+            app.state.notifications.back().map(|notice| notice.title.as_str()),
+            Some("Invalid Download Folder")
+        );
+    }
+
+    #[tokio::test]
     async fn test_set_status_routes_warnings_and_non_home_messages_to_notifications() {
         let mut app = App::new();
         app.state.active_screen = Screen::Details;
