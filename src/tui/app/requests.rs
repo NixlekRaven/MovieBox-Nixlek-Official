@@ -930,7 +930,7 @@ impl App {
                         .or_else(|| self.state.image_cache.get(&poster_key).cloned())
                         .or_else(|| self.state.search_posters.get(&poster_key).cloned())
                     {
-                        self.state.poster_image = Some(std::sync::Arc::clone(cached_img));
+                        self.state.poster_image = Some(cached_img);
                     } else if let Some(url) = details.cover_url() {
                         self.state.history.update_cover_url(&id, url);
                         if self.state.image_supported {
@@ -1143,7 +1143,7 @@ impl App {
                                 .or_else(|| self.state.image_cache.get(&poster_key).cloned())
                                 .or_else(|| self.state.search_posters.get(&poster_key).cloned())
                             {
-                                self.state.poster_image = Some(std::sync::Arc::clone(cached_img));
+                                self.state.poster_image = Some(cached_img);
                             } else if self.state.image_supported
                                 && let Some(details) = &self.state.selected_details
                             {
