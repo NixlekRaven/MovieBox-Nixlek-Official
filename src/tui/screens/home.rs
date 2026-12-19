@@ -2124,7 +2124,9 @@ pub fn draw(frame: &mut Frame, area: Rect, state: &mut AppState, theme: &Theme) 
                     let matching_meta = state
                         .search_preview
                         .as_ref()
-                        .filter(|m| m.id.value == res.id && m.id.provider == res.provider)
+                        .filter(|meta| {
+                            meta.id.value == res.id && meta.id.provider == res.provider
+                        })
                         .or_else(|| {
                             state
                                 .preview_cache
