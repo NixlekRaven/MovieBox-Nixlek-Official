@@ -65,7 +65,7 @@ pub fn build_help_columns(
             theme,
         ));
         left.push(help_row("p", "Pause active download", theme));
-        left.push(help_row("r", "Resume paused download", theme));
+        left.push(help_row("r", "Resume paused download (while paused)", theme));
         left.push(help_row("x", "Cancel active or paused download", theme));
         left.push(help_row("Del", "Remove from history", theme));
         left.push(help_row("f", "Favorite / unfavorite title", theme));
@@ -74,7 +74,7 @@ pub fn build_help_columns(
             &format!("Cycle provider ({})", state.active_provider.label()),
             theme,
         ));
-        left.push(help_row("r", "Refresh active results", theme));
+        left.push(help_row("r", "Refresh active results (when not paused)", theme));
     }
 
     right.push(help_section_header("Content Modes", theme));
@@ -214,7 +214,7 @@ mod tests {
         assert!(left_text.contains("Play selected release"));
         assert!(left_text.contains("Download episode / season"));
         assert!(left_text.contains("Pause active download"));
-        assert!(left_text.contains("Resume paused download"));
+        assert!(left_text.contains("Resume paused download (while paused)"));
         assert!(left_text.contains("Cancel active or paused download"));
         assert!(left_text.contains("Remove from history"));
 
