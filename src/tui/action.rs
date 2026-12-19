@@ -133,6 +133,7 @@ pub enum Action {
     ),
     PosterSuccess(String, std::sync::Arc<image::DynamicImage>),
     SearchPosterLoaded(String, Option<std::sync::Arc<image::DynamicImage>>),
+    SearchPosterCancelled(String),
     UpdateAvailable(Result<Option<crate::updater::Release>, String>),
     CheckForUpdates,
     StartSelfUpdate,
