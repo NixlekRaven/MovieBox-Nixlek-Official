@@ -1685,6 +1685,9 @@ mod tests {
         app.state.download_progress = Some(42.0);
         app.state.download_queue.push_back((2, 5));
         app.state.download_queue_total = 3;
+        app.state
+            .cancel_download
+            .store(true, std::sync::atomic::Ordering::SeqCst);
 
         app.handle_download(Action::DownloadPaused(
             "/tmp/Breaking Bad - S02E04.mp4".to_string(),
@@ -1708,5 +1711,11 @@ mod tests {
             Some(Action::ProcessDownloadQueue)
         ));
         assert_eq!(app.state.download_status.as_deref(), Some("Resuming..."));
+        assert!(
+            !app.state
+                .cancel_download
+                .load(std::sync::atomic::Ordering::SeqCst),
+            "resume must clear the pause cancellation signal before restarting"
+        );
     }
 }
