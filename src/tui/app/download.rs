@@ -474,17 +474,19 @@ impl App {
                             0.0
                         };
                         let speed = progress.bytes_per_second / 1024.0 / 1024.0;
+                        let remaining = total.saturating_sub(progress.downloaded);
                         let eta = if total > progress.downloaded && progress.bytes_per_second > 0.0
                         {
-                            (total - progress.downloaded) as f64 / progress.bytes_per_second
+                            remaining as f64 / progress.bytes_per_second
                         } else {
                             0.0
                         };
                         let status = if total > 0 {
                             format!(
-                                "{:.1}/{:.1} MB | {:.1} MB/s | ETA {:.0}s | {}x | attempt {}",
+                                "{:.1}/{:.1} MB | {:.1} MB remaining | {:.1} MB/s | ETA {:.0}s | {}x | attempt {}",
                                 progress.downloaded as f64 / 1024.0 / 1024.0,
                                 total as f64 / 1024.0 / 1024.0,
+                                remaining as f64 / 1024.0 / 1024.0,
                                 speed,
                                 eta,
                                 progress.workers,
