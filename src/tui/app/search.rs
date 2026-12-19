@@ -7,6 +7,10 @@ use crate::tui::{
     state::{InputMode, Screen, SearchResult},
 };
 
+fn poster_cache_key(provider: ProviderKind, id: &str) -> String {
+    format!("{}::{id}", provider.cache_key())
+}
+
 fn compare_browse_values(
     left: Option<f64>,
     right: Option<f64>,
@@ -681,10 +685,10 @@ impl App {
                     if cancel.load(std::sync::atomic::Ordering::Relaxed) {
                         return;
                     }
-                    let id_clone = id.clone();
+                    let cache_key = poster_cache_key(provider, &id);
                     if let Ok(Some(bytes)) = tokio::task::spawn_blocking({
-                        let id_c = id_clone.clone();
-                        move || crate::cache::get_namespaced_image_cache("posters", &id_c)
+                        let key = cache_key.clone();
+                        move || crate::cache::get_namespaced_image_cache("posters", &key)
                     })
                     .await
                     {
@@ -704,9 +708,9 @@ impl App {
                         && !cancel.load(std::sync::atomic::Ordering::Relaxed)
                     {
                         if let Some(img) = crate::service::decode_poster(bytes.clone()).await {
-                            let id_c = id.clone();
+                            let key = cache_key.clone();
                             let _ = tokio::task::spawn_blocking(move || {
-                                crate::cache::set_namespaced_image_cache("posters", &id_c, &bytes);
+                                crate::cache::set_namespaced_image_cache("posters", &key, &bytes);
                             })
                             .await;
                             if cancel.load(std::sync::atomic::Ordering::Relaxed) {
@@ -756,6 +760,17 @@ impl App {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn poster_cache_keys_are_provider_scoped() {
+        let id = "12345";
+        let moviebox = poster_cache_key(ProviderKind::MovieBox, id);
+        let fourk = poster_cache_key(ProviderKind::FourKHdHub, id);
+
+        assert_ne!(moviebox, fourk);
+        assert!(moviebox.ends_with("::12345"));
+        assert!(fourk.ends_with("::12345"));
+    }
+
     use super::*;
 
     #[tokio::test]
