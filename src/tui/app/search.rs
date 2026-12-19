@@ -745,7 +745,7 @@ impl App {
                             if cancel.load(std::sync::atomic::Ordering::Relaxed) {
                                 return;
                             }
-                            tx.send(Action::SearchPosterLoaded(id, Some(img))).ok();
+                            tx.send(Action::SearchPosterLoaded(cache_key.clone(), Some(img))).ok();
                             return;
                         }
                         log::debug!(
