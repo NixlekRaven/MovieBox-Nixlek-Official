@@ -759,7 +759,7 @@ impl App {
                         );
                     }
 
-                    tx.send(Action::SearchPosterCancelled(cache_key)).ok();
+                    tx.send(Action::SearchPosterLoaded(cache_key, None)).ok();
                 });
             }
         });
