@@ -687,7 +687,7 @@ impl App {
                     let _permit = permit;
                     let cache_key = poster_cache_key(provider, &id);
                     if cancel.load(std::sync::atomic::Ordering::Relaxed) {
-                        tx.send(Action::SearchPosterLoaded(cache_key, None)).ok();
+                        tx.send(Action::SearchPosterCancelled(cache_key)).ok();
                         return;
                     }
                     if let Ok(Some(bytes)) = tokio::task::spawn_blocking({
@@ -718,7 +718,7 @@ impl App {
                             })
                             .await;
                             if cancel.load(std::sync::atomic::Ordering::Relaxed) {
-                                tx.send(Action::SearchPosterLoaded(cache_key, None)).ok();
+                                tx.send(Action::SearchPosterCancelled(cache_key)).ok();
                                 return;
                             }
                             tx.send(Action::SearchPosterLoaded(cache_key.clone(), Some(img)))
@@ -746,7 +746,7 @@ impl App {
                             })
                             .await;
                             if cancel.load(std::sync::atomic::Ordering::Relaxed) {
-                                tx.send(Action::SearchPosterLoaded(cache_key, None)).ok();
+                                tx.send(Action::SearchPosterCancelled(cache_key)).ok();
                                 return;
                             }
                             tx.send(Action::SearchPosterLoaded(cache_key.clone(), Some(img)))
@@ -759,7 +759,7 @@ impl App {
                         );
                     }
 
-                    tx.send(Action::SearchPosterLoaded(cache_key, None)).ok();
+                    tx.send(Action::SearchPosterCancelled(cache_key)).ok();
                 });
             }
         });
