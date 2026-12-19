@@ -160,10 +160,13 @@ pub fn play() -> bool {
                     // VLC may report exit code 1 after a normal GUI playback session.
                     let completed = status.success()
                         || (matches!(player, IntroPlayer::Vlc) && status.code() == Some(1));
-                    if !completed {
-                        log::warn!("intro player exited with status {status}");
+                    if completed {
+                        return true;
                     }
-                    return completed;
+                    log::warn!(
+                        "intro player {} exited with status {status}; trying the next available player",
+                        executable.display()
+                    );
                 }
                 Err(error) => {
                     log::debug!(
