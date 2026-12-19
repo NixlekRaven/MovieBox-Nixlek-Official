@@ -4343,6 +4343,50 @@ mod tests {
     }
 
     #[test]
+    fn test_search_preview_cache_never_crosses_provider_boundaries() {
+        use crate::providers::models::{MediaDetails, MediaType, ProviderKind, ProviderMediaId};
+
+        let mut state = AppState::default();
+        state.preview_cache.put(
+            "shared-id".to_string(),
+            MediaDetails {
+                id: ProviderMediaId {
+                    provider: ProviderKind::FourKHdHub,
+                    value: "shared-id".to_string(),
+                },
+                title: "Different provider title".to_string(),
+                media_type: MediaType::Movie,
+                year: Some("2024".to_string()),
+                description: None,
+                tagline: None,
+                imdb_rating: Some("9.9".to_string()),
+                director: None,
+                stars: None,
+                prints: None,
+                audios: None,
+                poster_url: None,
+                duration: None,
+                genres: vec![],
+                seasons: vec![],
+                dubs: vec![],
+            },
+        );
+
+        let result = crate::models::SearchResult {
+            id: "shared-id".to_string(),
+            title: "MovieBox title".to_string(),
+            stype: 1,
+            release_year: "2024".to_string(),
+            cover_url: None,
+            season: 0,
+            episode: 1,
+            provider: ProviderKind::MovieBox,
+        };
+
+        assert!(matching_search_preview(&state, &result).is_none());
+    }
+
+    #[test]
     fn test_provider_selector_glyphs_are_unique_and_terminal_safe() {
         use crate::providers::models::ProviderKind;
 
