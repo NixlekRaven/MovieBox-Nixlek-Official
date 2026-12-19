@@ -1071,7 +1071,7 @@ impl AppState {
         self.streaming_enabled
     }
     pub fn expand_download_path(raw: &str) -> Option<std::path::PathBuf> {
-        let clean = raw.trim_matches(|c| c == '\'' || c == '"').trim();
+        let clean = raw.trim().trim_matches(|c| c == '\'' || c == '"').trim();
         if clean.is_empty()
             || clean.eq_ignore_ascii_case("default")
             || clean.eq_ignore_ascii_case("reset")
