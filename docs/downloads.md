@@ -21,7 +21,7 @@ Upon completion, temporary sidecars are verified and renamed atomically to the t
 
 ## Download Controls
 
-- Press **`d`** on a stream in the Details screen to begin the download flow. Choose a destination folder when prompted; the app validates the path and creates the folder if needed. The default download location is used when no custom folder is configured.
+- Press **`d`** on a stream in the Details screen to begin the download flow. Choose a destination folder when prompted; the app validates the path and creates the folder if needed. The default download location is used when no custom folder is configured. Destination folders are restricted to the configured download root; paths that escape it through `..` segments or existing symlinks are rejected before new folders are created.
 - Press **`p`** to pause an active transfer. The partial download is retained so it can be resumed.
 - Press **`r`** to resume a paused transfer. Interrupted season-queue episodes are returned to the front of the queue.
 - Press **`x`** to cancel the active or paused download. Cancellation preserves partial data on disk; it is distinct from pausing.
