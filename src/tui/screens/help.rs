@@ -281,7 +281,11 @@ mod tests {
 
         assert!(content.contains("Help · Streaming"));
         assert!(content.contains("Navigation"));
-        assert!(content.contains("Commands & Shortcuts"));
+        assert!(content.contains("Streaming Actions"));
+        // The single-column fallback is scrollable; the right column begins
+        // below the initial viewport instead of being clipped beside the left.
+        assert!(!content.contains("Commands & Shortcuts"));
+        assert!(content.contains("1/"));
     }
 
     #[test]
