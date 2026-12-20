@@ -280,6 +280,7 @@ async fn test_poster_identity_isolation() {
     let dynamic_img = std::sync::Arc::new(image::DynamicImage::new_rgb8(10, 10));
 
     app.handle_action(Action::PosterSuccess(
+        ProviderKind::MovieBox,
         "other_movie_id".to_string(),
         dynamic_img.clone(),
     ))
@@ -288,6 +289,7 @@ async fn test_poster_identity_isolation() {
     assert!(app.state().poster_image.is_none());
 
     app.handle_action(Action::PosterSuccess(
+        ProviderKind::MovieBox,
         "target_movie_id".to_string(),
         dynamic_img.clone(),
     ))
