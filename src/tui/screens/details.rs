@@ -60,7 +60,11 @@ impl DetailsLayoutTier {
         // horizontal padding so wrapping is estimated against the text column.
         let text_width = area
             .width
-            .saturating_sub(if show_poster { poster_reserved_width } else { 4 })
+            .saturating_sub(if show_poster {
+                poster_reserved_width
+            } else {
+                4
+            })
             .max(20) as usize;
         let title = &details.title;
         let title_rows = crate::tui::text::wrap_text(title, text_width)
@@ -3858,5 +3862,4 @@ mod tests {
             "word-wrapped synopsis should reserve enough header rows, got {header_height}"
         );
     }
-
 }
