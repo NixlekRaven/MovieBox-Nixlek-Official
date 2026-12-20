@@ -2926,8 +2926,7 @@ mod tests {
         use crate::tui::state::DetailsPane;
 
         for width in 1..20 {
-            let constraints =
-                selector_pane_constraints(&[DetailsPane::Languages], width);
+            let constraints = selector_pane_constraints(&[DetailsPane::Languages], width);
             let chunks = Layout::default()
                 .direction(Direction::Horizontal)
                 .constraints(constraints)
