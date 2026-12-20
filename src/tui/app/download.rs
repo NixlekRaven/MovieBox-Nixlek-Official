@@ -1721,4 +1721,36 @@ mod tests {
             "resume must clear the pause cancellation signal before restarting"
         );
     }
+
+
+    #[tokio::test]
+    async fn test_prepare_target_dir_creates_nested_directory_inside_download_root() {
+        let temp = tempfile::tempdir().unwrap();
+        let base = temp.path().join("Downloads");
+        let target = base.join("Series").join("Example").join("Season 1");
+
+        super::prepare_target_dir(&base, &target).await.unwrap();
+
+        assert!(target.is_dir());
+        let canonical_base = tokio::fs::canonicalize(&base).await.unwrap();
+        let canonical_target = tokio::fs::canonicalize(&target).await.unwrap();
+        assert!(canonical_target.starts_with(canonical_base));
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn test_prepare_target_dir_rejects_symlink_escape_from_download_root() {
+        let temp = tempfile::tempdir().unwrap();
+        let base = temp.path().join("Downloads");
+        let outside = temp.path().join("Outside");
+        tokio::fs::create_dir_all(&base).await.unwrap();
+        tokio::fs::create_dir_all(&outside).await.unwrap();
+
+        std::os::unix::fs::symlink(&outside, base.join("Linked")).unwrap();
+        let target = base.join("Linked").join("Series");
+
+        let result = super::prepare_target_dir(&base, &target).await;
+
+        assert!(matches!(result, Err(message) if message.contains("outside download directory")));
+    }
 }
