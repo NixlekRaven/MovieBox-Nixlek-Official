@@ -1722,7 +1722,6 @@ mod tests {
         );
     }
 
-
     #[tokio::test]
     async fn test_prepare_target_dir_creates_nested_directory_inside_download_root() {
         let temp = tempfile::tempdir().unwrap();
