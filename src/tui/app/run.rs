@@ -643,6 +643,12 @@ impl App {
         } else {
             net.adapter.as_str()
         };
+        // Keep long OS adapter names from wrapping and pushing live rate fields
+        // outside the monitor on minimum-size terminals.
+        let adapter = crate::tui::text::truncate_width(
+            adapter,
+            inner.width.saturating_sub(" ADAPTER     ".len() as u16) as usize,
+        );
         let lines = vec![
             Line::from(vec![
                 Span::styled(" CONNECTION  ", self.theme.subtext1),
@@ -687,7 +693,7 @@ impl App {
             ])
             .split(inner);
         frame.render_widget(
-            Paragraph::new(lines).wrap(ratatui::widgets::Wrap { trim: true }),
+            Paragraph::new(lines),
             chunks[0],
         );
         let graph: Vec<u64> = self.state.network_history.iter().copied().collect();
@@ -698,7 +704,10 @@ impl App {
             chunks[1],
         );
         frame.render_widget(
-            Paragraph::new(Line::from(Span::styled("Updates every 2 seconds · Local adapter counters · No speed tests · N / Esc to close", self.theme.muted))),
+            Paragraph::new(vec![
+                Line::from(Span::styled("2s updates · Local adapter counters", self.theme.muted)),
+                Line::from(Span::styled("No speed tests · N / Esc to close", self.theme.muted)),
+            ]),
             chunks[2],
         );
     }
@@ -1878,6 +1887,38 @@ mod tests {
             app.draw(f);
         });
         assert!(res.is_ok());
+    }
+
+    #[test]
+    fn network_monitor_keeps_metrics_visible_with_long_adapter_names() {
+        let backend = TestBackend::new(50, 14);
+        let mut terminal = Terminal::new(backend).unwrap();
+        let mut app = App::new();
+        app.state.show_network_monitor = true;
+        app.state.network_snapshot = crate::tui::network::NetworkSnapshot {
+            adapter: "A very long wireless network adapter name that would otherwise wrap".into(),
+            received_bytes_per_sec: 1024 * 1024,
+            sent_bytes_per_sec: 512 * 1024,
+            latency_ms: Some(24),
+            connected: true,
+            available: true,
+            checked: true,
+        };
+
+        terminal.draw(|frame| app.draw(frame)).unwrap();
+
+        let mut rendered = String::new();
+        for y in 0..14 {
+            for x in 0..50 {
+                rendered.push_str(terminal.backend().buffer().cell((x, y)).unwrap().symbol());
+            }
+            rendered.push('\n');
+        }
+        assert!(rendered.contains("TCP LATENCY"));
+        assert!(rendered.contains("DOWNLOAD"));
+        assert!(rendered.contains("UPLOAD"));
+        assert!(rendered.contains("2s updates"));
+        assert!(rendered.contains("N / Esc to close"));
     }
 
     #[test]
