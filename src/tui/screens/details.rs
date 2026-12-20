@@ -207,8 +207,7 @@ fn details_screen_layout_with_synopsis(
     synopsis_override: Option<&str>,
 ) -> DetailsScreenLayout {
     let tier = DetailsLayoutTier::for_area(area);
-    let header_height =
-        tier.header_height_with_synopsis(area, selected_details, synopsis_override);
+    let header_height = tier.header_height_with_synopsis(area, selected_details, synopsis_override);
     let footer_height = tier.footer_height(area.width);
     let workflow_height = if area.width < 85 { 1 } else { 0 };
     let chunks = Layout::vertical([
