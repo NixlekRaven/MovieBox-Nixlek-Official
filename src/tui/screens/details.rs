@@ -37,9 +37,9 @@ impl DetailsLayoutTier {
     }
 
     pub(crate) fn header_height(self, area: Rect, details: Option<&MediaDetails>) -> u16 {
-        let (minimum, maximum, synopsis_limit, reserved_width) = match self {
-            Self::Wide => (5, 11, 4, 18),
-            Self::Medium => (5, 10, 3, 16),
+        let (minimum, maximum, synopsis_limit, poster_reserved_width) = match self {
+            Self::Wide => (5, 11, 4, 30),
+            Self::Medium => (5, 10, 3, 30),
             Self::Narrow => (4, 9, 3, 4),
             Self::Tiny => (4, 7, 2, 4),
         };
@@ -56,13 +56,15 @@ impl DetailsLayoutTier {
         };
         let synopsis = details.description.as_deref().unwrap_or_default();
         let show_poster = !matches!(self, Self::Tiny | Self::Narrow) && area.width >= 75;
+        // Reserve room for the poster, its separator, the frame border, and
+        // horizontal padding so wrapping is estimated against the text column.
         let text_width = area
             .width
-            .saturating_sub(if show_poster { reserved_width } else { 4 })
+            .saturating_sub(if show_poster { poster_reserved_width } else { 4 })
             .max(20) as usize;
         let title = &details.title;
-        let title_rows = crate::tui::text::width(title)
-            .div_ceil(text_width)
+        let title_rows = crate::tui::text::wrap_text(title, text_width)
+            .len()
             .clamp(1, 2);
         let has_cast = details.stars.as_ref().is_some_and(|s| !s.trim().is_empty());
         let has_director = details
@@ -75,8 +77,8 @@ impl DetailsLayoutTier {
         let synopsis_rows = if synopsis.trim().is_empty() {
             0
         } else {
-            crate::tui::text::width(synopsis)
-                .div_ceil(text_width)
+            crate::tui::text::wrap_text(synopsis, text_width)
+                .len()
                 .clamp(1, synopsis_limit)
         };
         let content_rows = if show_poster {
@@ -3822,4 +3824,39 @@ mod tests {
         assert!(content.contains("complete movie summary rendered"));
         assert!(!content.contains("[Esc] Close"));
     }
+    #[test]
+    fn test_header_height_accounts_for_word_wrapping_in_synopsis() {
+        let details = MediaDetails {
+            id: ProviderMediaId {
+                provider: ProviderKind::MovieBox,
+                value: "wrapped_synopsis".to_string(),
+            },
+            title: "A Short Title".to_string(),
+            media_type: MediaType::Movie,
+            year: Some("2024".to_string()),
+            description: Some(
+                "one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty".to_string(),
+            ),
+            tagline: None,
+            imdb_rating: None,
+            director: None,
+            stars: None,
+            prints: None,
+            audios: None,
+            poster_url: None,
+            duration: None,
+            genres: vec![],
+            seasons: vec![],
+            dubs: vec![],
+        };
+
+        let area = Rect::new(0, 0, 120, 35);
+        let header_height = DetailsLayoutTier::Wide.header_height(area, Some(&details));
+
+        assert!(
+            header_height >= 8,
+            "word-wrapped synopsis should reserve enough header rows, got {header_height}"
+        );
+    }
+
 }
