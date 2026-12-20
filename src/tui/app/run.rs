@@ -692,10 +692,7 @@ impl App {
                 Constraint::Min(1),
             ])
             .split(inner);
-        frame.render_widget(
-            Paragraph::new(lines),
-            chunks[0],
-        );
+        frame.render_widget(Paragraph::new(lines), chunks[0]);
         let graph: Vec<u64> = self.state.network_history.iter().copied().collect();
         frame.render_widget(
             ratatui::widgets::Sparkline::default()
@@ -705,8 +702,14 @@ impl App {
         );
         frame.render_widget(
             Paragraph::new(vec![
-                Line::from(Span::styled("2s updates · Local adapter counters", self.theme.muted)),
-                Line::from(Span::styled("No speed tests · N / Esc to close", self.theme.muted)),
+                Line::from(Span::styled(
+                    "2s updates · Local adapter counters",
+                    self.theme.muted,
+                )),
+                Line::from(Span::styled(
+                    "No speed tests · N / Esc to close",
+                    self.theme.muted,
+                )),
             ]),
             chunks[2],
         );
