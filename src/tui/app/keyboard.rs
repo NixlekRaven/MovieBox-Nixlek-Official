@@ -571,6 +571,16 @@ impl App {
             return None;
         }
 
+        if self.state.input_mode == InputMode::Normal
+            && !self.state.has_active_modal()
+            && !self.state.tv_input_active
+            && !self.state.addon_input_active
+            && matches!(key.code, KeyCode::Char('n') | KeyCode::Char('N'))
+        {
+            self.action_sender.send(Action::ToggleNetworkMonitor).ok();
+            return None;
+        }
+
         match self.state.input_mode {
             InputMode::Editing => {
                 if key.modifiers.contains(KeyModifiers::CONTROL) {
@@ -1728,6 +1738,20 @@ mod tests {
         assert!(matches!(
             app.action_receiver.try_recv().ok(),
             Some(Action::GoBack)
+        ));
+    }
+
+    #[tokio::test]
+    async fn network_monitor_shortcut_is_available_from_details() {
+        let mut app = App::new();
+        app.state.active_screen = Screen::Details;
+
+        app.handle_key(KeyEvent::new(KeyCode::Char('n'), KeyModifiers::empty()))
+            .await;
+
+        assert!(matches!(
+            app.action_receiver.try_recv().ok(),
+            Some(Action::ToggleNetworkMonitor)
         ));
     }
 
