@@ -338,9 +338,12 @@ impl App {
                         while let Ok(Some(line)) = reader.next_line().await {
                             log::debug!("yt-dlp stderr: {line}");
                             let mut buf = stderr_collector.lock().await;
-                            if buf.len() < 20 {
-                                buf.push(line);
+                            // Keep the most recent diagnostics so a long-running
+                            // transfer's final ERROR line is not discarded.
+                            if buf.len() == 20 {
+                                buf.remove(0);
                             }
+                            buf.push(line);
                         }
                     });
                 }
