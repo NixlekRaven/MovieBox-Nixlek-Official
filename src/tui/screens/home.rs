@@ -271,14 +271,20 @@ pub fn search_deck_width(area: Rect, state: &AppState, landing: bool) -> u16 {
                 HomeLayoutTier::Normal | HomeLayoutTier::Wide => 64,
             }
         };
-        target_width.min(area.width.saturating_sub(4)).max(24)
+        target_width
+            .min(area.width.saturating_sub(4))
+            .max(24)
+            .min(area.width)
     } else {
         let target_width = match tier {
             HomeLayoutTier::Compact => 64,
             HomeLayoutTier::Normal => 84,
             HomeLayoutTier::Wide => 104,
         };
-        target_width.min(area.width.saturating_sub(4)).max(30)
+        target_width
+            .min(area.width.saturating_sub(4))
+            .max(30)
+            .min(area.width)
     }
 }
 
@@ -3448,6 +3454,13 @@ mod tests {
         assert_eq!(search_deck_width(compact_area, &tv_state, true), 44);
         assert_eq!(search_deck_width(normal_area, &tv_state, true), 48);
         assert_eq!(search_deck_width(wide_area, &tv_state, true), 48);
+
+        // Tiny terminal widths must never produce a deck wider than its parent.
+        for width in [0, 1, 12, 16, 23] {
+            let tiny_area = Rect::new(0, 0, width, 24);
+            assert!(search_deck_width(tiny_area, &state, true) <= width);
+            assert!(search_deck_width(tiny_area, &state, false) <= width);
+        }
     }
     #[test]
     fn test_search_content_ghost_placeholder() {
