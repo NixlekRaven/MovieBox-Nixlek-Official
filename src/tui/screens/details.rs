@@ -96,8 +96,10 @@ impl DetailsLayoutTier {
                 .len()
                 .clamp(1, synopsis_limit)
         };
+        // The poster has a minimum visual height, but the text column can
+        // still grow when a synopsis is available (including preview fallback).
         let content_rows = if show_poster {
-            6
+            6.max(meta_lines + synopsis_rows)
         } else {
             meta_lines + synopsis_rows
         };
