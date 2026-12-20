@@ -699,7 +699,9 @@ pub fn draw(frame: &mut Frame, area: Rect, state: &mut AppState, theme: &Theme) 
     let provider_name = details.id.provider.label();
     let provider_glyph = super::home::provider_glyph(details.id.provider, state.basic_terminal);
     let provider_w = if !provider_name.is_empty() {
-        bullet_w + crate::tui::text::width(provider_glyph) + 1
+        bullet_w
+            + crate::tui::text::width(provider_glyph)
+            + 1
             + crate::tui::text::width(provider_name)
     } else {
         0
