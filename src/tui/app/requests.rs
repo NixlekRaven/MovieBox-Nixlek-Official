@@ -2140,6 +2140,34 @@ mod tests {
         assert_eq!(app.state.resource_list_state.selected(), Some(1));
     }
     #[tokio::test]
+    async fn poster_success_cache_is_scoped_by_provider() {
+        let mut app = App::new();
+        let id = "shared-poster-id".to_string();
+        let moviebox_key = super::search::poster_cache_key(ProviderKind::MovieBox, &id);
+        let fourk_key = super::search::poster_cache_key(ProviderKind::FourKHdHub, &id);
+
+        app.handle_requests(Action::PosterSuccess(
+            ProviderKind::MovieBox,
+            id.clone(),
+            std::sync::Arc::new(image::DynamicImage::new_rgb8(2, 2)),
+        ))
+        .await;
+        app.handle_requests(Action::PosterSuccess(
+            ProviderKind::FourKHdHub,
+            id.clone(),
+            std::sync::Arc::new(image::DynamicImage::new_rgb8(3, 3)),
+        ))
+        .await;
+
+        assert!(app.state.image_cache.contains(&moviebox_key));
+        assert!(app.state.image_cache.contains(&fourk_key));
+        assert!(app.state.search_posters.contains(&moviebox_key));
+        assert!(app.state.search_posters.contains(&fourk_key));
+        assert!(!app.state.image_cache.contains(&id));
+        assert!(!app.state.search_posters.contains(&id));
+    }
+
+    #[tokio::test]
     async fn cancelled_search_poster_clears_in_flight_without_failure_cooldown() {
         let mut app = App::new();
         let key = "moviebox::poster-123".to_string();
