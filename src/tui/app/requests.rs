@@ -1145,7 +1145,11 @@ impl App {
 
                         if self.state.poster_image.is_none() {
                             let poster_key = super::search::poster_cache_key(context.provider, &id);
-                            if let Some(cached_img) = self.state.image_cache.get(&poster_key).cloned()
+                            if let Some(cached_img) = self
+                                .state
+                                .image_cache
+                                .get(&poster_key)
+                                .cloned()
                                 .or_else(|| self.state.search_posters.get(&poster_key).cloned())
                             {
                                 self.state.poster_image = Some(cached_img);
@@ -1164,12 +1168,11 @@ impl App {
                                             )
                                             .await
                                         {
-                                            let _ = action_tx
-                                                .send(Action::PosterSuccess(
-                                                    context.provider,
-                                                    id_clone,
-                                                    img,
-                                                ));
+                                            let _ = action_tx.send(Action::PosterSuccess(
+                                                context.provider,
+                                                id_clone,
+                                                img,
+                                            ));
                                         }
                                     });
                                 }
