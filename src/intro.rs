@@ -203,8 +203,14 @@ mod tests {
     #[test]
     fn intro_borders_fit_even_the_narrowest_terminals() {
         for width in [0, 1, 2, 3, 12, 72] {
-            assert_eq!(UnicodeWidthStr::width(border_line(width, true).as_str()), width);
-            assert_eq!(UnicodeWidthStr::width(border_line(width, false).as_str()), width);
+            assert_eq!(
+                UnicodeWidthStr::width(border_line(width, true).as_str()),
+                width
+            );
+            assert_eq!(
+                UnicodeWidthStr::width(border_line(width, false).as_str()),
+                width
+            );
         }
     }
 
