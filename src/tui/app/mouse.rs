@@ -251,6 +251,10 @@ impl App {
             if !popup.contains(ratatui::layout::Position::new(col, row)) {
                 self.state.show_settings_popup = false;
                 self.state.settings_download_dir_input = None;
+                // Clicking outside the destination prompt is a cancellation, not a
+                // deferred download request. Clear it so a later settings action
+                // cannot unexpectedly start the old download.
+                self.state.pending_download_after_path = None;
                 self.persist_config();
                 return true;
             }
@@ -1340,6 +1344,23 @@ mod tests {
     use crate::tui::action::Action;
     use crate::tui::state::DetailsPane;
     use ratatui::layout::Rect;
+
+    #[test]
+    fn clicking_outside_download_folder_prompt_cancels_pending_download() {
+        let mut app = App::new();
+        app.state.show_settings_popup = true;
+        app.state.settings_download_dir_input =
+            Some(crate::tui::text::TextInputBuffer::from_str("/tmp/moviebox-downloads"));
+        app.state.pending_download_after_path = Some(false);
+
+        let area = Rect::new(0, 0, 120, 40);
+        assert!(app.handle_overlay_mouse(0, 0, area));
+
+        assert!(!app.state.show_settings_popup);
+        assert!(app.state.settings_download_dir_input.is_none());
+        assert!(app.state.pending_download_after_path.is_none());
+        assert!(app.action_receiver.try_recv().is_err());
+    }
 
     #[test]
     fn test_details_download_footer_prompts_for_destination() {
