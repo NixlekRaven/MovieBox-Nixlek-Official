@@ -243,20 +243,27 @@ fn replace_binary_with_backup(staged_path: &Path, current_exe: &Path) -> Result<
 }
 
 fn render_helper_script(staged_path: &Path, current_exe: &Path, pid: u32) -> String {
+    let backup_path = current_exe.with_extension("old");
     [
         "@echo off".to_string(),
         ":wait_loop".to_string(),
         format!(
-            "%SystemRoot%\\System32\\tasklist.exe /FI \"PID eq {pid}\" 2>NUL | %SystemRoot%\\System32\\find.exe \"{pid}\" >NUL"
+            "%SystemRoot%\\System32\\tasklist.exe /FI \\"PID eq {pid}\\" 2>NUL | %SystemRoot%\\System32\\find.exe \\"{pid}\\" >NUL"
         ),
         "if %ERRORLEVEL% == 0 (".to_string(),
         "    %SystemRoot%\\System32\\timeout.exe /t 1 /nobreak >NUL".to_string(),
         "    goto wait_loop".to_string(),
         ")".to_string(),
+        format!(
+            "if exist \\"{}\\" move /y \\"{}\\" \\"{}\\" >NUL",
+            current_exe.to_string_lossy(),
+            current_exe.to_string_lossy(),
+            backup_path.to_string_lossy()
+        ),
         "set /a attempts=0".to_string(),
         ":move_loop".to_string(),
         format!(
-            "move /y \"{}\" \"{}\" >NUL 2>&1",
+            "move /y \\"{}\\" \\"{}\\" >NUL 2>&1",
             staged_path.to_string_lossy(),
             current_exe.to_string_lossy()
         ),
@@ -266,16 +273,20 @@ fn render_helper_script(staged_path: &Path, current_exe: &Path, pid: u32) -> Str
         "        %SystemRoot%\\System32\\timeout.exe /t 1 /nobreak >NUL".to_string(),
         "        goto move_loop".to_string(),
         "    )".to_string(),
-        ")".to_string(),
         format!(
-            "if exist \"{}\" del /f /q \"{}\"",
-            staged_path.to_string_lossy(),
-            staged_path.to_string_lossy()
+            "    if exist \\"{}\\" move /y \\"{}\\" \\"{}\\" >NUL",
+            backup_path.to_string_lossy(),
+            backup_path.to_string_lossy(),
+            current_exe.to_string_lossy()
         ),
-        format!("start \"\" \"{}\"", current_exe.to_string_lossy()),
-        "del \"%~f0\"".to_string(),
+        "    if exist \\"%~f0\\" del /f /q \\"%~f0\\"".to_string(),
+        "    exit /b 1".to_string(),
+        ")".to_string(),
+        format!("if exist \\"{}\\" del /f /q \\"{}\\"", backup_path.to_string_lossy(), backup_path.to_string_lossy()),
+        format!("start \\"\\" \\"{}\\"", current_exe.to_string_lossy()),
+        "del \\"%~f0\\"".to_string(),
     ]
-    .join("\r\n")
+    .join("\\r\\n")
 }
 
 fn spawn_windows_helper(staged_path: &Path, current_exe: &Path) -> Result<(), String> {
