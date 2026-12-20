@@ -433,9 +433,11 @@ mod tests {
         assert!(script.contains(":move_loop"));
         assert!(script.contains("if %attempts% LSS 10 ("));
         assert!(script.contains(r#"if exist "C:\App\moviebox-nixlek.exe" ("#));
-        assert!(script.contains(
-            r#"move /y "C:\App\moviebox-nixlek.exe" "C:\App\moviebox-nixlek.old" >NUL"#
-        ));
+        assert!(
+            script.contains(
+                r#"move /y "C:\App\moviebox-nixlek.exe" "C:\App\moviebox-nixlek.old" >NUL"#
+            )
+        );
         assert!(script.contains("    if errorlevel 1 ("));
         assert!(script.contains("        exit /b 1"));
         assert!(script.contains(
