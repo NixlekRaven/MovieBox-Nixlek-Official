@@ -1125,18 +1125,45 @@ async fn prepare_target_dir(
     base_dir: &std::path::Path,
     target_dir: &std::path::Path,
 ) -> Result<(), String> {
+    tokio::fs::create_dir_all(base_dir)
+        .await
+        .map_err(|error| format!("Cannot create download root: {error}"))?;
+    let resolved_base = normalize_unc(
+        tokio::fs::canonicalize(base_dir)
+            .await
+            .map_err(|error| format!("Invalid download root: {error}"))?,
+    );
+
+    // Validate the nearest existing ancestor before creating anything. This prevents
+    // create_dir_all from writing through an existing symlink outside the download root.
+    let mut existing_ancestor = target_dir;
+    let resolved_ancestor = loop {
+        match tokio::fs::canonicalize(existing_ancestor).await {
+            Ok(path) => break normalize_unc(path),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                existing_ancestor = existing_ancestor.parent().ok_or_else(|| {
+                    "Invalid download destination path: no existing parent.".to_string()
+                })?;
+            }
+            Err(error) => {
+                return Err(format!("Invalid download destination path: {error}"));
+            }
+        }
+    };
+    if !resolved_ancestor.starts_with(&resolved_base) {
+        return Err(
+            "Download blocked: destination path is outside download directory.".to_string(),
+        );
+    }
+
     tokio::fs::create_dir_all(target_dir)
         .await
         .map_err(|error| format!("Cannot create download directory: {error}"))?;
-
-    let resolved_base = match tokio::fs::canonicalize(base_dir).await {
-        Ok(p) => normalize_unc(p),
-        Err(_) => normalize_unc(base_dir.to_path_buf()),
-    };
-    let resolved_dest = match tokio::fs::canonicalize(target_dir).await {
-        Ok(p) => normalize_unc(p),
-        Err(error) => return Err(format!("Invalid download destination path: {error}")),
-    };
+    let resolved_dest = normalize_unc(
+        tokio::fs::canonicalize(target_dir)
+            .await
+            .map_err(|error| format!("Invalid download destination path: {error}"))?,
+    );
     if !resolved_dest.starts_with(&resolved_base) {
         return Err(
             "Download blocked: destination path is outside download directory.".to_string(),
@@ -1751,5 +1778,23 @@ mod tests {
         let result = super::prepare_target_dir(&base, &target).await;
 
         assert!(matches!(result, Err(message) if message.contains("outside download directory")));
+        assert!(
+            !outside.join("Series").exists(),
+            "validation must reject the symlink before creating folders outside the download root"
+        );
+    }
+
+    #[tokio::test]
+    async fn test_prepare_target_dir_rejects_parent_directory_escape() {
+        let temp = tempfile::tempdir().unwrap();
+        let base = temp.path().join("Downloads");
+        let outside = temp.path().join("Outside");
+        tokio::fs::create_dir_all(&base).await.unwrap();
+        let target = base.join("..").join("Outside").join("Series");
+
+        let result = super::prepare_target_dir(&base, &target).await;
+
+        assert!(matches!(result, Err(message) if message.contains("outside download directory")));
+        assert!(!outside.join("Series").exists());
     }
 }
