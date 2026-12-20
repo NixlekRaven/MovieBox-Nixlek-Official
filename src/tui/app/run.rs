@@ -2075,7 +2075,14 @@ mod tests {
 
     #[test]
     fn download_gauge_renders_safely_across_compact_terminal_sizes() {
-        for (width, height) in [(16, 4), (20, 5), (32, 6), (45, 8), (60, 8), (100, 12)] {
+        for (width, height) in [
+            (16, 4),
+            (20, 5),
+            (32, 6),
+            (45, 8),
+            (60, 8),
+            (100, 12),
+        ] {
             let backend = TestBackend::new(width, height);
             let mut terminal = Terminal::new(backend).unwrap();
             let mut app = App::new();
