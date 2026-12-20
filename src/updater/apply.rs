@@ -248,14 +248,14 @@ fn render_helper_script(staged_path: &Path, current_exe: &Path, pid: u32) -> Str
         "@echo off".to_string(),
         ":wait_loop".to_string(),
         format!(
-            "%SystemRoot%\\System32\\tasklist.exe /FI \\"PID eq {pid}\\" 2>NUL | %SystemRoot%\\System32\\find.exe \\"{pid}\\" >NUL"
+            r#"%SystemRoot%\System32\tasklist.exe /FI "PID eq {pid}" 2>NUL | %SystemRoot%\System32\find.exe "{pid}" >NUL"#
         ),
         "if %ERRORLEVEL% == 0 (".to_string(),
-        "    %SystemRoot%\\System32\\timeout.exe /t 1 /nobreak >NUL".to_string(),
+        r#"    %SystemRoot%\System32\timeout.exe /t 1 /nobreak >NUL"#.to_string(),
         "    goto wait_loop".to_string(),
         ")".to_string(),
         format!(
-            "if exist \\"{}\\" move /y \\"{}\\" \\"{}\\" >NUL",
+            r#"if exist "{}" move /y "{}" "{}" >NUL"#,
             current_exe.to_string_lossy(),
             current_exe.to_string_lossy(),
             backup_path.to_string_lossy()
@@ -263,32 +263,35 @@ fn render_helper_script(staged_path: &Path, current_exe: &Path, pid: u32) -> Str
         "set /a attempts=0".to_string(),
         ":move_loop".to_string(),
         format!(
-            "move /y \\"{}\\" \\"{}\\" >NUL 2>&1",
+            r#"move /y "{}" "{}" >NUL 2>&1"#,
             staged_path.to_string_lossy(),
             current_exe.to_string_lossy()
         ),
         "if %ERRORLEVEL% NEQ 0 (".to_string(),
         "    set /a attempts+=1".to_string(),
         "    if %attempts% LSS 10 (".to_string(),
-        "        %SystemRoot%\\System32\\timeout.exe /t 1 /nobreak >NUL".to_string(),
+        r#"        %SystemRoot%\System32\timeout.exe /t 1 /nobreak >NUL"#.to_string(),
         "        goto move_loop".to_string(),
         "    )".to_string(),
         format!(
-            "    if exist \\"{}\\" move /y \\"{}\\" \\"{}\\" >NUL",
+            r#"    if exist "{}" move /y "{}" "{}" >NUL"#,
             backup_path.to_string_lossy(),
             backup_path.to_string_lossy(),
             current_exe.to_string_lossy()
         ),
-        "    if exist \\"%~f0\\" del /f /q \\"%~f0\\"".to_string(),
+        r#"    if exist "%~f0" del /f /q "%~f0""#.to_string(),
         "    exit /b 1".to_string(),
         ")".to_string(),
-        format!("if exist \\"{}\\" del /f /q \\"{}\\"", backup_path.to_string_lossy(), backup_path.to_string_lossy()),
-        format!("start \\"\\" \\"{}\\"", current_exe.to_string_lossy()),
-        "del \\"%~f0\\"".to_string(),
+        format!(
+            r#"if exist "{}" del /f /q "{}""#,
+            backup_path.to_string_lossy(),
+            backup_path.to_string_lossy()
+        ),
+        format!(r#"start "" "{}""#, current_exe.to_string_lossy()),
+        r#"del "%~f0""#.to_string(),
     ]
-    .join("\\r\\n")
+    .join("\r\n")
 }
-
 fn spawn_windows_helper(staged_path: &Path, current_exe: &Path) -> Result<(), String> {
     let helper_path = current_exe.with_file_name(HELPER_SCRIPT_FILENAME);
     let pid = std::process::id();
@@ -425,8 +428,15 @@ mod tests {
         assert!(script.contains(":move_loop"));
         assert!(script.contains("if %attempts% LSS 10 ("));
         assert!(script.contains(
-            "if exist \"C:\\App\\update dir\\.moviebox_update_staged.exe\" del /f /q \"C:\\App\\update dir\\.moviebox_update_staged.exe\""
+            r#"if exist "C:\App\moviebox-nixlek.exe" move /y "C:\App\moviebox-nixlek.exe" "C:\App\moviebox-nixlek.old" >NUL"#
         ));
+        assert!(script.contains(
+            r#"if exist "C:\App\moviebox-nixlek.old" move /y "C:\App\moviebox-nixlek.old" "C:\App\moviebox-nixlek.exe" >NUL"#
+        ));
+        assert!(script.contains(
+            r#"if exist "C:\App\moviebox-nixlek.old" del /f /q "C:\App\moviebox-nixlek.old""#
+        ));
+        assert!(!script.contains("del /f /q \"C:\\App\\update dir\\.moviebox_update_staged.exe\""));
         assert!(script.contains("start \"\" \"C:\\App\\moviebox-nixlek.exe\""));
         assert_eq!(*lines.last().expect("non-empty"), "del \"%~f0\"");
     }
