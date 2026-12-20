@@ -14,6 +14,18 @@ use unicode_width::UnicodeWidthChar;
 const INTRO_FRAMES: u32 = 30;
 const INTRO_FRAME_DELAY: Duration = Duration::from_millis(100);
 
+fn border_line(width: usize, top: bool) -> String {
+    if width < 2 {
+        return " ".repeat(width);
+    }
+    let horizontal = "━".repeat(width - 2);
+    if top {
+        format!("╭{horizontal}╮")
+    } else {
+        format!("╰{horizontal}╯")
+    }
+}
+
 fn centered(line: &str, width: usize) -> String {
     let mut fitted = String::new();
     let mut used = 0;
@@ -54,9 +66,8 @@ pub fn play() -> bool {
     }
 
     let panel_width = width.min(72);
-    let horizontal = "━".repeat(panel_width.saturating_sub(2));
-    let top = format!("╭{horizontal}╮");
-    let bottom = format!("╰{horizontal}╯");
+    let top = border_line(panel_width, true);
+    let bottom = border_line(panel_width, false);
     let logo = [
         "███╗   ██╗██╗██╗  ██╗██╗     ███████╗██╗  ██╗",
         "████╗  ██║██║╚██╗██╔╝██║     ██╔════╝██║ ██╔╝",
@@ -187,6 +198,14 @@ mod tests {
     fn intro_is_a_three_second_full_terminal_animation() {
         assert_eq!(INTRO_FRAMES, 30);
         assert_eq!(INTRO_FRAME_DELAY * INTRO_FRAMES, Duration::from_secs(3));
+    }
+
+    #[test]
+    fn intro_borders_fit_even_the_narrowest_terminals() {
+        for width in [0, 1, 2, 3, 12, 72] {
+            assert_eq!(UnicodeWidthStr::width(border_line(width, true).as_str()), width);
+            assert_eq!(UnicodeWidthStr::width(border_line(width, false).as_str()), width);
+        }
     }
 
     #[test]
