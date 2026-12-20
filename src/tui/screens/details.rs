@@ -37,6 +37,15 @@ impl DetailsLayoutTier {
     }
 
     pub(crate) fn header_height(self, area: Rect, details: Option<&MediaDetails>) -> u16 {
+        self.header_height_with_synopsis(area, details, None)
+    }
+
+    fn header_height_with_synopsis(
+        self,
+        area: Rect,
+        details: Option<&MediaDetails>,
+        synopsis_override: Option<&str>,
+    ) -> u16 {
         let (minimum, maximum, synopsis_limit, poster_reserved_width) = match self {
             Self::Wide => (5, 11, 4, 30),
             Self::Medium => (5, 10, 3, 30),
@@ -54,7 +63,9 @@ impl DetailsLayoutTier {
         let Some(details) = details else {
             return minimum.min(maximum);
         };
-        let synopsis = details.description.as_deref().unwrap_or_default();
+        let synopsis = synopsis_override
+            .or(details.description.as_deref())
+            .unwrap_or_default();
         let show_poster = !matches!(self, Self::Tiny | Self::Narrow) && area.width >= 75;
         // Reserve room for the poster, its separator, the frame border, and
         // horizontal padding so wrapping is estimated against the text column.
@@ -187,8 +198,17 @@ pub fn details_screen_layout(
     area: Rect,
     selected_details: Option<&MediaDetails>,
 ) -> DetailsScreenLayout {
+    details_screen_layout_with_synopsis(area, selected_details, None)
+}
+
+fn details_screen_layout_with_synopsis(
+    area: Rect,
+    selected_details: Option<&MediaDetails>,
+    synopsis_override: Option<&str>,
+) -> DetailsScreenLayout {
     let tier = DetailsLayoutTier::for_area(area);
-    let header_height = tier.header_height(area, selected_details);
+    let header_height =
+        tier.header_height_with_synopsis(area, selected_details, synopsis_override);
     let footer_height = tier.footer_height(area.width);
     let workflow_height = if area.width < 85 { 1 } else { 0 };
     let chunks = Layout::vertical([
@@ -200,7 +220,8 @@ pub fn details_screen_layout(
     .split(area);
 
     let header_area = chunks[0];
-    let synopsis_area = compute_synopsis_area(header_area, tier, selected_details);
+    let synopsis_area =
+        compute_synopsis_area(header_area, tier, selected_details, synopsis_override);
 
     DetailsScreenLayout {
         tier,
@@ -216,13 +237,13 @@ fn compute_synopsis_area(
     header_area: Rect,
     tier: DetailsLayoutTier,
     selected_details: Option<&MediaDetails>,
+    synopsis_override: Option<&str>,
 ) -> Rect {
     let Some(details) = selected_details else {
         return Rect::default();
     };
-    let intro = details
-        .description
-        .as_deref()
+    let intro = synopsis_override
+        .or(details.description.as_deref())
         .filter(|s| !s.trim().is_empty())
         .unwrap_or("");
     if intro.is_empty() {
@@ -335,7 +356,33 @@ fn compute_synopsis_area(
 
 pub fn draw(frame: &mut Frame, area: Rect, state: &mut AppState, theme: &Theme) {
     let modal_active = state.has_active_modal();
-    let layout = details_screen_layout(area, state.selected_details.as_ref());
+    let synopsis_override = state
+        .search_preview
+        .as_ref()
+        .filter(|preview| {
+            state.selected_details.as_ref().is_some_and(|details| {
+                preview.id.value == details.id.value && preview.id.provider == details.id.provider
+            })
+        })
+        .and_then(|preview| preview.description.as_deref())
+        .filter(|description| !description.trim().is_empty());
+    let synopsis_override = state
+        .selected_details
+        .as_ref()
+        .and_then(|details| {
+            details
+                .description
+                .as_deref()
+                .filter(|description| !description.trim().is_empty())
+        })
+        .is_none()
+        .then_some(synopsis_override)
+        .flatten();
+    let layout = details_screen_layout_with_synopsis(
+        area,
+        state.selected_details.as_ref(),
+        synopsis_override,
+    );
     let tier = layout.tier;
     let header_area = layout.header_area;
     let workflow_area = layout.workflow_area;
@@ -3828,6 +3875,42 @@ mod tests {
         assert!(content.contains("complete movie summary rendered"));
         assert!(!content.contains("[Esc] Close"));
     }
+    #[test]
+    fn test_header_height_uses_matching_search_preview_synopsis_fallback() {
+        let details = MediaDetails {
+            id: ProviderMediaId {
+                provider: ProviderKind::MovieBox,
+                value: "preview_synopsis".to_string(),
+            },
+            title: "A Short Title".to_string(),
+            media_type: MediaType::Movie,
+            year: Some("2024".to_string()),
+            description: None,
+            tagline: None,
+            imdb_rating: None,
+            director: None,
+            stars: None,
+            prints: None,
+            audios: None,
+            poster_url: None,
+            duration: None,
+            genres: vec![],
+            seasons: vec![],
+            dubs: vec![],
+        };
+        let synopsis = "one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty";
+
+        let area = Rect::new(0, 0, 120, 35);
+        let without_preview = details_screen_layout(area, Some(&details));
+        let with_preview =
+            details_screen_layout_with_synopsis(area, Some(&details), Some(synopsis));
+
+        assert!(
+            with_preview.header_area.height > without_preview.header_area.height,
+            "a matching preview synopsis must reserve header rows even when details omit a description"
+        );
+    }
+
     #[test]
     fn test_header_height_accounts_for_word_wrapping_in_synopsis() {
         let details = MediaDetails {
