@@ -254,12 +254,17 @@ fn render_helper_script(staged_path: &Path, current_exe: &Path, pid: u32) -> Str
         r#"    %SystemRoot%\System32\timeout.exe /t 1 /nobreak >NUL"#.to_string(),
         "    goto wait_loop".to_string(),
         ")".to_string(),
+        format!(r#"if exist "{}" ("#, current_exe.to_string_lossy()),
         format!(
-            r#"if exist "{}" move /y "{}" "{}" >NUL"#,
-            current_exe.to_string_lossy(),
+            r#"    move /y "{}" "{}" >NUL"#,
             current_exe.to_string_lossy(),
             backup_path.to_string_lossy()
         ),
+        "    if errorlevel 1 (".to_string(),
+        r#"        del /f /q "%~f0""#.to_string(),
+        "        exit /b 1".to_string(),
+        "    )".to_string(),
+        ")".to_string(),
         "set /a attempts=0".to_string(),
         ":move_loop".to_string(),
         format!(
@@ -427,9 +432,12 @@ mod tests {
         ));
         assert!(script.contains(":move_loop"));
         assert!(script.contains("if %attempts% LSS 10 ("));
+        assert!(script.contains(r#"if exist "C:\App\moviebox-nixlek.exe" ("#));
         assert!(script.contains(
-            r#"if exist "C:\App\moviebox-nixlek.exe" move /y "C:\App\moviebox-nixlek.exe" "C:\App\moviebox-nixlek.old" >NUL"#
+            r#"move /y "C:\App\moviebox-nixlek.exe" "C:\App\moviebox-nixlek.old" >NUL"#
         ));
+        assert!(script.contains("    if errorlevel 1 ("));
+        assert!(script.contains("        exit /b 1"));
         assert!(script.contains(
             r#"if exist "C:\App\moviebox-nixlek.old" move /y "C:\App\moviebox-nixlek.old" "C:\App\moviebox-nixlek.exe" >NUL"#
         ));
