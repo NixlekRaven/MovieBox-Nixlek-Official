@@ -131,7 +131,11 @@ pub enum Action {
         usize,
         String,
     ),
-    PosterSuccess(crate::providers::models::ProviderKind, String, std::sync::Arc<image::DynamicImage>),
+    PosterSuccess(
+        crate::providers::models::ProviderKind,
+        String,
+        std::sync::Arc<image::DynamicImage>,
+    ),
     SearchPosterLoaded(String, Option<std::sync::Arc<image::DynamicImage>>),
     SearchPosterCancelled(String),
     UpdateAvailable(Result<Option<crate::updater::Release>, String>),
