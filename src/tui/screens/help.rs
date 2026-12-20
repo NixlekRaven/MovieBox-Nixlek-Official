@@ -130,7 +130,10 @@ pub fn draw(frame: &mut Frame, area: Rect, state: &AppState, theme: &Theme) {
     let max_lines = left_col.len().max(right_col.len());
     let capacity = area.height.saturating_sub(6).max(4) as usize;
 
-    let two_columns = area.width >= 78 && capacity >= max_lines.saturating_sub(2);
+    let two_column_width = left_width + right_width + 8;
+    let two_columns = area.width >= 78
+        && capacity >= max_lines.saturating_sub(2)
+        && two_column_width <= area.width.saturating_sub(2) as usize;
 
     let mut all_lines = left_col.clone();
     all_lines.push(Line::from(""));
@@ -257,8 +260,33 @@ mod tests {
     }
 
     #[test]
-    fn test_help_modal_renders_two_columns_without_panic() {
+    fn test_help_modal_uses_single_column_when_two_columns_would_clip() {
         let backend = ratatui::backend::TestBackend::new(100, 30);
+        let mut terminal = ratatui::Terminal::new(backend).unwrap();
+        let state = AppState::default();
+        let theme = Theme::mocha();
+
+        terminal
+            .draw(|frame| {
+                draw(frame, frame.area(), &state, &theme);
+            })
+            .unwrap();
+
+        let buffer = terminal.backend().buffer();
+        let content = buffer
+            .content()
+            .iter()
+            .map(|cell| cell.symbol())
+            .collect::<String>();
+
+        assert!(content.contains("Help · Streaming"));
+        assert!(content.contains("Navigation"));
+        assert!(content.contains("Commands & Shortcuts"));
+    }
+
+    #[test]
+    fn test_help_modal_renders_two_columns_without_panic() {
+        let backend = ratatui::backend::TestBackend::new(140, 30);
         let mut terminal = ratatui::Terminal::new(backend).unwrap();
         let state = AppState::default();
         let theme = Theme::mocha();
