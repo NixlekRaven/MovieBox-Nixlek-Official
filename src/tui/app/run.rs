@@ -653,7 +653,7 @@ impl App {
                 Span::styled(adapter, self.theme.text),
             ]),
             Line::from(vec![
-                Span::styled(" LATENCY     ", self.theme.subtext1),
+                Span::styled(" TCP LATENCY ", self.theme.subtext1),
                 Span::styled(latency, self.theme.text),
             ]),
             Line::from(vec![
