@@ -203,6 +203,7 @@ pub struct LandingRows {
     pub version: usize,
     pub search: usize,
     pub favorites: usize,
+    pub network: usize,
     pub mode_row: usize,
     pub logo_width: u16,
 }
@@ -228,6 +229,11 @@ pub fn landing_split(
     // Keep the landing deck's vertical space intact after adding the developer credit row.
     let header_gap = 1;
     let favorites_gap = if favorites_visible { 1 } else { 0 };
+    let network_height = if area.width >= 76 && area.height >= 26 {
+        1
+    } else {
+        0
+    };
     let rects = Layout::default()
         .direction(Direction::Vertical)
         .constraints([
@@ -239,6 +245,7 @@ pub fn landing_split(
             Constraint::Length(3),
             Constraint::Length(favorites_gap),
             Constraint::Min(0),
+            Constraint::Length(network_height),
             Constraint::Length(1),
         ])
         .split(area);
@@ -251,7 +258,8 @@ pub fn landing_split(
             version: 3,
             search: 5,
             favorites: 7,
-            mode_row: 8,
+            network: 8,
+            mode_row: 9,
             logo_width,
         },
     )
@@ -1672,8 +1680,9 @@ pub fn draw(frame: &mut Frame, area: Rect, state: &mut AppState, theme: &Theme) 
         let bar_spans = home_bottom_bar_spans(state, theme, area.width, modal_active);
         let bottom_bar_area = vertical_chunks[rows.mode_row];
 
-        // Compact live network strip, kept separate from the existing keyboard footer.
-        if area.width >= 76 && area.height >= 26 && bottom_bar_area.y > area.y {
+        // Reserve a dedicated row so the live network strip never covers discover content.
+        let network_area = vertical_chunks[rows.network];
+        if network_area.height > 0 {
             let net = &state.network_snapshot;
             let status = if net.connected {
                 "ONLINE"
@@ -1718,12 +1727,6 @@ pub fn draw(frame: &mut Frame, area: Rect, state: &mut AppState, theme: &Theme) 
                 spans.push(Span::styled("   │  ", theme.overlay0));
                 spans.push(Span::styled(net.adapter.as_str(), theme.subtext1));
             }
-            let network_area = Rect {
-                x: area.x,
-                y: bottom_bar_area.y.saturating_sub(1),
-                width: area.width,
-                height: 1,
-            };
             frame.render_widget(
                 Paragraph::new(Line::from(spans)).alignment(Alignment::Center),
                 network_area,
@@ -2978,6 +2981,34 @@ fn item_slot_rects(item_area: Rect, poster_width: u16) -> (Rect, Rect) {
 mod tests {
     use super::*;
     use ratatui::{Terminal, backend::TestBackend};
+
+    #[test]
+    fn network_strip_uses_a_reserved_row_above_the_keyboard_footer() {
+        let area = Rect::new(0, 0, 100, 30);
+        let (_, rows) = landing_split(area, false, false, false);
+        let content = rows.rects[rows.favorites];
+        let network = rows.rects[rows.network];
+        let footer = rows.rects[rows.mode_row];
+
+        assert_eq!(network.height, 1);
+        assert!(content.bottom() <= network.y);
+        assert!(network.bottom() <= footer.y);
+        assert_eq!(footer.height, 1);
+    }
+
+    #[test]
+    fn compact_home_layout_does_not_reserve_an_unused_network_row() {
+        let area = Rect::new(0, 0, 70, 20);
+        let (_, rows) = landing_split(area, false, false, false);
+        let content = rows.rects[rows.favorites];
+        let network = rows.rects[rows.network];
+        let footer = rows.rects[rows.mode_row];
+
+        assert_eq!(network.height, 0);
+        assert!(content.bottom() <= network.y);
+        assert!(network.bottom() <= footer.y);
+        assert_eq!(footer.height, 1);
+    }
 
     #[test]
     fn test_suggestion_source_badge_types() {
