@@ -1349,8 +1349,9 @@ mod tests {
     fn clicking_outside_download_folder_prompt_cancels_pending_download() {
         let mut app = App::new();
         app.state.show_settings_popup = true;
-        app.state.settings_download_dir_input =
-            Some(crate::tui::text::TextInputBuffer::from_str("/tmp/moviebox-downloads"));
+        app.state.settings_download_dir_input = Some(crate::tui::text::TextInputBuffer::from_str(
+            "/tmp/moviebox-downloads",
+        ));
         app.state.pending_download_after_path = Some(false);
 
         let area = Rect::new(0, 0, 120, 40);
