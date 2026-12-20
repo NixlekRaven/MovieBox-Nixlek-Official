@@ -1756,6 +1756,31 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn network_monitor_shortcut_does_not_intercept_search_input() {
+        let mut app = App::new();
+        app.state.input_mode = InputMode::Editing;
+
+        app.handle_key(KeyEvent::new(KeyCode::Char('n'), KeyModifiers::empty()))
+            .await;
+
+        assert_eq!(app.state.search_query.as_str(), "n");
+        assert!(app.action_receiver.try_recv().is_err());
+    }
+
+    #[tokio::test]
+    async fn network_monitor_shortcut_does_not_override_settings_popup() {
+        let mut app = App::new();
+        app.state.show_settings_popup = true;
+
+        app.handle_key(KeyEvent::new(KeyCode::Char('n'), KeyModifiers::empty()))
+            .await;
+
+        assert!(app.state.show_settings_popup);
+        assert!(!app.state.show_network_monitor);
+        assert!(app.action_receiver.try_recv().is_err());
+    }
+
+    #[tokio::test]
     async fn test_popups_dismiss_on_q() {
         let mut app = App::new();
         app.state.show_provider_popup = true;
