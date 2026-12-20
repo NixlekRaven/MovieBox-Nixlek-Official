@@ -31,7 +31,12 @@ impl App {
         let network_sender = self.action_sender.clone();
         tokio::spawn(async move {
             let mut monitor = crate::tui::network::NetworkMonitor::default();
+            let mut ticker = tokio::time::interval(Duration::from_secs(2));
+            ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
             loop {
+                // Keep samples on a two-second cadence instead of waiting two seconds
+                // after each probe (which can itself take up to 1.2 seconds).
+                ticker.tick().await;
                 let snapshot = monitor.sample().await;
                 if network_sender
                     .send(Action::NetworkStatsUpdated(snapshot))
@@ -39,7 +44,6 @@ impl App {
                 {
                     break;
                 }
-                tokio::time::sleep(Duration::from_secs(2)).await;
             }
         });
 
