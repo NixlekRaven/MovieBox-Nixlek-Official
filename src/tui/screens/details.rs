@@ -125,7 +125,7 @@ pub(crate) fn selector_pane_constraints(
     use crate::tui::state::DetailsPane;
     match visible_panes.len() {
         0 => Vec::new(),
-        1 => vec![Constraint::Min(20)],
+        1 => vec![Constraint::Percentage(100)],
         2 => {
             if visible_panes.contains(&DetailsPane::Languages) {
                 if total_width < 100 {
@@ -2919,6 +2919,25 @@ mod tests {
         assert_eq!(narrow_season, vec![DetailsPane::Seasons]);
         let wide = visible_selector_panes(&all_panes, DetailsPane::Languages, 100);
         assert_eq!(wide.len(), 3);
+    }
+
+    #[test]
+    fn test_single_selector_pane_fills_narrow_width_without_overflow() {
+        use crate::tui::state::DetailsPane;
+
+        for width in 1..20 {
+            let constraints =
+                selector_pane_constraints(&[DetailsPane::Languages], width);
+            let chunks = Layout::default()
+                .direction(Direction::Horizontal)
+                .constraints(constraints)
+                .split(Rect::new(0, 0, width, 8));
+
+            assert_eq!(
+                chunks[0].width, width,
+                "single selector pane should stay within {width}-column area"
+            );
+        }
     }
 
     #[test]
