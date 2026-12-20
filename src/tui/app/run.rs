@@ -2072,4 +2072,43 @@ mod tests {
         assert!(min_rendered.contains("Downloading release"));
         assert!(!min_rendered.contains("Please wait"));
     }
+
+    #[test]
+    fn download_gauge_renders_safely_across_compact_terminal_sizes() {
+        for (width, height) in [
+            (16, 4),
+            (20, 5),
+            (32, 6),
+            (45, 8),
+            (60, 8),
+            (100, 12),
+        ] {
+            let backend = TestBackend::new(width, height);
+            let mut terminal = Terminal::new(backend).unwrap();
+            let mut app = App::new();
+            app.state.download_progress = Some(47.5);
+            app.state.download_title = Some("Compact Layout Regression".to_string());
+            app.state.download_status = Some("512 MB | 3.2 MB/s | ETA 02:10".to_string());
+
+            terminal
+                .draw(|frame| {
+                    app.draw_download_gauge(frame, Some(frame.area()));
+                })
+                .unwrap();
+
+            if width >= 32 && height >= 6 {
+                let rendered = terminal
+                    .backend()
+                    .buffer()
+                    .content()
+                    .iter()
+                    .map(|cell| cell.symbol())
+                    .collect::<String>();
+                assert!(
+                    rendered.contains("47.5%"),
+                    "progress percentage missing at {width}x{height}"
+                );
+            }
+        }
+    }
 }
