@@ -641,12 +641,7 @@ impl App {
                     self.state.poster_image = None;
                     self.state.poster_protocol = None;
                     let poster_key = super::search::poster_cache_key(prov, &id);
-                    if let Some(img) = self
-                        .state
-                        .image_cache
-                        .get(&id)
-                        .cloned()
-                        .or_else(|| self.state.image_cache.get(&poster_key).cloned())
+                    if let Some(img) = self.state.image_cache.get(&poster_key).cloned()
                         .or_else(|| self.state.search_posters.get(&poster_key).cloned())
                     {
                         self.state.poster_image = Some(img);
@@ -662,7 +657,7 @@ impl App {
                                 .fetch_and_decode_cached_poster(prov.cache_key(), &id2, &url)
                                 .await
                             {
-                                tx.send(Action::PosterSuccess(id2, img)).ok();
+                                tx.send(Action::PosterSuccess(prov, id2, img)).ok();
                             }
                         });
                     }
@@ -746,12 +741,7 @@ impl App {
                 self.state.poster_image = None;
                 self.state.poster_protocol = None;
                 let poster_key = super::search::poster_cache_key(details.id.provider, &id);
-                if let Some(cached_img) = self
-                    .state
-                    .image_cache
-                    .get(&id)
-                    .cloned()
-                    .or_else(|| self.state.image_cache.get(&poster_key).cloned())
+                if let Some(cached_img) = self.state.image_cache.get(&poster_key).cloned()
                     .or_else(|| self.state.search_posters.get(&poster_key).cloned())
                 {
                     self.state.poster_image = Some(cached_img);
@@ -767,27 +757,33 @@ impl App {
                             .fetch_and_decode_cached_poster("posters", &id_clone, &url_clone)
                             .await
                         {
-                            let _ = action_tx.send(Action::PosterSuccess(id_clone, img));
+                            let _ = action_tx.send(Action::PosterSuccess(details.id.provider, id_clone, img));
                         }
                     });
                 }
             }
 
-            Action::PosterSuccess(id, img) => {
-                self.state.image_cache.put(id.clone(), img.clone());
-                self.state.search_posters.put(id.clone(), img.clone());
+            Action::PosterSuccess(provider, id, img) => {
+                let poster_key = super::search::poster_cache_key(provider, &id);
+                self.state.image_cache.put(poster_key.clone(), img.clone());
+                self.state.search_posters.put(poster_key, img.clone());
 
-                let current_id = if self.state.active_screen == Screen::Details {
-                    self.state.active_subject_id.clone()
+                let current = if self.state.active_screen == Screen::Details {
+                    self.state
+                        .active_subject_id
+                        .as_ref()
+                        .map(|current_id| (self.provider_for_subject(current_id), current_id.clone()))
                 } else {
                     self.state
                         .search_list_state
                         .selected()
                         .and_then(|idx| self.state.search_results.get(idx))
-                        .map(|res| res.id.clone())
+                        .map(|res| (res.provider, res.id.clone()))
                 };
 
-                if current_id.as_deref() == Some(id.as_str()) {
+                if current.is_some_and(|(current_provider, current_id)| {
+                    current_provider == provider && current_id == id
+                }) {
                     self.state.poster_image = Some(img);
                     self.state.poster_protocol = None;
                 }
@@ -922,12 +918,7 @@ impl App {
 
                 if self.state.poster_image.is_none() {
                     let poster_key = super::search::poster_cache_key(context.provider, &id);
-                    if let Some(cached_img) = self
-                        .state
-                        .image_cache
-                        .get(&id)
-                        .cloned()
-                        .or_else(|| self.state.image_cache.get(&poster_key).cloned())
+                    if let Some(cached_img) = self.state.image_cache.get(&poster_key).cloned()
                         .or_else(|| self.state.search_posters.get(&poster_key).cloned())
                     {
                         self.state.poster_image = Some(cached_img);
@@ -945,7 +936,7 @@ impl App {
                                     )
                                     .await
                                 {
-                                    let _ = action_tx.send(Action::PosterSuccess(id_clone, img));
+                                    let _ = action_tx.send(Action::PosterSuccess(context.provider, id_clone, img));
                                 }
                             });
                         }
@@ -1135,12 +1126,7 @@ impl App {
 
                         if self.state.poster_image.is_none() {
                             let poster_key = super::search::poster_cache_key(context.provider, &id);
-                            if let Some(cached_img) = self
-                                .state
-                                .image_cache
-                                .get(&id)
-                                .cloned()
-                                .or_else(|| self.state.image_cache.get(&poster_key).cloned())
+                            if let Some(cached_img) = self.state.image_cache.get(&poster_key).cloned()
                                 .or_else(|| self.state.search_posters.get(&poster_key).cloned())
                             {
                                 self.state.poster_image = Some(cached_img);
@@ -1160,7 +1146,7 @@ impl App {
                                             .await
                                         {
                                             let _ = action_tx
-                                                .send(Action::PosterSuccess(id_clone, img));
+                                                .send(Action::PosterSuccess(context.provider, id_clone, img));
                                         }
                                     });
                                 }
