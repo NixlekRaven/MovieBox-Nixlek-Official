@@ -208,7 +208,7 @@ mod tests {
         assert_eq!(format_rate(1023), "1023 B/s");
         assert_eq!(format_rate(1024), "1 KB/s");
         assert_eq!(format_rate(2048), "2 KB/s");
-        assert_eq!(format_rate(1_048_063), "1024 KB/s");
+        assert_eq!(format_rate(1_048_063), "1023 KB/s");
         assert_eq!(format_rate(1_048_064), "1.0 MB/s");
         assert_eq!(format_rate(1_572_864), "1.5 MB/s");
     }
