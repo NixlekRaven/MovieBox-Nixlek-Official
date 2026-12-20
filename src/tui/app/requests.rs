@@ -640,7 +640,7 @@ impl App {
                     self.state.search_preview = Some(cached.clone());
                     self.state.poster_image = None;
                     self.state.poster_protocol = None;
-                    let poster_key = super::search::poster_cache_key(prov, &id);
+                    let poster_key = crate::tui::app::search::poster_cache_key(prov, &id);
                     if let Some(img) = self
                         .state
                         .image_cache
@@ -744,7 +744,7 @@ impl App {
                 self.state.search_preview = Some((*details).clone());
                 self.state.poster_image = None;
                 self.state.poster_protocol = None;
-                let poster_key = super::search::poster_cache_key(details.id.provider, &id);
+                let poster_key = crate::tui::app::search::poster_cache_key(details.id.provider, &id);
                 if let Some(cached_img) = self
                     .state
                     .image_cache
@@ -776,7 +776,7 @@ impl App {
             }
 
             Action::PosterSuccess(provider, id, img) => {
-                let poster_key = super::search::poster_cache_key(provider, &id);
+                let poster_key = crate::tui::app::search::poster_cache_key(provider, &id);
                 self.state.image_cache.put(poster_key.clone(), img.clone());
                 self.state.search_posters.put(poster_key, img.clone());
 
@@ -928,7 +928,7 @@ impl App {
                 self.state.selected_details = Some(details.clone());
 
                 if self.state.poster_image.is_none() {
-                    let poster_key = super::search::poster_cache_key(context.provider, &id);
+                    let poster_key = crate::tui::app::search::poster_cache_key(context.provider, &id);
                     if let Some(cached_img) = self
                         .state
                         .image_cache
@@ -1144,7 +1144,7 @@ impl App {
                         self.state.active_subject_id = Some(id.clone());
 
                         if self.state.poster_image.is_none() {
-                            let poster_key = super::search::poster_cache_key(context.provider, &id);
+                            let poster_key = crate::tui::app::search::poster_cache_key(context.provider, &id);
                             if let Some(cached_img) = self
                                 .state
                                 .image_cache
@@ -2169,8 +2169,8 @@ mod tests {
     async fn poster_success_cache_is_scoped_by_provider() {
         let mut app = App::new();
         let id = "shared-poster-id".to_string();
-        let moviebox_key = super::search::poster_cache_key(ProviderKind::MovieBox, &id);
-        let fourk_key = super::search::poster_cache_key(ProviderKind::FourKHdHub, &id);
+        let moviebox_key = crate::tui::app::search::poster_cache_key(ProviderKind::MovieBox, &id);
+        let fourk_key = crate::tui::app::search::poster_cache_key(ProviderKind::FourKHdHub, &id);
 
         app.handle_requests(Action::PosterSuccess(
             ProviderKind::MovieBox,
