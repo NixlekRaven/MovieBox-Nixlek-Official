@@ -697,8 +697,10 @@ pub fn draw(frame: &mut Frame, area: Rect, state: &mut AppState, theme: &Theme) 
 
     let bullet_w = crate::tui::text::width(bullet_sep);
     let provider_name = details.id.provider.label();
+    let provider_glyph = super::home::provider_glyph(details.id.provider, state.basic_terminal);
     let provider_w = if !provider_name.is_empty() {
-        bullet_w + crate::tui::text::width(provider_name)
+        bullet_w + crate::tui::text::width(provider_glyph) + 1
+            + crate::tui::text::width(provider_name)
     } else {
         0
     };
@@ -725,7 +727,14 @@ pub fn draw(frame: &mut Frame, area: Rect, state: &mut AppState, theme: &Theme) 
 
     if !provider_name.is_empty() {
         badge_spans.push(Span::styled(bullet_sep, b_sep_s));
-        badge_spans.push(Span::styled(provider_name.to_string(), b_prov_s));
+        let provider_style = if modal_active {
+            theme.muted
+        } else {
+            super::home::provider_accent(details.id.provider, theme).add_modifier(Modifier::BOLD)
+        };
+        badge_spans.push(Span::styled(provider_glyph, provider_style));
+        badge_spans.push(Span::raw(" "));
+        badge_spans.push(Span::styled(provider_name.to_string(), provider_style));
     }
 
     rendered_lines.push(Line::from(badge_spans));

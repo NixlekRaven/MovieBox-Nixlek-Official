@@ -41,7 +41,7 @@ pub(super) fn provider_accent(
     }
 }
 
-fn provider_glyph(
+pub(super) fn provider_glyph(
     provider: crate::providers::models::ProviderKind,
     basic_terminal: bool,
 ) -> &'static str {
