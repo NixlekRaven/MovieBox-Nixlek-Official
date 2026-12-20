@@ -16,7 +16,9 @@ Press `?` anywhere inside the application to open the interactive help dialog.
 | **`Tab` / `Shift+Tab`** | Cycle landing tabs (Resume / Favorites), switch Details panes, or auto-complete |
 | **`d`** | Download selected stream/season (Details) or delete entry (`/history`, managers) |
 | **`f`** | Toggle favorite on highlighted card or active media title |
-| **`r`** | Refresh search results (Home), reload playlists (TV), or refresh streams (Details) |
+| **`p`** | Pause the active download while preserving resumable partial data |
+| **`r`** | Resume a paused download; otherwise refresh search results (Home), reload playlists (TV), or refresh streams (Details) |
+| **`n`** | Open the live Network Monitor |
 | **`c`** | Clear active search query and return to landing (Normal mode) |
 | **`x` / `X`** | Cancel active download |
 | **`Ctrl+P`** | Cycle active streaming provider |
