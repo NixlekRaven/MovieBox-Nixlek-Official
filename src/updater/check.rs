@@ -137,7 +137,7 @@ mod tests {
             let _ = stream.read(&mut request).await.unwrap();
             stream
                 .write_all(
-                    b"HTTP/1.1 302 Found\\r\\nLocation: https://evil.example/redirect-target\\r\\nContent-Length: 0\\r\\nConnection: close\\r\\n\\r\\n",
+                    b"HTTP/1.1 302 Found\r\nLocation: https://evil.example/redirect-target\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
                 )
                 .await
                 .unwrap();
