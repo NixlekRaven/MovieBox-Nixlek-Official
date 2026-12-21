@@ -122,10 +122,18 @@ fn render_search_poster_placeholder(
         lines.push(Line::from(Span::styled(glyph, accent)));
         let status = if is_in_flight {
             let dots = match (tick / 4) % 4 {
-                0 => if basic_terminal { "." } else { "·" },
-                1 => if basic_terminal { ".." } else { "··" },
-                2 => if basic_terminal { "..." } else { "···" },
-                _ => if basic_terminal { "...." } else { "····" },
+                0 => {
+                    if basic_terminal { "." } else { "·" }
+                }
+                1 => {
+                    if basic_terminal { ".." } else { "··" }
+                }
+                2 => {
+                    if basic_terminal { "..." } else { "···" }
+                }
+                _ => {
+                    if basic_terminal { "...." } else { "····" }
+                },
             };
             format!("LOADING{dots}")
         } else {
@@ -4424,7 +4432,6 @@ mod tests {
         assert!(rendered.contains("LOAD"));
         assert!(!rendered.contains("NO ART"));
     }
-
 
     #[test]
     fn test_search_poster_loading_is_readable_in_basic_terminal() {
