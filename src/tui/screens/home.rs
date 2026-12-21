@@ -122,12 +122,12 @@ fn render_search_poster_placeholder(
         lines.push(Line::from(Span::styled(glyph, accent)));
         let status = if is_in_flight {
             let dots = match (tick / 4) % 4 {
-                0 => "·",
-                1 => "··",
-                2 => "···",
-                _ => "····",
+                0 => if basic_terminal { "." } else { "·" },
+                1 => if basic_terminal { ".." } else { "··" },
+                2 => if basic_terminal { "..." } else { "···" },
+                _ => if basic_terminal { "...." } else { "····" },
             };
-            format!("LOAD{dots}")
+            format!("LOADING{dots}")
         } else {
             "NO ART".to_string()
         };
@@ -4423,6 +4423,40 @@ mod tests {
         assert!(rendered.contains("◆"));
         assert!(rendered.contains("LOAD"));
         assert!(!rendered.contains("NO ART"));
+    }
+
+
+    #[test]
+    fn test_search_poster_loading_is_readable_in_basic_terminal() {
+        let backend = TestBackend::new(30, 12);
+        let mut terminal = Terminal::new(backend).unwrap();
+        let theme = Theme::mocha();
+        terminal
+            .draw(|frame| {
+                render_search_poster_placeholder(
+                    frame,
+                    Rect::new(2, 2, 14, 7),
+                    "The Matrix",
+                    crate::providers::models::ProviderKind::MovieBox,
+                    &theme,
+                    true,
+                    true,
+                    8,
+                    false,
+                );
+            })
+            .unwrap();
+
+        let rendered = terminal
+            .backend()
+            .buffer()
+            .content()
+            .iter()
+            .map(|cell| cell.symbol())
+            .collect::<String>();
+        assert!(rendered.contains("LOADING.."));
+        assert!(rendered.contains("MB"));
+        assert!(!rendered.contains('·'));
     }
 
     #[test]
