@@ -39,7 +39,31 @@ pub fn is_newer(current: &str, other: &str) -> bool {
     let parse = |v: &str| semver::Version::parse(v.trim_start_matches('v'));
     match (parse(current), parse(other)) {
         (Ok(cur), Ok(o)) => o > cur,
-        _ => other != current,
+        // An unparseable release tag must never trigger an automatic update.
+        // Failing closed avoids treating malformed or unexpected tags as newer.
+        _ => false,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_newer;
+
+    #[test]
+    fn compares_semantic_versions_and_prereleases() {
+        assert!(is_newer("0.1.9", "0.1.10"));
+        assert!(is_newer("v0.1.9", "v0.2.0"));
+        assert!(is_newer("0.2.0-beta.1", "0.2.0"));
+        assert!(!is_newer("0.2.0", "0.2.0-beta.1"));
+        assert!(!is_newer("0.2.0", "0.2.0"));
+    }
+
+    #[test]
+    fn rejects_malformed_versions_instead_of_treating_them_as_newer() {
+        assert!(!is_newer("0.1.0", "latest"));
+        assert!(!is_newer("0.1.0", "not-a-version"));
+        assert!(!is_newer("invalid", "0.2.0"));
+        assert!(!is_newer("invalid", "also-invalid"));
     }
 }
 
