@@ -209,7 +209,8 @@ impl App {
                             {
                                 sender
                                     .send(Action::SetStatus(
-                                        "Warning: Subtitle file exceeds the 10 MiB limit.".to_string(),
+                                        "Warning: Subtitle file exceeds the 10 MiB limit."
+                                            .to_string(),
                                     ))
                                     .ok();
                             } else {
@@ -230,7 +231,8 @@ impl App {
                                         Err(_) => {
                                             sender
                                                 .send(Action::SetStatus(
-                                                    "Warning: Subtitle read interrupted.".to_string(),
+                                                    "Warning: Subtitle read interrupted."
+                                                        .to_string(),
                                                 ))
                                                 .ok();
                                             bytes.clear();
