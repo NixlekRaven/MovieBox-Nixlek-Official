@@ -1,5 +1,3 @@
-use crate::tui::widgets::render_poster_placeholder;
-
 fn matching_search_preview<'a>(
     state: &'a AppState,
     result: &crate::models::SearchResult,
@@ -77,10 +75,6 @@ fn render_search_poster_placeholder(
     tick: u64,
     modal_active: bool,
 ) {
-    if is_in_flight {
-        render_poster_placeholder(frame, area, theme, basic_terminal, true, tick, modal_active);
-        return;
-    }
     if area.width < 2 || area.height < 2 {
         return;
     }
@@ -126,8 +120,19 @@ fn render_search_poster_placeholder(
     )));
     if inner.height >= 4 {
         lines.push(Line::from(Span::styled(glyph, accent)));
+        let status = if is_in_flight {
+            let dots = match (tick / 4) % 4 {
+                0 => "·",
+                1 => "··",
+                2 => "···",
+                _ => "····",
+            };
+            format!("LOAD{dots}")
+        } else {
+            "NO ART".to_string()
+        };
         lines.push(Line::from(Span::styled(
-            crate::tui::text::truncate_width("NO ART", inner.width as usize),
+            crate::tui::text::truncate_width(&status, inner.width as usize),
             if modal_active {
                 theme.muted
             } else {
@@ -4384,6 +4389,40 @@ mod tests {
         assert!(rendered.contains("TM"));
         assert!(rendered.contains("◆"));
         assert!(rendered.contains("NO ART"));
+    }
+
+    #[test]
+    fn test_search_poster_loading_keeps_provider_identity() {
+        let backend = TestBackend::new(30, 12);
+        let mut terminal = Terminal::new(backend).unwrap();
+        let theme = Theme::mocha();
+        terminal
+            .draw(|frame| {
+                render_search_poster_placeholder(
+                    frame,
+                    Rect::new(2, 2, 10, 7),
+                    "The Matrix",
+                    crate::providers::models::ProviderKind::MovieBox,
+                    &theme,
+                    false,
+                    true,
+                    8,
+                    false,
+                );
+            })
+            .unwrap();
+
+        let mut rendered = String::new();
+        for y in 0..12 {
+            for x in 0..30 {
+                rendered.push_str(terminal.backend().buffer().cell((x, y)).unwrap().symbol());
+            }
+            rendered.push('\n');
+        }
+        assert!(rendered.contains("TM"));
+        assert!(rendered.contains("◆"));
+        assert!(rendered.contains("LOAD"));
+        assert!(!rendered.contains("NO ART"));
     }
 
     #[test]
