@@ -202,24 +202,57 @@ impl App {
                                 )))
                                 .ok();
                         } else {
-                            match response.bytes().await {
-                                Ok(bytes) => {
-                                    if let Err(io_err) =
-                                        tokio::fs::write(subtitle_path, bytes).await
-                                    {
-                                        sender
-                                            .send(Action::SetStatus(format!(
-                                                "Warning: Subtitle save failed ({}).",
-                                                io_err.kind()
-                                            )))
-                                            .ok();
+                            const MAX_SUBTITLE_BYTES: usize = 10 * 1024 * 1024;
+                            if response
+                                .content_length()
+                                .is_some_and(|length| length > MAX_SUBTITLE_BYTES as u64)
+                            {
+                                sender
+                                    .send(Action::SetStatus(
+                                        "Warning: Subtitle file exceeds the 10 MiB limit.".to_string(),
+                                    ))
+                                    .ok();
+                            } else {
+                                let mut bytes = Vec::new();
+                                let mut too_large = false;
+                                loop {
+                                    match response.chunk().await {
+                                        Ok(Some(chunk)) => {
+                                            if bytes.len().saturating_add(chunk.len())
+                                                > MAX_SUBTITLE_BYTES
+                                            {
+                                                too_large = true;
+                                                break;
+                                            }
+                                            bytes.extend_from_slice(&chunk);
+                                        }
+                                        Ok(None) => break,
+                                        Err(_) => {
+                                            sender
+                                                .send(Action::SetStatus(
+                                                    "Warning: Subtitle read interrupted.".to_string(),
+                                                ))
+                                                .ok();
+                                            bytes.clear();
+                                            too_large = true;
+                                            break;
+                                        }
                                     }
                                 }
-                                Err(_) => {
+                                if too_large {
                                     sender
                                         .send(Action::SetStatus(
-                                            "Warning: Subtitle read interrupted.".to_string(),
+                                            "Warning: Subtitle file exceeded the 10 MiB limit or could not be read.".to_string(),
                                         ))
+                                        .ok();
+                                } else if let Err(io_err) =
+                                    tokio::fs::write(subtitle_path, bytes).await
+                                {
+                                    sender
+                                        .send(Action::SetStatus(format!(
+                                            "Warning: Subtitle save failed ({}).",
+                                            io_err.kind()
+                                        )))
                                         .ok();
                                 }
                             }
