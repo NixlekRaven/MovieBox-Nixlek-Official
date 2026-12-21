@@ -1127,13 +1127,21 @@ impl App {
                         };
                         metrics.push((
                             display,
-                            if modal_active { self.theme.muted } else { self.theme.rating },
+                            if modal_active {
+                                self.theme.muted
+                            } else {
+                                self.theme.rating
+                            },
                         ));
                     }
                     if let Some(size) = size_part {
                         metrics.push((
                             size.to_string(),
-                            if modal_active { self.theme.muted } else { self.theme.text },
+                            if modal_active {
+                                self.theme.muted
+                            } else {
+                                self.theme.text
+                            },
                         ));
                     }
                 } else {
@@ -1169,7 +1177,11 @@ impl App {
                 for extra in extra_parts {
                     metrics.push((
                         extra.to_string(),
-                        if modal_active { self.theme.muted } else { self.theme.subtext1 },
+                        if modal_active {
+                            self.theme.muted
+                        } else {
+                            self.theme.subtext1
+                        },
                     ));
                 }
 
@@ -1974,9 +1986,8 @@ mod tests {
         let mut paused_rendered = String::new();
         for y in 0..24 {
             for x in 0..100 {
-                paused_rendered.push_str(
-                    terminal.backend().buffer().cell((x, y)).unwrap().symbol(),
-                );
+                paused_rendered
+                    .push_str(terminal.backend().buffer().cell((x, y)).unwrap().symbol());
             }
             paused_rendered.push('\n');
         }
@@ -1991,9 +2002,8 @@ mod tests {
         let mut completed_rendered = String::new();
         for y in 0..24 {
             for x in 0..100 {
-                completed_rendered.push_str(
-                    terminal.backend().buffer().cell((x, y)).unwrap().symbol(),
-                );
+                completed_rendered
+                    .push_str(terminal.backend().buffer().cell((x, y)).unwrap().symbol());
             }
             completed_rendered.push('\n');
         }
@@ -2131,8 +2141,7 @@ mod tests {
         let mut app = App::new();
         app.state.download_progress = Some(47.5);
         app.state.download_title = Some("Compact Layout Regression".to_string());
-        app.state.download_status =
-            Some("512 MB | 3.2 MB/s | ETA 02:10".to_string());
+        app.state.download_status = Some("512 MB | 3.2 MB/s | ETA 02:10".to_string());
 
         terminal
             .draw(|frame| {
