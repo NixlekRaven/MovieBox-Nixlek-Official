@@ -116,9 +116,6 @@ async fn main() -> std::io::Result<()> {
 
     moviebox_tui::logging::init();
 
-    // Run the animated three-second NIXLEK intro inside the terminal on every platform.
-    let _ = moviebox_tui::intro::play();
-
     std::panic::set_hook(Box::new(|info| {
         let backtrace = std::backtrace::Backtrace::capture();
         log::error!("panic: {info}\nbacktrace:\n{backtrace}");
@@ -126,6 +123,9 @@ async fn main() -> std::io::Result<()> {
         restore_terminal();
         eprintln!("{info}\n{backtrace}");
     }));
+
+    // Run the animated three-second NIXLEK intro inside the terminal on every platform.
+    let _ = moviebox_tui::intro::play();
 
     let stdout = std::io::stdout();
     let backend = ratatui_crossterm::CrosstermBackend::new(std::io::BufWriter::with_capacity(
