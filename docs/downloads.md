@@ -25,7 +25,7 @@ Upon completion, temporary sidecars are verified and renamed atomically to the t
 - Press **`p`** to pause an active transfer. The partial download is retained so it can be resumed.
 - Press **`r`** to resume a paused transfer. Interrupted season-queue episodes are returned to the front of the queue.
 - Press **`x`** to cancel the active or paused download. Cancellation preserves partial data on disk; it is distinct from pausing.
-- The Downloads panel reports progress, downloaded and remaining size, transfer speed, ETA, and queue state when available.
+- The Downloads panel reports progress, downloaded and remaining size, transfer speed, ETA, and queue state when available. In compact terminal widths, speed and ETA take priority so the most useful live metrics remain visible.
 - Downloads run in the background, so you can browse or search while transfers continue.
 
 ## Header Forwarding
