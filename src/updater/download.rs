@@ -111,6 +111,7 @@ pub async fn download_file(url: &str, destination: &Path) -> Result<(), String> 
         }
 
         if let Some(err) = write_err {
+            drop(file);
             let _ = tokio::fs::remove_file(destination).await;
             if err.contains("safety limit") {
                 return Err(err);
@@ -126,6 +127,7 @@ pub async fn download_file(url: &str, destination: &Path) -> Result<(), String> 
         }
 
         if let Err(e) = file.flush().await {
+            drop(file);
             let _ = tokio::fs::remove_file(destination).await;
             return Err(format!("failed to flush download file: {e}"));
         }
@@ -162,14 +164,17 @@ pub async fn download_text(url: &str) -> Result<String, String> {
         return Err("SHA256SUMS response exceeds the 1 MiB safety limit".to_string());
     }
 
-    let bytes = resp
-        .bytes()
-        .await
-        .map_err(|e| format!("failed to download checksum data: {e}"))?;
-    if bytes.len() > MAX_CHECKSUMS_BYTES {
-        return Err("SHA256SUMS response exceeds the 1 MiB safety limit".to_string());
+    let mut stream = resp.bytes_stream();
+    let mut bytes = Vec::new();
+    while let Some(chunk) = stream.next().await {
+        let chunk = chunk.map_err(|e| format!("failed to download checksum data: {e}"))?;
+        if bytes.len().saturating_add(chunk.len()) > MAX_CHECKSUMS_BYTES {
+            return Err("SHA256SUMS response exceeds the 1 MiB safety limit".to_string());
+        }
+        bytes.extend_from_slice(&chunk);
     }
-    String::from_utf8(bytes.to_vec())
+
+    String::from_utf8(bytes)
         .map_err(|e| format!("failed to decode checksum response as UTF-8: {e}"))
 }
 
