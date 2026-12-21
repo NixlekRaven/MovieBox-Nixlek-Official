@@ -225,7 +225,7 @@ mod tests {
             let _ = stream.read(&mut request).await.unwrap();
             stream
                 .write_all(
-                    b"HTTP/1.1 200 OK\r\nContent-Length: 14\r\nConnection: close\r\n\r\nabc123  file.zip",
+                    b"HTTP/1.1 200 OK\r\nContent-Length: 16\r\nConnection: close\r\n\r\nabc123  file.zip",
                 )
                 .await
                 .unwrap();
