@@ -3491,8 +3491,14 @@ mod tests {
                 layout.bottom_area,
                 layout.footer_area,
             ] {
-                assert!(region.x >= area.x, "region starts left of terminal at {width}x{height}");
-                assert!(region.y >= area.y, "region starts above terminal at {width}x{height}");
+                assert!(
+                    region.x >= area.x,
+                    "region starts left of terminal at {width}x{height}"
+                );
+                assert!(
+                    region.y >= area.y,
+                    "region starts above terminal at {width}x{height}"
+                );
                 assert!(
                     region.x.saturating_add(region.width) <= area.x.saturating_add(area.width),
                     "region extends past terminal width at {width}x{height}"
