@@ -763,7 +763,11 @@ impl App {
                     let service = self.service.clone();
                     tokio::spawn(async move {
                         if let Some(img) = service
-                            .fetch_and_decode_cached_poster(crate::cache::POSTER_IMAGE_CACHE_NAMESPACE, &id_clone, &url_clone)
+                            .fetch_and_decode_cached_poster(
+                                crate::cache::POSTER_IMAGE_CACHE_NAMESPACE,
+                                &id_clone,
+                                &url_clone,
+                            )
                             .await
                         {
                             let _ = action_tx.send(Action::PosterSuccess(
@@ -949,7 +953,9 @@ impl App {
                             tokio::spawn(async move {
                                 if let Some(img) = service
                                     .fetch_and_decode_cached_poster(
-                                        crate::cache::POSTER_IMAGE_CACHE_NAMESPACE, &id_clone, &url_clone,
+                                        crate::cache::POSTER_IMAGE_CACHE_NAMESPACE,
+                                        &id_clone,
+                                        &url_clone,
                                     )
                                     .await
                                 {
@@ -1167,7 +1173,9 @@ impl App {
                                     tokio::spawn(async move {
                                         if let Some(img) = service
                                             .fetch_and_decode_cached_poster(
-                                                crate::cache::POSTER_IMAGE_CACHE_NAMESPACE, &id_clone, &url_clone,
+                                                crate::cache::POSTER_IMAGE_CACHE_NAMESPACE,
+                                        &id_clone,
+                                        &url_clone,
                                             )
                                             .await
                                         {
