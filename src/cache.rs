@@ -93,6 +93,13 @@ pub fn set_typed_cache<T: Serialize + ?Sized>(path: &Path, expiry_secs: u64, dat
     let mut file_bytes = Vec::with_capacity(512);
     file_bytes.extend_from_slice(&CACHE_MAGIC);
     if rmp_serde::encode::write(&mut file_bytes, &envelope).is_ok() {
+        if file_bytes.len() as u64 > MAX_TYPED_CACHE_BYTES {
+            log::warn!(
+                "skipping oversized cache entry for {}",
+                crate::logging::sanitize_path(path)
+            );
+            return;
+        }
         if let Err(error) = atomic_write_cache_file(path, &file_bytes) {
             log::warn!(
                 "failed to write cache file {}: {error}",
