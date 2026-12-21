@@ -68,7 +68,10 @@ pub async fn download_file(url: &str, destination: &Path) -> Result<(), String> 
             return Err(format!("download failed with status {status}"));
         }
 
-        if resp.content_length().is_some_and(|size| size > MAX_ARCHIVE_BYTES) {
+        if resp
+            .content_length()
+            .is_some_and(|size| size > MAX_ARCHIVE_BYTES)
+        {
             return Err(format!(
                 "updater archive exceeds the {} MiB safety limit",
                 MAX_ARCHIVE_BYTES / (1024 * 1024)
