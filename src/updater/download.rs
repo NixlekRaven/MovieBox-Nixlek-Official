@@ -2,7 +2,6 @@ use std::path::Path;
 
 use futures::StreamExt;
 use tokio::io::AsyncWriteExt;
-use url::Url;
 
 use super::check::{download_client, http_client, is_allowed_updater_url};
 
