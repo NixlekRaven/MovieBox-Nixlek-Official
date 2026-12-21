@@ -3,6 +3,44 @@ use super::artifact::{Release, ReleaseAsset};
 pub const OWNER: &str = "NixlekRaven";
 pub const REPOSITORY: &str = "MovieBox-Nixlek-Official";
 
+/// Updater requests may only redirect among the trusted GitHub release hosts.
+/// This check is also used by reqwest's redirect callback, before a new
+/// connection is made to the redirect destination.
+pub(crate) fn is_allowed_updater_url(raw: &str) -> bool {
+    let Ok(url) = url::Url::parse(raw) else {
+        return false;
+    };
+    if !url.username().is_empty() || url.password().is_some() {
+        return false;
+    }
+    let Some(host) = url.host_str() else {
+        return false;
+    };
+    match url.scheme() {
+        "https" => matches!(
+            host,
+            "api.github.com"
+                | "github.com"
+                | "release-assets.githubusercontent.com"
+                | "objects.githubusercontent.com"
+        ),
+        "http" => matches!(host, "localhost" | "127.0.0.1" | "[::1]"),
+        _ => false,
+    }
+}
+
+fn updater_redirect_policy() -> reqwest::redirect::Policy {
+    reqwest::redirect::Policy::custom(|attempt| {
+        if attempt.previous().len() >= 5
+            || !is_allowed_updater_url(attempt.url().as_str())
+        {
+            attempt.stop()
+        } else {
+            attempt.follow()
+        }
+    })
+}
+
 pub fn release_tag_url(tag: &str) -> String {
     let tag_clean = tag.trim_start_matches('v');
     format!("https://github.com/{OWNER}/{REPOSITORY}/releases/tag/v{tag_clean}")
@@ -179,6 +217,7 @@ async fn read_error_body_prefix(mut response: reqwest::Response, max_bytes: usiz
 pub(crate) fn http_client() -> Result<reqwest::Client, String> {
     crate::net::http_client_builder()
         .user_agent("MovieBox-Nixlek")
+        .redirect(updater_redirect_policy())
         .timeout(std::time::Duration::from_secs(30))
         .connect_timeout(std::time::Duration::from_secs(10))
         .build()
@@ -188,6 +227,7 @@ pub(crate) fn http_client() -> Result<reqwest::Client, String> {
 pub(crate) fn download_client() -> Result<reqwest::Client, String> {
     crate::net::http_client_builder()
         .user_agent("MovieBox-Nixlek")
+        .redirect(updater_redirect_policy())
         .connect_timeout(std::time::Duration::from_secs(15))
         // Bound the complete archive transfer, including a server that keeps
         // the connection alive while sending data too slowly to finish.
