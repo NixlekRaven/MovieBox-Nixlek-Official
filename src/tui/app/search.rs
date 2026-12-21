@@ -692,7 +692,7 @@ impl App {
                     }
                     if let Ok(Some(bytes)) = tokio::task::spawn_blocking({
                         let key = cache_key.clone();
-                        move || crate::cache::get_namespaced_image_cache("posters", &key)
+                        move || crate::cache::get_namespaced_image_cache(crate::cache::POSTER_IMAGE_CACHE_NAMESPACE, &key)
                     })
                     .await
                     {
@@ -714,7 +714,7 @@ impl App {
                         if let Some(img) = crate::service::decode_poster(bytes.clone()).await {
                             let key = cache_key.clone();
                             let _ = tokio::task::spawn_blocking(move || {
-                                crate::cache::set_namespaced_image_cache("posters", &key, &bytes);
+                                crate::cache::set_namespaced_image_cache(crate::cache::POSTER_IMAGE_CACHE_NAMESPACE, &key, &bytes);
                             })
                             .await;
                             if cancel.load(std::sync::atomic::Ordering::Relaxed) {
@@ -742,7 +742,7 @@ impl App {
                         if let Some(img) = crate::service::decode_poster(bytes.clone()).await {
                             let key = cache_key.clone();
                             let _ = tokio::task::spawn_blocking(move || {
-                                crate::cache::set_namespaced_image_cache("posters", &key, &bytes);
+                                crate::cache::set_namespaced_image_cache(crate::cache::POSTER_IMAGE_CACHE_NAMESPACE, &key, &bytes);
                             })
                             .await;
                             if cancel.load(std::sync::atomic::Ordering::Relaxed) {
