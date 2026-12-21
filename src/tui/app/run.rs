@@ -1978,7 +1978,7 @@ mod tests {
                     terminal.backend().buffer().cell((x, y)).unwrap().symbol(),
                 );
             }
-            paused_rendered.push('\\n');
+            paused_rendered.push('\n');
         }
         assert!(paused_rendered.contains("Download Paused"));
         assert!(paused_rendered.contains("[r] Resume"));
@@ -1995,7 +1995,7 @@ mod tests {
                     terminal.backend().buffer().cell((x, y)).unwrap().symbol(),
                 );
             }
-            completed_rendered.push('\\n');
+            completed_rendered.push('\n');
         }
         assert!(completed_rendered.contains("Download Complete"));
         assert!(completed_rendered.contains("[✓] Done"));
