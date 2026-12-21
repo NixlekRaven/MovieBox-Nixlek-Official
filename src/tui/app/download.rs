@@ -192,7 +192,7 @@ impl App {
                 let result =
                     tokio::time::timeout(std::time::Duration::from_secs(30), sub_req.send()).await;
                 match result {
-                    Ok(Ok(response)) => {
+                    Ok(Ok(mut response)) => {
                         let status = response.status();
                         if !status.is_success() {
                             sender
