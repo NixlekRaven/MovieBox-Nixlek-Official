@@ -1148,7 +1148,11 @@ impl App {
                     if let Some(size) = size_part {
                         metrics.push((
                             size.to_string(),
-                            if modal_active { self.theme.muted } else { self.theme.text },
+                            if modal_active {
+                                self.theme.muted
+                            } else {
+                                self.theme.text
+                            },
                         ));
                     }
                     if let Some(speed) = speed_part {
@@ -1170,7 +1174,11 @@ impl App {
                         };
                         metrics.push((
                             display,
-                            if modal_active { self.theme.muted } else { self.theme.rating },
+                            if modal_active {
+                                self.theme.muted
+                            } else {
+                                self.theme.rating
+                            },
                         ));
                     }
                 }
