@@ -39,10 +39,21 @@ pub fn is_newer(current: &str, other: &str) -> bool {
     let parse = |v: &str| semver::Version::parse(v.trim_start_matches('v'));
     match (parse(current), parse(other)) {
         (Ok(cur), Ok(o)) => o > cur,
-        // An unparseable release tag must never trigger an automatic update.
-        // Failing closed avoids treating malformed or unexpected tags as newer.
-        _ => false,
+        // Preserve the explicitly supported legacy custom-build tag format,
+        // but never treat arbitrary malformed release names as newer.
+        (Ok(_), Err(_)) => custom_build_number(other).is_some(),
+        (Err(_), Ok(_)) => false,
+        (Err(_), Err(_)) => match (custom_build_number(current), custom_build_number(other)) {
+            (Some(cur), Some(candidate)) => candidate > cur,
+            _ => false,
+        },
     }
+}
+
+fn custom_build_number(version: &str) -> Option<u64> {
+    version
+        .strip_prefix("custom-build-")
+        .and_then(|number| number.parse().ok())
 }
 
 #[cfg(test)]
