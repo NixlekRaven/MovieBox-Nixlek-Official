@@ -11,6 +11,8 @@ const CACHE_EXPIRY_SECS: u64 = 24 * 60 * 60;
 const STREAM_CACHE_EXPIRY_SECS: u64 = 2 * 60 * 60;
 const HOMEPAGE_CACHE_EXPIRY_SECS: u64 = 60 * 60;
 pub const CACHE_MAGIC: [u8; 4] = *b"MBC1";
+/// Shared namespace for provider-scoped media artwork bytes.
+pub const POSTER_IMAGE_CACHE_NAMESPACE: &str = "posters";
 
 #[derive(Serialize, Deserialize)]
 pub struct CacheEnvelope<T> {
