@@ -185,5 +185,54 @@ mod tests {
         ] {
             assert!(!is_allowed_updater_url(url), "expected rejected: {url}");
         }
+
+    #[tokio::test]
+    async fn checksum_download_rejects_oversized_stream_without_content_length() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move {
+            let (mut stream, _) = listener.accept().await.unwrap();
+            let mut request = [0u8; 1024];
+            let _ = stream.read(&mut request).await.unwrap();
+
+            let payload = vec![b'x'; MAX_CHECKSUMS_BYTES + 1];
+            let header = format!(
+                "HTTP/1.1 200 OK\\r\\nTransfer-Encoding: chunked\\r\\nConnection: close\\r\\n\\r\\n{:X}\\r\\n",
+                payload.len()
+            );
+            stream.write_all(header.as_bytes()).await.unwrap();
+            stream.write_all(&payload).await.unwrap();
+            stream.write_all(b"\\r\\n0\\r\\n\\r\\n").await.unwrap();
+        });
+
+        let result = download_text(&format!("http://{address}/checksums")).await;
+        assert!(matches!(result, Err(message) if message.contains("1 MiB safety limit")));
+        server.await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn checksum_download_accepts_valid_bounded_text() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move {
+            let (mut stream, _) = listener.accept().await.unwrap();
+            let mut request = [0u8; 1024];
+            let _ = stream.read(&mut request).await.unwrap();
+            stream
+                .write_all(
+                    b"HTTP/1.1 200 OK\\r\\nContent-Length: 14\\r\\nConnection: close\\r\\n\\r\\nabc123  file.zip",
+                )
+                .await
+                .unwrap();
+        });
+
+        let result = download_text(&format!("http://{address}/checksums")).await;
+        assert_eq!(result.unwrap(), "abc123  file.zip");
+        server.await.unwrap();
+    }
     }
 }
