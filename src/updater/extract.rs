@@ -173,22 +173,29 @@ fn extract_zip(
 }
 
 fn validate_and_set_permissions(path: &Path) -> Result<(), String> {
-    let metadata =
-        std::fs::metadata(path).map_err(|e| format!("staged binary metadata error: {e}"))?;
-    if metadata.len() == 0 {
-        return Err("extracted binary is empty".to_string());
-    }
+    let result = (|| {
+        let metadata =
+            std::fs::metadata(path).map_err(|e| format!("staged binary metadata error: {e}"))?;
+        if metadata.len() == 0 {
+            return Err("extracted binary is empty".to_string());
+        }
 
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        let mut perms = metadata.permissions();
-        perms.set_mode(0o755);
-        std::fs::set_permissions(path, perms)
-            .map_err(|e| format!("failed to set executable permissions: {e}"))?;
-    }
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mut perms = metadata.permissions();
+            perms.set_mode(0o755);
+            std::fs::set_permissions(path, perms)
+                .map_err(|e| format!("failed to set executable permissions: {e}"))?;
+        }
 
-    Ok(())
+        Ok(())
+    })();
+
+    if result.is_err() {
+        let _ = std::fs::remove_file(path);
+    }
+    result
 }
 #[cfg(test)]
 mod tests {
@@ -231,6 +238,36 @@ mod tests {
 
         let err = extract_zip(&zip_path, "moviebox-tui.exe", &output_path).unwrap_err();
         assert!(err.contains("not found inside zip"));
+    }
+
+    #[test]
+    fn test_zip_extraction_rejects_path_traversal() {
+        let temp = tempfile::tempdir().unwrap();
+        let zip_path = temp.path().join("traversal.zip");
+        let output_path = temp.path().join("moviebox-tui.exe");
+
+        let file = File::create(&zip_path).unwrap();
+        let mut zip = ZipWriter::new(file);
+        zip.start_file("../moviebox-tui.exe", SimpleFileOptions::default())
+            .unwrap();
+        zip.write_all(b"not-a-binary").unwrap();
+        zip.finish().unwrap();
+
+        let err = extract_zip(&zip_path, "moviebox-tui.exe", &output_path).unwrap_err();
+        assert!(err.contains("path traversal"));
+        assert!(!output_path.exists());
+    }
+
+    #[test]
+    fn test_empty_staged_binary_is_removed_after_validation() {
+        let temp = tempfile::tempdir().unwrap();
+        let output_path = temp.path().join("empty-binary");
+
+        write_staged_binary(&mut &b""[..], &output_path).unwrap();
+        let err = validate_and_set_permissions(&output_path).unwrap_err();
+
+        assert!(err.contains("is empty"));
+        assert!(!output_path.exists());
     }
 
     #[test]
