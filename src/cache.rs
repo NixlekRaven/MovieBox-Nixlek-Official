@@ -190,9 +190,22 @@ fn durable_replace(
     // Some platforms (notably Windows) do not rename over an existing file.
     // Move the old destination aside first, but never delete it until the new
     // file is installed. If installation fails, restore the previous file.
-    if !path.exists() {
+    let destination_type = match fs::symlink_metadata(path) {
+        Ok(metadata) => metadata.file_type(),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            return Err(std::io::Error::other(format!(
+                "atomic replace failed for {}",
+                crate::logging::sanitize_path(path)
+            )));
+        }
+        Err(error) => return Err(error),
+    };
+    // Cache destinations must be files (or symlinks to replace), never
+    // directories. Renaming a directory aside would make a failed write
+    // appear successful and could strand the directory as a backup.
+    if destination_type.is_dir() {
         return Err(std::io::Error::other(format!(
-            "atomic replace failed for {}",
+            "cache destination is a directory: {}",
             crate::logging::sanitize_path(path)
         )));
     }
