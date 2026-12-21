@@ -187,8 +187,13 @@ pub fn cleanup_stale_update_artifacts(current_exe: &Path) {
 
 fn replace_binary_with_backup(staged_path: &Path, current_exe: &Path) -> Result<(), String> {
     let backup_path = current_exe.with_extension("old");
+    // A previous backup may be the only recoverable copy after an interrupted
+    // update. Never delete or overwrite it automatically.
     if backup_path.exists() {
-        let _ = std::fs::remove_file(&backup_path);
+        return Err(format!(
+            "update backup already exists at {}; refusing to overwrite it",
+            backup_path.display()
+        ));
     }
 
     if let Err(e) = std::fs::rename(current_exe, &backup_path) {
@@ -497,6 +502,25 @@ mod tests {
         assert!(!staged.exists());
         assert!(exe.exists());
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+
+    #[test]
+    fn replacement_refuses_to_overwrite_existing_recovery_backup() {
+        let temp = tempfile::tempdir().unwrap();
+        let current = temp.path().join("moviebox-nixlek");
+        let staged = temp.path().join(".moviebox_update_staged");
+        let backup = temp.path().join("moviebox-nixlek.old");
+        std::fs::write(&current, b"current-version").unwrap();
+        std::fs::write(&staged, b"new-version").unwrap();
+        std::fs::write(&backup, b"previous-recovery-copy").unwrap();
+
+        let error = replace_binary_with_backup(&staged, &current).unwrap_err();
+
+        assert!(error.contains("backup already exists"));
+        assert_eq!(std::fs::read(&current).unwrap(), b"current-version");
+        assert_eq!(std::fs::read(&staged).unwrap(), b"new-version");
+        assert_eq!(std::fs::read(&backup).unwrap(), b"previous-recovery-copy");
     }
 
     #[test]
