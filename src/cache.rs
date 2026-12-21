@@ -831,7 +831,10 @@ mod tests {
             .filter_map(Result::ok)
             .filter(|entry| entry.path() != path)
             .collect();
-        assert!(leftovers.is_empty(), "temporary cache files should be cleaned");
+        assert!(
+            leftovers.is_empty(),
+            "temporary cache files should be cleaned"
+        );
 
         let _ = fs::remove_dir_all(&dir);
     }
