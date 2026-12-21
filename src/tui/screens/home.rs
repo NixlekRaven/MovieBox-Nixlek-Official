@@ -132,7 +132,7 @@ fn render_search_poster_placeholder(
             "NO ART".to_string()
         };
         lines.push(Line::from(Span::styled(
-            crate::tui::text::truncate_width(&status, inner.width as usize),
+            crate::tui::text::truncate_width(&status, inner.width as usize).to_string(),
             if modal_active {
                 theme.muted
             } else {
