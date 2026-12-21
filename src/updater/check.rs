@@ -38,8 +38,7 @@ fn is_allowed_updater_redirect_url(raw: &str) -> bool {
 
 fn updater_redirect_policy() -> reqwest::redirect::Policy {
     reqwest::redirect::Policy::custom(|attempt| {
-        if attempt.previous().len() >= 5
-            || !is_allowed_updater_redirect_url(attempt.url().as_str())
+        if attempt.previous().len() >= 5 || !is_allowed_updater_redirect_url(attempt.url().as_str())
         {
             attempt.stop()
         } else {
@@ -142,7 +141,9 @@ mod tests {
         ));
         assert!(!is_allowed_updater_redirect_url("http://127.0.0.1:8080/"));
         assert!(!is_allowed_updater_redirect_url("http://github.com/file"));
-        assert!(!is_allowed_updater_redirect_url("https://evil.example/file"));
+        assert!(!is_allowed_updater_redirect_url(
+            "https://evil.example/file"
+        ));
     }
 
     #[tokio::test]
