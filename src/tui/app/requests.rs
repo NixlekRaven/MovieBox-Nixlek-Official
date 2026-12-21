@@ -658,7 +658,7 @@ impl App {
                         let service = self.service.clone();
                         tokio::spawn(async move {
                             if let Some(img) = service
-                                .fetch_and_decode_cached_poster(prov.cache_key(), &id2, &url)
+                                .fetch_and_decode_cached_poster(crate::cache::POSTER_IMAGE_CACHE_NAMESPACE, &id2, &url)
                                 .await
                             {
                                 tx.send(Action::PosterSuccess(prov, id2, img)).ok();
@@ -763,7 +763,7 @@ impl App {
                     let service = self.service.clone();
                     tokio::spawn(async move {
                         if let Some(img) = service
-                            .fetch_and_decode_cached_poster("posters", &id_clone, &url_clone)
+                            .fetch_and_decode_cached_poster(crate::cache::POSTER_IMAGE_CACHE_NAMESPACE, &id_clone, &url_clone)
                             .await
                         {
                             let _ = action_tx.send(Action::PosterSuccess(
@@ -949,7 +949,7 @@ impl App {
                             tokio::spawn(async move {
                                 if let Some(img) = service
                                     .fetch_and_decode_cached_poster(
-                                        "posters", &id_clone, &url_clone,
+                                        crate::cache::POSTER_IMAGE_CACHE_NAMESPACE, &id_clone, &url_clone,
                                     )
                                     .await
                                 {
@@ -1167,7 +1167,7 @@ impl App {
                                     tokio::spawn(async move {
                                         if let Some(img) = service
                                             .fetch_and_decode_cached_poster(
-                                                "posters", &id_clone, &url_clone,
+                                                crate::cache::POSTER_IMAGE_CACHE_NAMESPACE, &id_clone, &url_clone,
                                             )
                                             .await
                                         {
