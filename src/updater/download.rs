@@ -6,6 +6,9 @@ use url::Url;
 
 use super::check::{download_client, http_client};
 
+const MAX_ARCHIVE_BYTES: u64 = 256 * 1024 * 1024;
+const MAX_CHECKSUMS_BYTES: usize = 1024 * 1024;
+
 fn is_allowed_download_url(raw: &str) -> bool {
     let Ok(url) = Url::parse(raw) else {
         return false;
@@ -65,17 +68,33 @@ pub async fn download_file(url: &str, destination: &Path) -> Result<(), String> 
             return Err(format!("download failed with status {status}"));
         }
 
+        if resp.content_length().is_some_and(|size| size > MAX_ARCHIVE_BYTES) {
+            return Err(format!(
+                "updater archive exceeds the {} MiB safety limit",
+                MAX_ARCHIVE_BYTES / (1024 * 1024)
+            ));
+        }
+
         let mut file = match tokio::fs::File::create(destination).await {
             Ok(f) => f,
             Err(e) => return Err(format!("failed to create temp download file: {e}")),
         };
 
         let mut stream = resp.bytes_stream();
+        let mut downloaded = 0u64;
         let mut write_err = None;
 
         while let Some(chunk_res) = stream.next().await {
             match chunk_res {
                 Ok(chunk) => {
+                    downloaded = downloaded.saturating_add(chunk.len() as u64);
+                    if downloaded > MAX_ARCHIVE_BYTES {
+                        write_err = Some(format!(
+                            "updater archive exceeds the {} MiB safety limit",
+                            MAX_ARCHIVE_BYTES / (1024 * 1024)
+                        ));
+                        break;
+                    }
                     if let Err(e) = file.write_all(&chunk).await {
                         write_err = Some(format!("failed to write download data: {e}"));
                         break;
@@ -90,6 +109,9 @@ pub async fn download_file(url: &str, destination: &Path) -> Result<(), String> 
 
         if let Some(err) = write_err {
             let _ = tokio::fs::remove_file(destination).await;
+            if err.contains("safety limit") {
+                return Err(err);
+            }
             if attempts < max_attempts {
                 log::warn!(
                     "updater download chunk failed (attempt {attempts}/{max_attempts}): {err}; retrying"
@@ -130,10 +152,22 @@ pub async fn download_text(url: &str) -> Result<String, String> {
             resp.status()
         ));
     }
+    if resp
+        .content_length()
+        .is_some_and(|size| size > MAX_CHECKSUMS_BYTES as u64)
+    {
+        return Err("SHA256SUMS response exceeds the 1 MiB safety limit".to_string());
+    }
 
-    resp.text()
+    let bytes = resp
+        .bytes()
         .await
-        .map_err(|e| format!("failed to decode text response: {e}"))
+        .map_err(|e| format!("failed to download checksum data: {e}"))?;
+    if bytes.len() > MAX_CHECKSUMS_BYTES {
+        return Err("SHA256SUMS response exceeds the 1 MiB safety limit".to_string());
+    }
+    String::from_utf8(bytes.to_vec())
+        .map_err(|e| format!("failed to decode checksum response as UTF-8: {e}"))
 }
 
 #[cfg(test)]
