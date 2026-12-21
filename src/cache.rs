@@ -525,20 +525,39 @@ fn get_namespaced_image_path(namespace: &str, id: &str) -> PathBuf {
 }
 
 const IMAGE_CACHE_EXPIRY_SECS: u64 = 30 * 24 * 60 * 60;
+/// Poster downloads are capped at the same size; enforce that cap on disk too.
+const MAX_IMAGE_CACHE_BYTES: u64 = 5 * 1024 * 1024;
 
 fn check_image_file(path: &PathBuf) -> Option<Vec<u8>> {
-    if path.exists() {
-        if let Ok(metadata) = std::fs::metadata(path)
-            && let Ok(modified) = metadata.modified()
-            && let Ok(elapsed) = modified.elapsed()
-            && elapsed.as_secs() > IMAGE_CACHE_EXPIRY_SECS
-        {
-            let _ = std::fs::remove_file(path);
+    use std::io::Read;
+
+    let mut file = fs::File::open(path).ok()?;
+    if let Ok(metadata) = file.metadata() {
+        if metadata.len() > MAX_IMAGE_CACHE_BYTES {
+            let _ = fs::remove_file(path);
             return None;
         }
-        return std::fs::read(path).ok();
+        if let Some(elapsed) = metadata.modified().ok().and_then(|m| m.elapsed().ok()) {
+            if elapsed.as_secs() > IMAGE_CACHE_EXPIRY_SECS {
+                let _ = fs::remove_file(path);
+                return None;
+            }
+        }
     }
-    None
+
+    // Enforce the cap while reading in case file metadata is unavailable or stale.
+    let mut bytes = Vec::new();
+    if file
+        .by_ref()
+        .take(MAX_IMAGE_CACHE_BYTES + 1)
+        .read_to_end(&mut bytes)
+        .is_err()
+        || bytes.len() as u64 > MAX_IMAGE_CACHE_BYTES
+    {
+        let _ = fs::remove_file(path);
+        return None;
+    }
+    Some(bytes)
 }
 
 pub fn get_namespaced_image_cache(namespace: &str, id: &str) -> Option<Vec<u8>> {
@@ -547,6 +566,10 @@ pub fn get_namespaced_image_cache(namespace: &str, id: &str) -> Option<Vec<u8>> 
 }
 
 pub fn set_namespaced_image_cache(namespace: &str, id: &str, bytes: &[u8]) {
+    if bytes.len() as u64 > MAX_IMAGE_CACHE_BYTES {
+        log::warn!("skipping oversized image cache entry ({} bytes)", bytes.len());
+        return;
+    }
     let path = get_namespaced_image_path(namespace, id);
     if let Err(error) = atomic_write_cache_file(&path, bytes) {
         log::warn!(
@@ -769,6 +792,30 @@ mod tests {
         ));
         fs::create_dir_all(&dir).expect("create test dir");
         dir
+    }
+
+    #[test]
+    fn test_image_cache_rejects_oversized_file() {
+        let dir = unique_dir("oversized_image");
+        let path = dir.join("poster.img");
+        let file = fs::File::create(&path).expect("create image cache");
+        file.set_len(MAX_IMAGE_CACHE_BYTES + 1)
+            .expect("make image cache oversized");
+
+        assert_eq!(check_image_file(&path), None);
+        assert!(!path.exists(), "oversized image cache should be discarded");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_image_cache_accepts_within_limit() {
+        let dir = unique_dir("valid_image");
+        let path = dir.join("poster.img");
+        let expected = vec![42_u8; 1024];
+        fs::write(&path, &expected).expect("write image cache");
+
+        assert_eq!(check_image_file(&path), Some(expected));
+        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]
