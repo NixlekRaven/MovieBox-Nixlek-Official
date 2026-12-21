@@ -124,6 +124,36 @@ mod tests {
         assert!(!is_newer("0.1.12", "custom-build-latest"));
         assert!(!is_newer("0.1.12", "custom-build-"));
     }
+
+    #[tokio::test]
+    async fn updater_client_stops_before_following_untrusted_redirects() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move {
+            let (mut stream, _) = listener.accept().await.unwrap();
+            let mut request = [0u8; 1024];
+            let _ = stream.read(&mut request).await.unwrap();
+            stream
+                .write_all(
+                    b"HTTP/1.1 302 Found\\r\\nLocation: https://evil.example/redirect-target\\r\\nContent-Length: 0\\r\\nConnection: close\\r\\n\\r\\n",
+                )
+                .await
+                .unwrap();
+        });
+
+        let response = http_client()
+            .unwrap()
+            .get(format!("http://{address}/release"))
+            .send()
+            .await
+            .unwrap();
+
+        assert_eq!(response.status(), reqwest::StatusCode::FOUND);
+        assert_eq!(response.url().host_str(), Some("127.0.0.1"));
+        server.await.unwrap();
+    }
 }
 
 async fn fetch_release() -> Result<Release, String> {
