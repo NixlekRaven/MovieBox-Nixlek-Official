@@ -263,6 +263,10 @@ fn render_helper_script(staged_path: &Path, current_exe: &Path, pid: u32) -> Str
         r#"    %SystemRoot%\System32\timeout.exe /t 1 /nobreak >NUL"#.to_string(),
         "    goto wait_loop".to_string(),
         ")".to_string(),
+        format!(r#"if exist "{}" ("#, backup_path),
+        r#"    del /f /q "%~f0""#.to_string(),
+        "    exit /b 1".to_string(),
+        ")".to_string(),
         format!(r#"if exist "{}" ("#, current_exe),
         format!(
             r#"    move /y "{}" "{}" >NUL"#,
@@ -446,6 +450,9 @@ mod tests {
             "move /y \"C:\\App\\update dir\\.moviebox_update_staged.exe\" \"C:\\App\\moviebox-nixlek.exe\" >NUL 2>&1"
         ));
         assert!(script.contains(":move_loop"));
+        assert!(script.contains(
+            r#"if exist "C:\\App\\moviebox-nixlek.old" ("#
+        ));
         assert!(script.contains("if %attempts% LSS 10 ("));
         assert!(script.contains(r#"if exist "C:\App\moviebox-nixlek.exe" ("#));
         assert!(
