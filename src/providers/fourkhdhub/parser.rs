@@ -63,9 +63,17 @@ fn image_url_from_node(base: &Url, node: ElementRef<'_>) -> Option<String> {
         let Some(value) = node.value().attr(name) else {
             continue;
         };
-        for candidate in value.split(',').filter_map(|entry| entry.split_whitespace().next()) {
+        let candidates: Vec<&str> = if name.ends_with("srcset") {
+            value
+                .split(',')
+                .filter_map(|entry| entry.split_whitespace().next())
+                .collect()
+        } else {
+            vec![value]
+        };
+        for candidate in candidates {
             let candidate = candidate.trim();
-            if candidate.is_empty() || candidate.starts_with("data:") {
+            if candidate.is_empty() || candidate.to_ascii_lowercase().starts_with("data:") {
                 continue;
             }
             let Ok(url) = base.join(candidate) else {
