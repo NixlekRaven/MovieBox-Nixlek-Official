@@ -1107,15 +1107,7 @@ impl App {
 
                 let compact = status_budget < 34;
                 let mut metrics: Vec<(String, ratatui::style::Style)> = Vec::new();
-                let mut add_size = || {
-                    if let Some(size) = size_part {
-                        metrics.push((
-                            size.to_string(),
-                            if modal_active { self.theme.muted } else { self.theme.text },
-                        ));
-                    }
-                };
-                let mut add_speed = || {
+                if compact {
                     if let Some(speed) = speed_part {
                         metrics.push((
                             speed.to_string(),
@@ -1126,8 +1118,6 @@ impl App {
                             },
                         ));
                     }
-                };
-                let mut add_eta = || {
                     if let Some(eta) = eta_part {
                         let clean = eta.strip_prefix("ETA").unwrap_or(eta).trim();
                         let display = if clean.ends_with("left") || clean.ends_with("remaining") {
@@ -1140,16 +1130,41 @@ impl App {
                             if modal_active { self.theme.muted } else { self.theme.rating },
                         ));
                     }
-                };
-
-                if compact {
-                    add_speed();
-                    add_eta();
-                    add_size();
+                    if let Some(size) = size_part {
+                        metrics.push((
+                            size.to_string(),
+                            if modal_active { self.theme.muted } else { self.theme.text },
+                        ));
+                    }
                 } else {
-                    add_size();
-                    add_speed();
-                    add_eta();
+                    if let Some(size) = size_part {
+                        metrics.push((
+                            size.to_string(),
+                            if modal_active { self.theme.muted } else { self.theme.text },
+                        ));
+                    }
+                    if let Some(speed) = speed_part {
+                        metrics.push((
+                            speed.to_string(),
+                            if modal_active {
+                                self.theme.muted
+                            } else {
+                                self.theme.teal.add_modifier(Modifier::BOLD)
+                            },
+                        ));
+                    }
+                    if let Some(eta) = eta_part {
+                        let clean = eta.strip_prefix("ETA").unwrap_or(eta).trim();
+                        let display = if clean.ends_with("left") || clean.ends_with("remaining") {
+                            clean.to_string()
+                        } else {
+                            format!("{clean} left")
+                        };
+                        metrics.push((
+                            display,
+                            if modal_active { self.theme.muted } else { self.theme.rating },
+                        ));
+                    }
                 }
                 for extra in extra_parts {
                     metrics.push((
