@@ -871,8 +871,43 @@ async fn finalize(
     destination: &Path,
 ) -> Result<(), std::io::Error> {
     if tokio::fs::rename(partial, destination).await.is_err() {
-        let _ = tokio::fs::remove_file(destination).await;
-        tokio::fs::rename(partial, destination).await?;
+        // Windows generally cannot rename over an existing file. Preserve the
+        // previous download until the new partial file has been installed.
+        let destination_type = match tokio::fs::symlink_metadata(destination).await {
+            Ok(metadata) => metadata.file_type(),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Err(error),
+            Err(error) => return Err(error),
+        };
+        if destination_type.is_dir() {
+            return Err(std::io::Error::other(
+                "download destination is a directory",
+            ));
+        }
+
+        let stamp = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_nanos();
+        let backup = sidecar_path(
+            destination,
+            &format!("backup-{}-{stamp}", std::process::id()),
+        );
+        tokio::fs::rename(destination, &backup).await?;
+
+        match tokio::fs::rename(partial, destination).await {
+            Ok(()) => {
+                let _ = tokio::fs::remove_file(&backup).await;
+            }
+            Err(replace_error) => {
+                if let Err(restore_error) = tokio::fs::rename(&backup, destination).await {
+                    return Err(std::io::Error::other(format!(
+                        "download replacement failed: {replace_error}; previous file remains at {}: {restore_error}",
+                        backup.display()
+                    )));
+                }
+                return Err(replace_error);
+            }
+        }
     }
     let _ = tokio::fs::remove_file(metadata).await;
     Ok(())
@@ -1394,5 +1429,62 @@ mod tests {
         assert_eq!(meta.len(), 5 * 1024 * 1024);
 
         let _ = tokio::fs::remove_dir_all(&temp_dir).await;
+    } 
+    #[tokio::test]
+    async fn finalize_restores_existing_download_when_install_fails() {
+        let temp = tempfile::tempdir().unwrap();
+        let destination = temp.path().join("movie.mp4");
+        let missing_partial = temp.path().join("missing.part");
+        let metadata = temp.path().join("movie.meta");
+        tokio::fs::write(&destination, b"previous-download")
+            .await
+            .unwrap();
+
+        let result = finalize(&missing_partial, &metadata, &destination).await;
+
+        assert!(result.is_err());
+        assert_eq!(
+            tokio::fs::read(&destination).await.unwrap(),
+            b"previous-download"
+        );
+        let mut entries = tokio::fs::read_dir(temp.path()).await.unwrap();
+        let mut names = Vec::new();
+        while let Some(entry) = entries.next_entry().await.unwrap() {
+            names.push(entry.file_name());
+        }
+        assert_eq!(names.len(), 1, "rollback should not leave a backup artifact");
     }
+
+    #[tokio::test]
+    async fn finalize_replaces_existing_download_without_leaving_backup() {
+        let temp = tempfile::tempdir().unwrap();
+        let destination = temp.path().join("movie.mp4");
+        let partial = temp.path().join("movie.mp4.part");
+        let metadata = temp.path().join("movie.meta");
+        tokio::fs::write(&destination, b"old-download")
+            .await
+            .unwrap();
+        tokio::fs::write(&partial, b"new-download")
+            .await
+            .unwrap();
+        tokio::fs::write(&metadata, b"resume-state")
+            .await
+            .unwrap();
+
+        finalize(&partial, &metadata, &destination).await.unwrap();
+
+        assert_eq!(
+            tokio::fs::read(&destination).await.unwrap(),
+            b"new-download"
+        );
+        assert!(!partial.exists());
+        assert!(!metadata.exists());
+        let mut entries = tokio::fs::read_dir(temp.path()).await.unwrap();
+        let mut count = 0;
+        while entries.next_entry().await.unwrap().is_some() {
+            count += 1;
+        }
+        assert_eq!(count, 1, "successful replacement should clean its backup");
+    }
+
 }
