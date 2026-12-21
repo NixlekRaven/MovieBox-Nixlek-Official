@@ -160,12 +160,8 @@ pub fn atomic_write_cache_file(path: &std::path::Path, bytes: &[u8]) -> std::io:
         .unwrap_or_default()
         .as_nanos();
     let temporary = path.with_extension(format!("tmp-{}-{stamp}", std::process::id()));
-    fs::write(&temporary, bytes)?;
-    if fs::rename(&temporary, path).is_ok() {
-        return Ok(());
-    }
-    let _ = fs::remove_file(path);
-    match fs::rename(&temporary, path) {
+    write_durable(&temporary, bytes)?;
+    match durable_replace(&temporary, path, &format!("{stamp}-cache")) {
         Ok(()) => Ok(()),
         Err(error) => {
             let _ = fs::remove_file(&temporary);
@@ -815,6 +811,25 @@ mod tests {
         fs::write(&path, &expected).expect("write image cache");
 
         assert_eq!(check_image_file(&path), Some(expected));
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_atomic_cache_write_replaces_existing_file() {
+        let dir = unique_dir("atomic_cache_replace");
+        let path = dir.join("entry.cache");
+
+        atomic_write_cache_file(&path, b"first").expect("write initial cache");
+        atomic_write_cache_file(&path, b"replacement").expect("replace cache");
+
+        assert_eq!(fs::read(&path).expect("read replacement"), b"replacement");
+        let leftovers: Vec<_> = fs::read_dir(&dir)
+            .expect("read cache directory")
+            .filter_map(Result::ok)
+            .filter(|entry| entry.path() != path)
+            .collect();
+        assert!(leftovers.is_empty(), "temporary cache files should be cleaned");
+
         let _ = fs::remove_dir_all(&dir);
     }
 
