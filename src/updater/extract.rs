@@ -1,9 +1,11 @@
 use std::fs::File;
-use std::io::{Read, Write};
+use std::io::{self, Read, Write};
 use std::path::Path;
 
 use flate2::read::GzDecoder;
 use tar::Archive;
+
+const MAX_EXTRACTED_BINARY_BYTES: u64 = 128 * 1024 * 1024;
 
 pub fn extract_binary(
     archive_path: &Path,
@@ -43,6 +45,36 @@ fn validate_relative_path(path: &Path) -> Result<(), String> {
     Ok(())
 }
 
+fn write_staged_binary<R: Read>(reader: &mut R, output_path: &Path) -> Result<(), String> {
+    let mut out = File::create(output_path)
+        .map_err(|e| format!("failed to create staged binary: {e}"))?;
+
+    let result = (|| {
+        let copied = io::copy(
+            &mut reader.take(MAX_EXTRACTED_BINARY_BYTES + 1),
+            &mut out,
+        )
+        .map_err(|e| format!("failed to extract staged binary: {e}"))?;
+
+        if copied > MAX_EXTRACTED_BINARY_BYTES {
+            return Err(format!(
+                "extracted binary exceeds the {} MiB safety limit",
+                MAX_EXTRACTED_BINARY_BYTES / (1024 * 1024)
+            ));
+        }
+
+        out.flush()
+            .map_err(|e| format!("failed to flush staged binary: {e}"))?;
+        Ok(())
+    })();
+
+    drop(out);
+    if result.is_err() {
+        let _ = std::fs::remove_file(output_path);
+    }
+    result
+}
+
 fn extract_tar_gz(
     archive_path: &Path,
     expected_binary_name: &str,
@@ -70,13 +102,14 @@ fn extract_tar_gz(
             .file_name()
             .and_then(|n| n.to_str())
             .unwrap_or("");
-        if filename == expected_binary_name {
-            let mut out = File::create(output_staged_path)
-                .map_err(|e| format!("failed to create staged binary: {e}"))?;
-            std::io::copy(&mut entry, &mut out)
-                .map_err(|e| format!("failed to write staged binary: {e}"))?;
-            out.flush()
-                .map_err(|e| format!("failed to flush staged binary: {e}"))?;
+        if filename == expected_binary_name && entry.header().entry_type().is_file() {
+            if entry.size() > MAX_EXTRACTED_BINARY_BYTES {
+                return Err(format!(
+                    "extracted binary exceeds the {} MiB safety limit",
+                    MAX_EXTRACTED_BINARY_BYTES / (1024 * 1024)
+                ));
+            }
+            write_staged_binary(&mut entry, output_staged_path)?;
             found = true;
             break;
         }
@@ -120,15 +153,13 @@ fn extract_zip(
             .and_then(|n| n.to_str())
             .unwrap_or("");
         if filename == expected_binary_name {
-            let mut out = File::create(output_staged_path)
-                .map_err(|e| format!("failed to create staged binary: {e}"))?;
-            let mut buffer = Vec::new();
-            file.read_to_end(&mut buffer)
-                .map_err(|e| format!("failed to read zip entry data: {e}"))?;
-            out.write_all(&buffer)
-                .map_err(|e| format!("failed to write staged binary: {e}"))?;
-            out.flush()
-                .map_err(|e| format!("failed to flush staged binary: {e}"))?;
+            if file.size() > MAX_EXTRACTED_BINARY_BYTES {
+                return Err(format!(
+                    "extracted binary exceeds the {} MiB safety limit",
+                    MAX_EXTRACTED_BINARY_BYTES / (1024 * 1024)
+                ));
+            }
+            write_staged_binary(&mut file, output_staged_path)?;
             found = true;
             break;
         }
@@ -203,5 +234,16 @@ mod tests {
 
         let err = extract_zip(&zip_path, "moviebox-tui.exe", &output_path).unwrap_err();
         assert!(err.contains("not found inside zip"));
+    }
+
+    #[test]
+    fn test_staged_binary_extraction_is_size_limited_and_cleans_partial_file() {
+        let temp = tempfile::tempdir().unwrap();
+        let output_path = temp.path().join("staged-binary");
+        let oversized = vec![0u8; (MAX_EXTRACTED_BINARY_BYTES + 1) as usize];
+
+        let err = write_staged_binary(&mut oversized.as_slice(), &output_path).unwrap_err();
+        assert!(err.contains("safety limit"));
+        assert!(!output_path.exists());
     }
 }
