@@ -103,7 +103,9 @@ async fn fetch_release() -> Result<Release, String> {
         return Err(format!("GitHub API rate limited ({status})"));
     }
     if !status.is_success() {
-        let body = resp.text().await.unwrap_or_default();
+        // Error responses are diagnostic only; never buffer an unbounded body
+        // from a remote endpoint just to include it in an update-check error.
+        let body = read_error_body_prefix(resp, 16 * 1024).await;
         return Err(format!("GitHub API {status}: {body}"));
     }
 
@@ -156,6 +158,27 @@ async fn fetch_latest_tag() -> Result<String, String> {
     }
     Ok(tag.to_string())
 }
+async fn read_error_body_prefix(
+    mut response: reqwest::Response,
+    max_bytes: usize,
+) -> String {
+    let mut bytes = Vec::with_capacity(max_bytes.min(4 * 1024));
+    while bytes.len() < max_bytes {
+        let chunk = match response.chunk().await {
+            Ok(Some(chunk)) => chunk,
+            Ok(None) | Err(_) => break,
+        };
+        let remaining = max_bytes - bytes.len();
+        bytes.extend_from_slice(&chunk[..chunk.len().min(remaining)]);
+    }
+
+    let mut body = String::from_utf8_lossy(&bytes).into_owned();
+    if bytes.len() == max_bytes {
+        body.push_str("…(truncated)");
+    }
+    body
+}
+
 pub(crate) fn http_client() -> Result<reqwest::Client, String> {
     crate::net::http_client_builder()
         .user_agent("MovieBox-Nixlek")
