@@ -217,8 +217,13 @@ impl App {
                                 let mut bytes = Vec::new();
                                 let mut too_large = false;
                                 loop {
-                                    match response.chunk().await {
-                                        Ok(Some(chunk)) => {
+                                    match tokio::time::timeout(
+                                        std::time::Duration::from_secs(30),
+                                        response.chunk(),
+                                    )
+                                    .await
+                                    {
+                                        Ok(Ok(Some(chunk))) => {
                                             if bytes.len().saturating_add(chunk.len())
                                                 > MAX_SUBTITLE_BYTES
                                             {
@@ -227,11 +232,22 @@ impl App {
                                             }
                                             bytes.extend_from_slice(&chunk);
                                         }
-                                        Ok(None) => break,
-                                        Err(_) => {
+                                        Ok(Ok(None)) => break,
+                                        Ok(Err(_)) => {
                                             sender
                                                 .send(Action::SetStatus(
                                                     "Warning: Subtitle read interrupted."
+                                                        .to_string(),
+                                                ))
+                                                .ok();
+                                            bytes.clear();
+                                            too_large = true;
+                                            break;
+                                        }
+                                        Err(_) => {
+                                            sender
+                                                .send(Action::SetStatus(
+                                                    "Warning: Subtitle download stalled."
                                                         .to_string(),
                                                 ))
                                                 .ok();
