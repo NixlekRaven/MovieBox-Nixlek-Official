@@ -186,31 +186,38 @@ fn durable_replace(
         sync_parent_dir(path);
         return Ok(());
     }
-    let _ = fs::remove_file(path);
-    if fs::rename(temporary, path).is_ok() {
-        sync_parent_dir(path);
-        return Ok(());
+
+    // Some platforms (notably Windows) do not rename over an existing file.
+    // Move the old destination aside first, but never delete it until the new
+    // file is installed. If installation fails, restore the previous file.
+    if !path.exists() {
+        return Err(std::io::Error::other(format!(
+            "atomic replace failed for {}",
+            crate::logging::sanitize_path(path)
+        )));
     }
-    let copy_target = path.with_extension(format!("tmp-{}-{suffix}", std::process::id()));
-    let outcome = fs::copy(temporary, &copy_target)
-        .and_then(|_| {
-            let file = fs::File::open(&copy_target)?;
-            file.sync_all()
-        })
-        .and_then(|_| {
-            let _ = fs::remove_file(path);
-            fs::rename(&copy_target, path)
-        });
-    let _ = fs::remove_file(&copy_target);
-    match outcome {
+
+    let backup = path.with_extension(format!("bak-{}-{suffix}", std::process::id()));
+    fs::rename(path, &backup)?;
+
+    match fs::rename(temporary, path) {
         Ok(()) => {
+            sync_parent_dir(path);
+            let _ = fs::remove_file(&backup);
             sync_parent_dir(path);
             Ok(())
         }
-        Err(_) => Err(std::io::Error::other(format!(
-            "atomic replace failed for {}",
-            crate::logging::sanitize_path(path)
-        ))),
+        Err(replace_error) => match fs::rename(&backup, path) {
+            Ok(()) => {
+                sync_parent_dir(path);
+                Err(replace_error)
+            }
+            Err(restore_error) => Err(std::io::Error::other(format!(
+                "atomic replace failed for {}; previous file remains at {}: {restore_error}",
+                crate::logging::sanitize_path(path),
+                crate::logging::sanitize_path(&backup)
+            ))),
+        },
     }
 }
 
@@ -836,6 +843,32 @@ mod tests {
             "temporary cache files should be cleaned"
         );
 
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn failed_replace_restores_existing_file() {
+        let dir = unique_dir("restore_existing");
+        let destination = dir.join("entry.cache");
+        let missing_temporary = dir.join("missing.tmp");
+        fs::write(&destination, b"known-good").expect("write existing cache");
+
+        let result = durable_replace(&missing_temporary, &destination, "rollback-test");
+
+        assert!(result.is_err());
+        assert_eq!(
+            fs::read(&destination).expect("read restored cache"),
+            b"known-good"
+        );
+        let leftovers: Vec<_> = fs::read_dir(&dir)
+            .expect("read cache directory")
+            .flatten()
+            .filter(|entry| entry.path() != destination)
+            .collect();
+        assert!(
+            leftovers.is_empty(),
+            "failed replacement should restore the original without leaving a backup"
+        );
         let _ = fs::remove_dir_all(&dir);
     }
 
