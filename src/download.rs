@@ -245,7 +245,7 @@ where
                     .get(CONTENT_RANGE)
                     .and_then(|value| value.to_str().ok())
                     .and_then(|cr| parse_content_range(cr).ok())
-                    .and_then(|(_, t)| t)
+                    .and_then(|(_, _, t)| t)
             } else {
                 response.content_length()
             };
@@ -301,10 +301,18 @@ where
                 .get(CONTENT_RANGE)
                 .and_then(|value| value.to_str().ok())
                 .ok_or_else(|| DownloadError::InvalidRange("Content-Range missing".into()))?;
-            let (start, total) = parse_content_range(content_range)?;
+            let (start, end, total) = parse_content_range(content_range)?;
             if start != offset {
                 return Err(DownloadError::InvalidRange(format!(
                     "requested byte {offset}, received {start}"
+                )));
+            }
+            if let Some(total) = total
+                && end != total.saturating_sub(1)
+            {
+                return Err(DownloadError::InvalidRange(format!(
+                    "expected range to end at {}, received {end}",
+                    total.saturating_sub(1)
                 )));
             }
             total
@@ -659,8 +667,8 @@ async fn download_segment(
             .get(CONTENT_RANGE)
             .and_then(|value| value.to_str().ok())
             .ok_or_else(|| DownloadError::InvalidRange("Content-Range missing".into()))?;
-        let (received_start, received_total) = parse_content_range(content_range)?;
-        if received_start != requested_start || received_total != Some(total) {
+        let (received_start, received_end, received_total) = parse_content_range(content_range)?;
+        if received_start != requested_start || received_end != end || received_total != Some(total) {
             return Err(DownloadError::InvalidRange(format!(
                 "worker requested {requested_start}-{end}/{total}, received {content_range}"
             )));
@@ -799,29 +807,37 @@ fn metadata_matches(previous: &ResumeMetadata, current: &ResumeMetadata) -> bool
     }
 }
 
-fn parse_content_range(value: &str) -> Result<(u64, Option<u64>), DownloadError> {
+fn parse_content_range(value: &str) -> Result<(u64, u64, Option<u64>), DownloadError> {
     let value = value
         .strip_prefix("bytes ")
         .ok_or_else(|| DownloadError::InvalidRange(value.into()))?;
     let (range, total) = value
         .split_once('/')
         .ok_or_else(|| DownloadError::InvalidRange(value.into()))?;
-    let (start, _) = range
+    let (start, end) = range
         .split_once('-')
         .ok_or_else(|| DownloadError::InvalidRange(value.into()))?;
     let start = start
         .parse()
         .map_err(|_| DownloadError::InvalidRange(value.into()))?;
+    let end = end
+        .parse()
+        .map_err(|_| DownloadError::InvalidRange(value.into()))?;
+    if end < start {
+        return Err(DownloadError::InvalidRange(value.into()));
+    }
     let total = if total == "*" {
         None
     } else {
-        Some(
-            total
-                .parse()
-                .map_err(|_| DownloadError::InvalidRange(value.into()))?,
-        )
+        let total = total
+            .parse()
+            .map_err(|_| DownloadError::InvalidRange(value.into()))?;
+        if total == 0 || end >= total {
+            return Err(DownloadError::InvalidRange(value.into()));
+        }
+        Some(total)
     };
-    Ok((start, total))
+    Ok((start, end, total))
 }
 
 fn sidecar_path(destination: &Path, suffix: &str) -> PathBuf {
@@ -896,19 +912,20 @@ mod tests {
 
     #[test]
     fn test_parse_content_range_valid() {
-        let (start, total) = parse_content_range("bytes 0-1023/2048").unwrap();
-        assert_eq!(start, 0);
-        assert_eq!(total, Some(2048));
+        let (start, end, total) = parse_content_range("bytes 0-1023/2048").unwrap();
+        assert_eq!((start, end, total), (0, 1023, Some(2048)));
 
-        let (start, total) = parse_content_range("bytes 500-999/*").unwrap();
-        assert_eq!(start, 500);
-        assert_eq!(total, None);
+        let (start, end, total) = parse_content_range("bytes 500-999/*").unwrap();
+        assert_eq!((start, end, total), (500, 999, None));
     }
 
     #[test]
     fn test_parse_content_range_invalid() {
         assert!(parse_content_range("invalid range").is_err());
         assert!(parse_content_range("bytes invalid").is_err());
+        assert!(parse_content_range("bytes 10-9/20").is_err());
+        assert!(parse_content_range("bytes 0-20/20").is_err());
+        assert!(parse_content_range("bytes 0-0/0").is_err());
     }
 
     #[test]
