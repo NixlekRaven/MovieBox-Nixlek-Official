@@ -3469,6 +3469,43 @@ mod tests {
     }
 
     #[test]
+    fn test_details_layout_regions_stay_inside_tiny_and_resized_terminals() {
+        for (width, height) in [
+            (1, 1),
+            (20, 5),
+            (40, 12),
+            (59, 21),
+            (60, 22),
+            (84, 24),
+            (85, 24),
+            (114, 30),
+            (115, 30),
+            (160, 50),
+        ] {
+            let area = Rect::new(7, 3, width, height);
+            let layout = details_screen_layout(area, None);
+            for region in [
+                layout.header_area,
+                layout.synopsis_area,
+                layout.workflow_area,
+                layout.bottom_area,
+                layout.footer_area,
+            ] {
+                assert!(region.x >= area.x, "region starts left of terminal at {width}x{height}");
+                assert!(region.y >= area.y, "region starts above terminal at {width}x{height}");
+                assert!(
+                    region.x.saturating_add(region.width) <= area.x.saturating_add(area.width),
+                    "region extends past terminal width at {width}x{height}"
+                );
+                assert!(
+                    region.y.saturating_add(region.height) <= area.y.saturating_add(area.height),
+                    "region extends past terminal height at {width}x{height}"
+                );
+            }
+        }
+    }
+
+    #[test]
     fn test_stream_table_deduplication() {
         assert_eq!(
             clean_stream_release_title("Pilot S01E01 Multi-Res hevc"),
