@@ -102,7 +102,7 @@ fn custom_build_number(version: &str) -> Option<u64> {
 
 #[cfg(test)]
 mod tests {
-    use super::is_newer;
+    use super::{http_client, is_allowed_updater_redirect_url, is_newer};
 
     #[test]
     fn compares_semantic_versions_and_prereleases() {
