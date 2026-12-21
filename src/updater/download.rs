@@ -20,9 +20,7 @@ fn is_allowed_download_url(raw: &str) -> bool {
     match url.scheme() {
         "https" => matches!(
             host,
-            "github.com"
-                | "release-assets.githubusercontent.com"
-                | "objects.githubusercontent.com"
+            "github.com" | "release-assets.githubusercontent.com" | "objects.githubusercontent.com"
         ),
         "http" => matches!(host, "localhost" | "127.0.0.1" | "[::1]"),
         _ => false,
@@ -137,7 +135,6 @@ pub async fn download_text(url: &str) -> Result<String, String> {
         .await
         .map_err(|e| format!("failed to decode text response: {e}"))
 }
-
 
 #[cfg(test)]
 mod tests {
