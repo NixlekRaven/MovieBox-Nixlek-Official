@@ -76,6 +76,16 @@ mod tests {
         assert!(!is_newer("invalid", "0.2.0"));
         assert!(!is_newer("invalid", "also-invalid"));
     }
+
+    #[test]
+    fn supports_only_numeric_legacy_custom_build_tags() {
+        assert!(is_newer("0.1.12", "custom-build-1"));
+        assert!(is_newer("custom-build-1", "custom-build-2"));
+        assert!(!is_newer("custom-build-2", "custom-build-1"));
+        assert!(!is_newer("custom-build-1", "custom-build-1"));
+        assert!(!is_newer("0.1.12", "custom-build-latest"));
+        assert!(!is_newer("0.1.12", "custom-build-"));
+    }
 }
 
 async fn fetch_release() -> Result<Release, String> {
