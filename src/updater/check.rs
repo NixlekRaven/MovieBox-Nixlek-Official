@@ -158,10 +158,7 @@ async fn fetch_latest_tag() -> Result<String, String> {
     }
     Ok(tag.to_string())
 }
-async fn read_error_body_prefix(
-    mut response: reqwest::Response,
-    max_bytes: usize,
-) -> String {
+async fn read_error_body_prefix(mut response: reqwest::Response, max_bytes: usize) -> String {
     let mut bytes = Vec::with_capacity(max_bytes.min(4 * 1024));
     while bytes.len() < max_bytes {
         let chunk = match response.chunk().await {
