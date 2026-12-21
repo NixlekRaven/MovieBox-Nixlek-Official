@@ -1964,6 +1964,42 @@ mod tests {
         assert!(rendered.contains("Resuming..."));
         assert!(rendered.contains("Preparing"));
         assert!(rendered.contains("Test Movie"));
+
+        app.state.download_status = Some("Paused".to_string());
+        app.state.download_queue_total = 3;
+        app.state.download_queue.push_back((1, 2));
+        app.state.download_queue.push_back((1, 3));
+        terminal.draw(|frame| app.draw(frame)).unwrap();
+
+        let mut paused_rendered = String::new();
+        for y in 0..24 {
+            for x in 0..100 {
+                paused_rendered.push_str(
+                    terminal.backend().buffer().cell((x, y)).unwrap().symbol(),
+                );
+            }
+            paused_rendered.push('\\n');
+        }
+        assert!(paused_rendered.contains("Download Paused"));
+        assert!(paused_rendered.contains("[r] Resume"));
+        assert!(paused_rendered.contains("S01E01 (1/3)"));
+
+        app.state.download_status = Some("Completed".to_string());
+        app.state.download_progress = Some(100.0);
+        terminal.draw(|frame| app.draw(frame)).unwrap();
+
+        let mut completed_rendered = String::new();
+        for y in 0..24 {
+            for x in 0..100 {
+                completed_rendered.push_str(
+                    terminal.backend().buffer().cell((x, y)).unwrap().symbol(),
+                );
+            }
+            completed_rendered.push('\\n');
+        }
+        assert!(completed_rendered.contains("Download Complete"));
+        assert!(completed_rendered.contains("[✓] Done"));
+        assert!(!completed_rendered.contains("[x] Cancel"));
     }
 
     #[test]
