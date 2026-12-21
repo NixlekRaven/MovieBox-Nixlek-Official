@@ -48,17 +48,33 @@ pub fn render_poster_placeholder(
     if is_in_flight {
         let dots = match (tick / 4) % 4 {
             0 => {
-                if basic_terminal { "." } else { "·" }
+                if basic_terminal {
+                    "."
+                } else {
+                    "·"
+                }
             }
             1 => {
-                if basic_terminal { ".." } else { "··" }
+                if basic_terminal {
+                    ".."
+                } else {
+                    "··"
+                }
             }
             2 => {
-                if basic_terminal { "..." } else { "···" }
+                if basic_terminal {
+                    "..."
+                } else {
+                    "···"
+                }
             }
             _ => {
-                if basic_terminal { "...." } else { "····" }
-            },
+                if basic_terminal {
+                    "...."
+                } else {
+                    "····"
+                }
+            }
         };
         let label = if inner.width >= 8 {
             format!("LOADING{dots}")
