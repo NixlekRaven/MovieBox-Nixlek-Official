@@ -1075,55 +1075,49 @@ impl App {
 
         let status_budget = available_for_rest.saturating_sub(bar_width + 2);
         if status_budget >= 6 {
-            let truncated_status = crate::tui::text::truncate_width(status_str, status_budget);
-            if truncated_status.contains(" | ") {
-                let parts: Vec<&str> = truncated_status.split(" | ").collect();
+            if status_str.contains(" | ") {
                 let mut size_part = None;
                 let mut speed_part = None;
                 let mut eta_part = None;
                 let mut extra_parts = Vec::new();
 
-                for part in parts {
-                    let p = part.trim();
-                    if p.starts_with("ETA") {
-                        eta_part = Some(p);
-                    } else if p.contains("/s") {
-                        speed_part = Some(p);
-                    } else if p.ends_with("B")
-                        || p.ends_with("MB")
-                        || p.ends_with("GB")
-                        || p.ends_with("MiB")
-                        || p.ends_with("GiB")
-                        || p.ends_with("KB")
-                        || p.ends_with("KiB")
+                for part in status_str.split(" | ") {
+                    let part = part.trim();
+                    if part.starts_with("ETA") {
+                        eta_part = Some(part);
+                    } else if part.contains("/s") {
+                        speed_part = Some(part);
+                    } else if part.ends_with("B")
+                        || part.ends_with("MB")
+                        || part.ends_with("GB")
+                        || part.ends_with("MiB")
+                        || part.ends_with("GiB")
+                        || part.ends_with("KB")
+                        || part.ends_with("KiB")
                     {
                         if size_part.is_none() {
-                            size_part = Some(p);
+                            size_part = Some(part);
                         } else {
-                            extra_parts.push(p);
+                            extra_parts.push(part);
                         }
                     } else {
-                        extra_parts.push(p);
+                        extra_parts.push(part);
                     }
                 }
 
-                if let Some(size) = size_part {
-                    row_spans.push(Span::styled(
-                        size.to_string(),
-                        if modal_active {
-                            self.theme.muted
-                        } else {
-                            self.theme.text
-                        },
-                    ));
-                }
-
-                if speed_part.is_some() || eta_part.is_some() {
-                    if size_part.is_some() {
-                        row_spans.push(Span::raw("    "));
+                let compact = status_budget < 34;
+                let mut metrics: Vec<(String, ratatui::style::Style)> = Vec::new();
+                let mut add_size = || {
+                    if let Some(size) = size_part {
+                        metrics.push((
+                            size.to_string(),
+                            if modal_active { self.theme.muted } else { self.theme.text },
+                        ));
                     }
+                };
+                let mut add_speed = || {
                     if let Some(speed) = speed_part {
-                        row_spans.push(Span::styled(
+                        metrics.push((
                             speed.to_string(),
                             if modal_active {
                                 self.theme.muted
@@ -1132,49 +1126,54 @@ impl App {
                             },
                         ));
                     }
+                };
+                let mut add_eta = || {
                     if let Some(eta) = eta_part {
-                        if speed_part.is_some() {
-                            row_spans.push(Span::styled(
-                                " ~ ",
-                                if modal_active {
-                                    self.theme.muted
-                                } else {
-                                    self.theme.surface1
-                                },
-                            ));
-                        }
-                        let eta_clean = eta.strip_prefix("ETA").unwrap_or(eta).trim();
-                        let eta_display =
-                            if eta_clean.ends_with("left") || eta_clean.ends_with("remaining") {
-                                eta_clean.to_string()
-                            } else {
-                                format!("{eta_clean} left")
-                            };
-                        row_spans.push(Span::styled(
-                            eta_display,
-                            if modal_active {
-                                self.theme.muted
-                            } else {
-                                self.theme.rating
-                            },
+                        let clean = eta.strip_prefix("ETA").unwrap_or(eta).trim();
+                        let display = if clean.ends_with("left") || clean.ends_with("remaining") {
+                            clean.to_string()
+                        } else {
+                            format!("{clean} left")
+                        };
+                        metrics.push((
+                            display,
+                            if modal_active { self.theme.muted } else { self.theme.rating },
                         ));
                     }
+                };
+
+                if compact {
+                    add_speed();
+                    add_eta();
+                    add_size();
+                } else {
+                    add_size();
+                    add_speed();
+                    add_eta();
+                }
+                for extra in extra_parts {
+                    metrics.push((
+                        extra.to_string(),
+                        if modal_active { self.theme.muted } else { self.theme.subtext1 },
+                    ));
                 }
 
-                for extra in extra_parts {
-                    row_spans.push(Span::raw("   "));
-                    row_spans.push(Span::styled(
-                        extra.to_string(),
-                        if modal_active {
-                            self.theme.muted
-                        } else {
-                            self.theme.subtext1
-                        },
-                    ));
+                let mut used = 0usize;
+                for (label, style) in metrics {
+                    let separator = if used == 0 { "" } else { "  " };
+                    let required = separator.len() + label.chars().count();
+                    if used + required > status_budget {
+                        continue;
+                    }
+                    if !separator.is_empty() {
+                        row_spans.push(Span::raw(separator));
+                    }
+                    used += required;
+                    row_spans.push(Span::styled(label, style));
                 }
             } else {
                 row_spans.push(Span::styled(
-                    truncated_status,
+                    crate::tui::text::truncate_width(status_str, status_budget),
                     if modal_active {
                         self.theme.muted
                     } else {
@@ -1183,6 +1182,7 @@ impl App {
                 ));
             }
         }
+
         let title = self
             .state
             .download_title
