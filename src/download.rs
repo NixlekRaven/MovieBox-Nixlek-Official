@@ -668,7 +668,8 @@ async fn download_segment(
             .and_then(|value| value.to_str().ok())
             .ok_or_else(|| DownloadError::InvalidRange("Content-Range missing".into()))?;
         let (received_start, received_end, received_total) = parse_content_range(content_range)?;
-        if received_start != requested_start || received_end != end || received_total != Some(total) {
+        if received_start != requested_start || received_end != end || received_total != Some(total)
+        {
             return Err(DownloadError::InvalidRange(format!(
                 "worker requested {requested_start}-{end}/{total}, received {content_range}"
             )));
