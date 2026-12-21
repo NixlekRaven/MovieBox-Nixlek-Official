@@ -509,7 +509,6 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-
     #[test]
     fn replacement_refuses_to_overwrite_existing_recovery_backup() {
         let temp = tempfile::tempdir().unwrap();
