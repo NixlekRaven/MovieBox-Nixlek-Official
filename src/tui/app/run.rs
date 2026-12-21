@@ -2019,7 +2019,7 @@ mod tests {
             }
             completed_rendered.push('\n');
         }
-        assert!(completed_rendered.contains("Download Complete"));
+        assert!(completed_rendered.contains("[DONE]"));
         assert!(completed_rendered.contains("[✓] Done"));
         assert!(!completed_rendered.contains("[x] Cancel"));
     }
