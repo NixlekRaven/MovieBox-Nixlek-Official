@@ -10,6 +10,9 @@ use std::path::{Path, PathBuf};
 const CACHE_EXPIRY_SECS: u64 = 24 * 60 * 60;
 const STREAM_CACHE_EXPIRY_SECS: u64 = 2 * 60 * 60;
 const HOMEPAGE_CACHE_EXPIRY_SECS: u64 = 60 * 60;
+/// Typed cache entries are local, disposable data; never let a corrupt or
+/// unexpectedly large file drive an unbounded allocation during startup.
+const MAX_TYPED_CACHE_BYTES: u64 = 64 * 1024 * 1024;
 pub const CACHE_MAGIC: [u8; 4] = *b"MBC1";
 /// Shared namespace for provider-scoped media artwork bytes.
 pub const POSTER_IMAGE_CACHE_NAMESPACE: &str = "posters";
@@ -27,18 +30,29 @@ pub fn get_typed_cache<T: DeserializeOwned + Serialize>(
 ) -> Option<T> {
     use std::io::Read;
     let mut file = fs::File::open(path).ok()?;
-    let mut file_len = 0;
     if let Ok(metadata) = file.metadata() {
+        if metadata.len() > MAX_TYPED_CACHE_BYTES {
+            let _ = fs::remove_file(path);
+            return None;
+        }
         if let Some(elapsed) = metadata.modified().ok().and_then(|m| m.elapsed().ok()) {
             if elapsed.as_secs() > expiry_secs {
                 let _ = fs::remove_file(path);
                 return None;
             }
         }
-        file_len = metadata.len() as usize;
     }
-    let mut bytes = Vec::with_capacity(file_len);
-    if file.read_to_end(&mut bytes).is_err() {
+    // Metadata can be unavailable or stale on some filesystems, so enforce
+    // the same cap while reading rather than trusting the reported length.
+    let mut bytes = Vec::new();
+    if file
+        .by_ref()
+        .take(MAX_TYPED_CACHE_BYTES + 1)
+        .read_to_end(&mut bytes)
+        .is_err()
+        || bytes.len() as u64 > MAX_TYPED_CACHE_BYTES
+    {
+        let _ = fs::remove_file(path);
         return None;
     }
     if bytes.len() >= 4 && bytes[0..4] == CACHE_MAGIC {
@@ -798,6 +812,21 @@ mod tests {
 
         let binary_bytes = fs::read(&cache_file).expect("read migrated binary file");
         assert_eq!(binary_bytes[0..4], CACHE_MAGIC);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_typed_cache_rejects_oversized_file_without_reading_it() {
+        let dir = unique_dir("oversized");
+        let cache_file = dir.join("oversized.cache");
+        let file = fs::File::create(&cache_file).expect("create sparse cache file");
+        file.set_len(MAX_TYPED_CACHE_BYTES + 1)
+            .expect("make cache file oversized");
+
+        let loaded: Option<String> = get_typed_cache(&cache_file, 3600);
+
+        assert_eq!(loaded, None);
+        assert!(!cache_file.exists(), "oversized cache should be discarded");
         let _ = fs::remove_dir_all(&dir);
     }
 
