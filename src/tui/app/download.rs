@@ -224,11 +224,8 @@ impl App {
                                     let chunk_deadline = (tokio::time::Instant::now()
                                         + std::time::Duration::from_secs(30))
                                     .min(subtitle_deadline);
-                                    match tokio::time::timeout_at(
-                                        chunk_deadline,
-                                        response.chunk(),
-                                    )
-                                    .await
+                                    match tokio::time::timeout_at(chunk_deadline, response.chunk())
+                                        .await
                                     {
                                         Ok(Ok(Some(chunk))) => {
                                             if bytes.len().saturating_add(chunk.len())
