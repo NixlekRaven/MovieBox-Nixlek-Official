@@ -31,9 +31,7 @@ pub(crate) fn is_allowed_updater_url(raw: &str) -> bool {
 
 fn updater_redirect_policy() -> reqwest::redirect::Policy {
     reqwest::redirect::Policy::custom(|attempt| {
-        if attempt.previous().len() >= 5
-            || !is_allowed_updater_url(attempt.url().as_str())
-        {
+        if attempt.previous().len() >= 5 || !is_allowed_updater_url(attempt.url().as_str()) {
             attempt.stop()
         } else {
             attempt.follow()
