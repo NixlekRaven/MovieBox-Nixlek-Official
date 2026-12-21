@@ -169,6 +169,9 @@ pub(crate) fn download_client() -> Result<reqwest::Client, String> {
     crate::net::http_client_builder()
         .user_agent("MovieBox-Nixlek")
         .connect_timeout(std::time::Duration::from_secs(15))
+        // Bound the complete archive transfer, including a server that keeps
+        // the connection alive while sending data too slowly to finish.
+        .timeout(std::time::Duration::from_secs(15 * 60))
         .build()
         .map_err(|e| format!("Download client: {e}"))
 }
