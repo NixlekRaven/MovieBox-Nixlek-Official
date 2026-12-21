@@ -48,8 +48,9 @@ static SEL_META_DESC: LazyLock<Selector> =
 
 fn image_url_from_node(base: &Url, node: ElementRef<'_>) -> Option<String> {
     // Many catalogue cards lazy-load artwork. Their ordinary src can be a
-    // transparent placeholder, so prefer the real lazy/source attributes.
-    let candidate = [
+    // transparent placeholder, so prefer lazy attributes but keep checking
+    // later candidates when an attribute is empty or contains an unsafe URL.
+    for name in [
         "data-src",
         "data-lazy-src",
         "data-original",
@@ -58,18 +59,24 @@ fn image_url_from_node(base: &Url, node: ElementRef<'_>) -> Option<String> {
         "src",
         "data-srcset",
         "srcset",
-    ]
-    .into_iter()
-    .find_map(|name| node.value().attr(name))
-    .and_then(|value| {
-        value
-            .split(',')
-            .next()
-            .and_then(|entry| entry.split_whitespace().next())
-    })?;
-
-    let url = base.join(candidate.trim()).ok()?;
-    matches!(url.scheme(), "http" | "https").then(|| url.to_string())
+    ] {
+        let Some(value) = node.value().attr(name) else {
+            continue;
+        };
+        for candidate in value.split(',').filter_map(|entry| entry.split_whitespace().next()) {
+            let candidate = candidate.trim();
+            if candidate.is_empty() || candidate.starts_with("data:") {
+                continue;
+            }
+            let Ok(url) = base.join(candidate) else {
+                continue;
+            };
+            if matches!(url.scheme(), "http" | "https") {
+                return Some(url.to_string());
+            }
+        }
+    }
+    None
 }
 
 pub fn parse_search(base: &Url, html: &str) -> Result<Vec<CatalogItem>, FourKHdHubError> {
@@ -586,6 +593,36 @@ mod tests {
         assert_eq!(
             image_url_from_node(&base, node).as_deref(),
             Some("https://4khdhub.example/posters/movie.jpg")
+        );
+    }
+
+    #[test]
+    fn skips_empty_or_unsafe_lazy_attributes_and_uses_valid_fallback() {
+        let base = Url::parse("https://4khdhub.example/").unwrap();
+        let selector = Selector::parse("img").unwrap();
+        for html in [
+            r#"<img data-src="" src="/posters/fallback.jpg">"#,
+            r#"<img data-src="javascript:alert(1)" src="/posters/fallback.jpg">"#,
+            r#"<img data-src="data:image/gif;base64,AAAA" src="/posters/fallback.jpg">"#,
+        ] {
+            let fragment = Html::parse_fragment(html);
+            assert_eq!(
+                image_url_from_node(&base, fragment.select(&selector).next().unwrap()).as_deref(),
+                Some("https://4khdhub.example/posters/fallback.jpg")
+            );
+        }
+    }
+
+    #[test]
+    fn selects_first_valid_srcset_candidate() {
+        let base = Url::parse("https://4khdhub.example/").unwrap();
+        let fragment = Html::parse_fragment(
+            r#"<img data-srcset="javascript:bad 1x, /posters/retina.jpg 2x">"#,
+        );
+        let selector = Selector::parse("img").unwrap();
+        assert_eq!(
+            image_url_from_node(&base, fragment.select(&selector).next().unwrap()).as_deref(),
+            Some("https://4khdhub.example/posters/retina.jpg")
         );
     }
 
