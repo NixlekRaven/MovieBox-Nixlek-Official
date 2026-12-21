@@ -160,7 +160,7 @@ mod tests {
             let _ = stream.read(&mut request).await.unwrap();
             stream
                 .write_all(
-                    b"HTTP/1.1 200 OK\\r\\nContent-Length: 8\\r\\nConnection: close\\r\\n\\r\\n12345678",
+                    b"HTTP/1.1 200 OK\r\nContent-Length: 8\r\nConnection: close\r\n\r\n12345678",
                 )
                 .await
                 .unwrap();
@@ -190,7 +190,7 @@ mod tests {
             let _ = stream.read(&mut request).await.unwrap();
             stream
                 .write_all(
-                    b"HTTP/1.1 200 OK\\r\\nContent-Length: 4\\r\\nConnection: close\\r\\n\\r\\nokay",
+                    b"HTTP/1.1 200 OK\r\nContent-Length: 4\r\nConnection: close\r\n\r\nokay",
                 )
                 .await
                 .unwrap();
