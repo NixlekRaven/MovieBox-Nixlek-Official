@@ -46,15 +46,12 @@ fn validate_relative_path(path: &Path) -> Result<(), String> {
 }
 
 fn write_staged_binary<R: Read>(reader: &mut R, output_path: &Path) -> Result<(), String> {
-    let mut out = File::create(output_path)
-        .map_err(|e| format!("failed to create staged binary: {e}"))?;
+    let mut out =
+        File::create(output_path).map_err(|e| format!("failed to create staged binary: {e}"))?;
 
     let result = (|| {
-        let copied = io::copy(
-            &mut reader.take(MAX_EXTRACTED_BINARY_BYTES + 1),
-            &mut out,
-        )
-        .map_err(|e| format!("failed to extract staged binary: {e}"))?;
+        let copied = io::copy(&mut reader.take(MAX_EXTRACTED_BINARY_BYTES + 1), &mut out)
+            .map_err(|e| format!("failed to extract staged binary: {e}"))?;
 
         if copied > MAX_EXTRACTED_BINARY_BYTES {
             return Err(format!(
