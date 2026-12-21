@@ -3040,6 +3040,50 @@ mod tests {
     }
 
     #[test]
+    fn landing_layout_rows_stay_inside_resized_terminal_bounds() {
+        for (width, height) in [
+            (50, 14),
+            (60, 18),
+            (75, 23),
+            (76, 26),
+            (109, 30),
+            (110, 30),
+            (160, 50),
+            (240, 80),
+        ] {
+            let area = Rect::new(3, 2, width, height);
+            for (tv_mode, basic_terminal, favorites_visible) in [
+                (false, false, false),
+                (false, true, true),
+                (true, false, true),
+                (true, true, false),
+            ] {
+                let (_, rows) =
+                    landing_split(area, tv_mode, basic_terminal, favorites_visible);
+                for (name, index) in [
+                    ("logo", rows.logo),
+                    ("developer", rows.developer),
+                    ("version", rows.version),
+                    ("search", rows.search),
+                    ("favorites", rows.favorites),
+                    ("network", rows.network),
+                    ("footer", rows.mode_row),
+                ] {
+                    let rect = rows.rects[index];
+                    assert!(
+                        rect.x >= area.x && rect.y >= area.y,
+                        "{name} starts outside {width}x{height} viewport"
+                    );
+                    assert!(
+                        rect.right() <= area.right() && rect.bottom() <= area.bottom(),
+                        "{name} extends outside {width}x{height} viewport"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
     fn test_suggestion_source_badge_types() {
         let theme = Theme::mocha();
         let state = AppState::default();

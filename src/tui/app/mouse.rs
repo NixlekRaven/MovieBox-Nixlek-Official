@@ -1599,6 +1599,26 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn test_download_resume_mouse_hitbox_and_transition_guard() {
+        let mut app = App::new();
+        let area = Rect::new(0, 0, 80, 24);
+        app.state.download_progress = Some(50.0);
+        app.state.download_status = Some("Paused".to_string());
+
+        assert!(app.handle_overlay_mouse(60, 19, area));
+        assert!(matches!(
+            app.action_receiver.try_recv().ok(),
+            Some(Action::ResumeDownload)
+        ));
+
+        app.state.download_status = Some("Resuming...".to_string());
+        assert!(app.handle_overlay_mouse(60, 19, area));
+        assert!(app.action_receiver.try_recv().is_err());
+        assert!(app.handle_overlay_mouse(72, 19, area));
+        assert!(app.action_receiver.try_recv().is_err());
+    }
+
+    #[tokio::test]
     async fn test_subtitle_popup_outside_click_emits_cancellation() {
         let mut app = App::new();
         let area = Rect::new(0, 0, 80, 24);
