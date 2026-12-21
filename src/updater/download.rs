@@ -4,34 +4,13 @@ use futures::StreamExt;
 use tokio::io::AsyncWriteExt;
 use url::Url;
 
-use super::check::{download_client, http_client};
+use super::check::{download_client, http_client, is_allowed_updater_url};
 
 const MAX_ARCHIVE_BYTES: u64 = 256 * 1024 * 1024;
 const MAX_CHECKSUMS_BYTES: usize = 1024 * 1024;
 
-fn is_allowed_download_url(raw: &str) -> bool {
-    let Ok(url) = Url::parse(raw) else {
-        return false;
-    };
-    if !url.username().is_empty() || url.password().is_some() {
-        return false;
-    }
-
-    let Some(host) = url.host_str() else {
-        return false;
-    };
-    match url.scheme() {
-        "https" => matches!(
-            host,
-            "github.com" | "release-assets.githubusercontent.com" | "objects.githubusercontent.com"
-        ),
-        "http" => matches!(host, "localhost" | "127.0.0.1" | "[::1]"),
-        _ => false,
-    }
-}
-
 pub async fn download_file(url: &str, destination: &Path) -> Result<(), String> {
-    if !is_allowed_download_url(url) {
+    if !is_allowed_updater_url(url) {
         return Err("refusing updater download from an untrusted URL".to_string());
     }
 
@@ -53,7 +32,7 @@ pub async fn download_file(url: &str, destination: &Path) -> Result<(), String> 
             }
         };
 
-        if !is_allowed_download_url(resp.url().as_str()) {
+        if !is_allowed_updater_url(resp.url().as_str()) {
             return Err("refusing updater redirect to an untrusted URL".to_string());
         }
 
@@ -137,7 +116,7 @@ pub async fn download_file(url: &str, destination: &Path) -> Result<(), String> 
 }
 
 pub async fn download_text(url: &str) -> Result<String, String> {
-    if !is_allowed_download_url(url) {
+    if !is_allowed_updater_url(url) {
         return Err("refusing updater text from an untrusted URL".to_string());
     }
 
@@ -148,7 +127,7 @@ pub async fn download_text(url: &str) -> Result<String, String> {
         .await
         .map_err(|e| format!("failed to download text: {e}"))?;
 
-    if !is_allowed_download_url(resp.url().as_str()) {
+    if !is_allowed_updater_url(resp.url().as_str()) {
         return Err("refusing updater text redirect to an untrusted URL".to_string());
     }
     if !resp.status().is_success() {
@@ -192,7 +171,7 @@ mod tests {
             "http://127.0.0.1:8080/test-asset",
             "http://[::1]:8080/test-asset",
         ] {
-            assert!(is_allowed_download_url(url), "expected allowed: {url}");
+            assert!(is_allowed_updater_url(url), "expected allowed: {url}");
         }
 
         for url in [
@@ -205,7 +184,7 @@ mod tests {
             "javascript:alert(1)",
             "not a url",
         ] {
-            assert!(!is_allowed_download_url(url), "expected rejected: {url}");
+            assert!(!is_allowed_updater_url(url), "expected rejected: {url}");
         }
     }
 }
