@@ -237,8 +237,17 @@ fn replace_binary_with_backup(staged_path: &Path, current_exe: &Path) -> Result<
     Ok(())
 }
 
+fn batch_path(path: &Path) -> String {
+    // Percent signs are expanded by cmd.exe even inside quoted arguments.
+    // Doubling them preserves literal percent characters in batch files.
+    path.to_string_lossy().replace('%', "%%")
+}
+
 fn render_helper_script(staged_path: &Path, current_exe: &Path, pid: u32) -> String {
     let backup_path = current_exe.with_extension("old");
+    let current_exe = batch_path(current_exe);
+    let staged_path = batch_path(staged_path);
+    let backup_path = batch_path(&backup_path);
     [
         "@echo off".to_string(),
         ":wait_loop".to_string(),
@@ -249,11 +258,11 @@ fn render_helper_script(staged_path: &Path, current_exe: &Path, pid: u32) -> Str
         r#"    %SystemRoot%\System32\timeout.exe /t 1 /nobreak >NUL"#.to_string(),
         "    goto wait_loop".to_string(),
         ")".to_string(),
-        format!(r#"if exist "{}" ("#, current_exe.to_string_lossy()),
+        format!(r#"if exist "{}" ("#, current_exe),
         format!(
             r#"    move /y "{}" "{}" >NUL"#,
-            current_exe.to_string_lossy(),
-            backup_path.to_string_lossy()
+            current_exe,
+            backup_path
         ),
         "    if errorlevel 1 (".to_string(),
         r#"        del /f /q "%~f0""#.to_string(),
@@ -264,8 +273,8 @@ fn render_helper_script(staged_path: &Path, current_exe: &Path, pid: u32) -> Str
         ":move_loop".to_string(),
         format!(
             r#"move /y "{}" "{}" >NUL 2>&1"#,
-            staged_path.to_string_lossy(),
-            current_exe.to_string_lossy()
+            staged_path,
+            current_exe
         ),
         "if %ERRORLEVEL% NEQ 0 (".to_string(),
         "    set /a attempts+=1".to_string(),
@@ -275,19 +284,19 @@ fn render_helper_script(staged_path: &Path, current_exe: &Path, pid: u32) -> Str
         "    )".to_string(),
         format!(
             r#"    if exist "{}" move /y "{}" "{}" >NUL"#,
-            backup_path.to_string_lossy(),
-            backup_path.to_string_lossy(),
-            current_exe.to_string_lossy()
+            backup_path,
+            backup_path,
+            current_exe
         ),
         r#"    if exist "%~f0" del /f /q "%~f0""#.to_string(),
         "    exit /b 1".to_string(),
         ")".to_string(),
         format!(
             r#"if exist "{}" del /f /q "{}""#,
-            backup_path.to_string_lossy(),
-            backup_path.to_string_lossy()
+            backup_path,
+            backup_path
         ),
-        format!(r#"start "" "{}""#, current_exe.to_string_lossy()),
+        format!(r#"start "" "{}""#, current_exe),
         r#"del "%~f0""#.to_string(),
     ]
     .join("\r\n")
@@ -301,8 +310,14 @@ fn spawn_windows_helper(staged_path: &Path, current_exe: &Path) -> Result<(), St
     std::fs::write(&helper_path, script_content)
         .map_err(|e| format!("failed to write Windows update helper: {e}"))?;
 
+    let helper_dir = helper_path
+        .parent()
+        .ok_or_else(|| "Windows update helper has no parent directory".to_string())?;
     let mut cmd = Command::new("cmd.exe");
-    cmd.args(["/C", &helper_path.to_string_lossy()]);
+    // Run a fixed filename from the helper directory rather than embedding
+    // the full user-controlled installation path in cmd.exe's /C command.
+    cmd.current_dir(helper_dir)
+        .args(["/C", "call moviebox_update_helper.bat"]);
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
@@ -444,6 +459,17 @@ mod tests {
         assert!(!script.contains("del /f /q \"C:\\App\\update dir\\.moviebox_update_staged.exe\""));
         assert!(script.contains("start \"\" \"C:\\App\\moviebox-nixlek.exe\""));
         assert_eq!(*lines.last().expect("non-empty"), "del \"%~f0\"");
+    }
+
+    #[test]
+    fn helper_script_escapes_percent_signs_in_install_paths() {
+        let script = render_helper_script(
+            Path::new("C:\\Apps\\100% Ready\\.moviebox_update_staged.exe"),
+            Path::new("C:\\Apps\\100% Ready\\moviebox-nixlek.exe"),
+            4242,
+        );
+        assert!(script.contains("C:\\Apps\\100%% Ready\\moviebox-nixlek.exe"));
+        assert!(script.contains("C:\\Apps\\100%% Ready\\.moviebox_update_staged.exe"));
     }
 
     #[test]
