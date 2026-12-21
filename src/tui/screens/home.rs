@@ -3058,8 +3058,7 @@ mod tests {
                 (true, false, true),
                 (true, true, false),
             ] {
-                let (_, rows) =
-                    landing_split(area, tv_mode, basic_terminal, favorites_visible);
+                let (_, rows) = landing_split(area, tv_mode, basic_terminal, favorites_visible);
                 for (name, index) in [
                     ("logo", rows.logo),
                     ("developer", rows.developer),
