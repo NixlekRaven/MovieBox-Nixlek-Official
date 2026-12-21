@@ -3,6 +3,8 @@ use super::artifact::{Release, ReleaseAsset};
 pub const OWNER: &str = "NixlekRaven";
 pub const REPOSITORY: &str = "MovieBox-Nixlek-Official";
 
+const MAX_RELEASE_RESPONSE_BYTES: usize = 2 * 1024 * 1024;
+
 /// Updater requests may only redirect among the trusted GitHub release hosts.
 /// This check is also used by reqwest's redirect callback, before a new
 /// connection is made to the redirect destination.
@@ -147,6 +149,68 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn release_response_reader_rejects_oversized_content_length() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move {
+            let (mut stream, _) = listener.accept().await.unwrap();
+            let mut request = [0u8; 1024];
+            let _ = stream.read(&mut request).await.unwrap();
+            stream
+                .write_all(
+                    b"HTTP/1.1 200 OK\\r\\nContent-Length: 8\\r\\nConnection: close\\r\\n\\r\\n12345678",
+                )
+                .await
+                .unwrap();
+        });
+
+        let response = http_client()
+            .unwrap()
+            .get(format!("http://{address}/release"))
+            .send()
+            .await
+            .unwrap();
+
+        let result = super::read_bounded_response(response, 4).await;
+        assert!(matches!(result, Err(message) if message.contains("safety limit")));
+        server.await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn release_response_reader_accepts_bodies_within_limit() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move {
+            let (mut stream, _) = listener.accept().await.unwrap();
+            let mut request = [0u8; 1024];
+            let _ = stream.read(&mut request).await.unwrap();
+            stream
+                .write_all(
+                    b"HTTP/1.1 200 OK\\r\\nContent-Length: 4\\r\\nConnection: close\\r\\n\\r\\nokay",
+                )
+                .await
+                .unwrap();
+        });
+
+        let response = http_client()
+            .unwrap()
+            .get(format!("http://{address}/release"))
+            .send()
+            .await
+            .unwrap();
+
+        assert_eq!(
+            super::read_bounded_response(response, 4).await.unwrap(),
+            b"okay"
+        );
+        server.await.unwrap();
+    }
+
+    #[tokio::test]
     async fn updater_client_stops_before_following_untrusted_redirects() {
         use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
@@ -198,7 +262,9 @@ async fn fetch_release() -> Result<Release, String> {
         return Err(format!("GitHub API {status}: {body}"));
     }
 
-    let item: serde_json::Value = resp.json().await.map_err(|e| format!("bad JSON: {e}"))?;
+    let body = read_bounded_response(resp, MAX_RELEASE_RESPONSE_BYTES).await?;
+    let item: serde_json::Value =
+        serde_json::from_slice(&body).map_err(|e| format!("bad JSON: {e}"))?;
     let tag = item["tag_name"].as_str().ok_or("missing tag_name")?;
     let notes = item["body"].as_str().unwrap_or("").to_string();
     let assets = if let Some(arr) = item["assets"].as_array() {
@@ -247,6 +313,37 @@ async fn fetch_latest_tag() -> Result<String, String> {
     }
     Ok(tag.to_string())
 }
+async fn read_bounded_response(
+    mut response: reqwest::Response,
+    max_bytes: usize,
+) -> Result<Vec<u8>, String> {
+    if response
+        .content_length()
+        .is_some_and(|size| size > max_bytes as u64)
+    {
+        return Err(format!(
+            "GitHub release response exceeds the {} MiB safety limit",
+            max_bytes / (1024 * 1024)
+        ));
+    }
+
+    let mut bytes = Vec::with_capacity(max_bytes.min(64 * 1024));
+    while let Some(chunk) = response
+        .chunk()
+        .await
+        .map_err(|e| format!("failed to read GitHub release response: {e}"))?
+    {
+        if bytes.len().saturating_add(chunk.len()) > max_bytes {
+            return Err(format!(
+                "GitHub release response exceeds the {} MiB safety limit",
+                max_bytes / (1024 * 1024)
+            ));
+        }
+        bytes.extend_from_slice(&chunk);
+    }
+    Ok(bytes)
+}
+
 async fn read_error_body_prefix(mut response: reqwest::Response, max_bytes: usize) -> String {
     let mut bytes = Vec::with_capacity(max_bytes.min(4 * 1024));
     while bytes.len() < max_bytes {
