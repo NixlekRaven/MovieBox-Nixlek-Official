@@ -21,7 +21,19 @@ pub struct NetworkMonitor {
 
 impl NetworkMonitor {
     pub async fn sample(&mut self) -> NetworkSnapshot {
-        let (adapter, received, sent) = read_interface_counters().await.unwrap_or_default();
+        let Some((adapter, received, sent)) = read_interface_counters().await else {
+            // Do not turn a transient telemetry read failure into a fake zero
+            // counter baseline; that would create a huge rate spike on recovery.
+            self.previous = None;
+            let latency_ms = probe_latency().await;
+            return NetworkSnapshot {
+                latency_ms,
+                connected: latency_ms.is_some(),
+                available: false,
+                checked: true,
+                ..NetworkSnapshot::default()
+            };
+        };
         let now = Instant::now();
         let (rx_rate, tx_rate) = if let Some((old_rx, old_tx, old_at)) = self.previous {
             let elapsed = now.duration_since(old_at).as_secs_f64().max(0.001);
