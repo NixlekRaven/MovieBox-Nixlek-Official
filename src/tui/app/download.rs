@@ -1710,6 +1710,9 @@ mod tests {
     #[tokio::test]
     async fn test_paused_season_download_keeps_queue_and_resumes_current_episode() {
         let mut app = App::new();
+        let download_root = tempfile::tempdir().unwrap();
+        let chosen_download_dir = download_root.path().join("Chosen Downloads");
+        app.state.download_dir = Some(chosen_download_dir.clone());
         app.state.selected_season = 2;
         app.state.selected_episode = 4;
         app.state.download_progress = Some(42.0);
@@ -1741,6 +1744,11 @@ mod tests {
             Some(Action::ProcessDownloadQueue)
         ));
         assert_eq!(app.state.download_status.as_deref(), Some("Resuming..."));
+        assert_eq!(
+            app.state.download_dir.as_deref(),
+            Some(chosen_download_dir.as_path()),
+            "resuming a season must retain the folder explicitly chosen by the user"
+        );
         assert!(
             !app.state
                 .cancel_download
