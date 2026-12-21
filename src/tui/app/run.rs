@@ -1986,6 +1986,7 @@ mod tests {
         assert!(rendered.contains("Test Movie"));
 
         app.state.download_status = Some("Paused".to_string());
+        app.state.download_progress = Some(42.0);
         app.state.download_queue_total = 3;
         app.state.download_queue.push_back((1, 2));
         app.state.download_queue.push_back((1, 3));
