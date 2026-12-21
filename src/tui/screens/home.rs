@@ -123,17 +123,33 @@ fn render_search_poster_placeholder(
         let status = if is_in_flight {
             let dots = match (tick / 4) % 4 {
                 0 => {
-                    if basic_terminal { "." } else { "·" }
+                    if basic_terminal {
+                        "."
+                    } else {
+                        "·"
+                    }
                 }
                 1 => {
-                    if basic_terminal { ".." } else { "··" }
+                    if basic_terminal {
+                        ".."
+                    } else {
+                        "··"
+                    }
                 }
                 2 => {
-                    if basic_terminal { "..." } else { "···" }
+                    if basic_terminal {
+                        "..."
+                    } else {
+                        "···"
+                    }
                 }
                 _ => {
-                    if basic_terminal { "...." } else { "····" }
-                },
+                    if basic_terminal {
+                        "...."
+                    } else {
+                        "····"
+                    }
+                }
             };
             format!("LOADING{dots}")
         } else {
