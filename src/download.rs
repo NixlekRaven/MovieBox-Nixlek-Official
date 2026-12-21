@@ -1427,7 +1427,8 @@ mod tests {
         assert_eq!(meta.len(), 5 * 1024 * 1024);
 
         let _ = tokio::fs::remove_dir_all(&temp_dir).await;
-    } 
+    }
+
     #[tokio::test]
     async fn finalize_restores_existing_download_when_install_fails() {
         let temp = tempfile::tempdir().unwrap();
@@ -1450,7 +1451,11 @@ mod tests {
         while let Some(entry) = entries.next_entry().await.unwrap() {
             names.push(entry.file_name());
         }
-        assert_eq!(names.len(), 1, "rollback should not leave a backup artifact");
+        assert_eq!(
+            names.len(),
+            1,
+            "rollback should not leave a backup artifact"
+        );
     }
 
     #[tokio::test]
