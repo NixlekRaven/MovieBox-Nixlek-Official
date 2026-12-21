@@ -216,9 +216,16 @@ impl App {
                             } else {
                                 let mut bytes = Vec::new();
                                 let mut too_large = false;
+                                // Per-chunk timeouts alone allow a slow server to keep a
+                                // subtitle transfer alive forever by trickling data.
+                                let subtitle_deadline = tokio::time::Instant::now()
+                                    + std::time::Duration::from_secs(120);
                                 loop {
-                                    match tokio::time::timeout(
-                                        std::time::Duration::from_secs(30),
+                                    let chunk_deadline = (tokio::time::Instant::now()
+                                        + std::time::Duration::from_secs(30))
+                                    .min(subtitle_deadline);
+                                    match tokio::time::timeout_at(
+                                        chunk_deadline,
                                         response.chunk(),
                                     )
                                     .await
