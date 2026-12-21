@@ -135,14 +135,9 @@ pub fn is_writable(exe_path: &Path) -> bool {
         None => return false,
     };
 
-    let test_file = parent.join(format!(".moviebox_write_test_{}", std::process::id()));
-    match std::fs::File::create(&test_file) {
-        Ok(_) => {
-            let _ = std::fs::remove_file(test_file);
-            true
-        }
-        Err(_) => false,
-    }
+    // Use a uniquely created temporary file so a pre-existing file with a
+    // predictable name can never be truncated or removed by this probe.
+    tempfile::NamedTempFile::new_in(parent).is_ok()
 }
 
 pub fn apply_staged_binary(
@@ -449,6 +444,19 @@ mod tests {
         assert!(!script.contains("del /f /q \"C:\\App\\update dir\\.moviebox_update_staged.exe\""));
         assert!(script.contains("start \"\" \"C:\\App\\moviebox-nixlek.exe\""));
         assert_eq!(*lines.last().expect("non-empty"), "del \"%~f0\"");
+    }
+
+    #[test]
+    fn writable_probe_does_not_touch_predictable_existing_file() {
+        let temp = tempfile::tempdir().unwrap();
+        let exe = temp.path().join("moviebox-nixlek");
+        let probe = temp
+            .path()
+            .join(format!(".moviebox_write_test_{}", std::process::id()));
+        std::fs::write(&probe, b"preserve this file").unwrap();
+
+        assert!(is_writable(&exe));
+        assert_eq!(std::fs::read(&probe).unwrap(), b"preserve this file");
     }
 
     #[test]
