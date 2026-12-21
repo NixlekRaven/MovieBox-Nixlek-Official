@@ -2,15 +2,36 @@ use std::path::Path;
 
 use futures::StreamExt;
 use tokio::io::AsyncWriteExt;
+use url::Url;
 
 use super::check::{download_client, http_client};
 
+fn is_allowed_download_url(raw: &str) -> bool {
+    let Ok(url) = Url::parse(raw) else {
+        return false;
+    };
+    if !url.username().is_empty() || url.password().is_some() {
+        return false;
+    }
+
+    let Some(host) = url.host_str() else {
+        return false;
+    };
+    match url.scheme() {
+        "https" => matches!(
+            host,
+            "github.com"
+                | "release-assets.githubusercontent.com"
+                | "objects.githubusercontent.com"
+        ),
+        "http" => matches!(host, "localhost" | "127.0.0.1" | "[::1]"),
+        _ => false,
+    }
+}
+
 pub async fn download_file(url: &str, destination: &Path) -> Result<(), String> {
-    if !url.starts_with("https://")
-        && !url.starts_with("http://127.0.0.1")
-        && !url.starts_with("http://localhost")
-    {
-        return Err("refusing non-https download url".to_string());
+    if !is_allowed_download_url(url) {
+        return Err("refusing updater download from an untrusted URL".to_string());
     }
 
     let client = download_client()?;
@@ -30,6 +51,10 @@ pub async fn download_file(url: &str, destination: &Path) -> Result<(), String> 
                 return Err(format!("download network error: {e}"));
             }
         };
+
+        if !is_allowed_download_url(resp.url().as_str()) {
+            return Err("refusing updater redirect to an untrusted URL".to_string());
+        }
 
         if !resp.status().is_success() {
             let status = resp.status();
@@ -87,11 +112,8 @@ pub async fn download_file(url: &str, destination: &Path) -> Result<(), String> 
 }
 
 pub async fn download_text(url: &str) -> Result<String, String> {
-    if !url.starts_with("https://")
-        && !url.starts_with("http://127.0.0.1")
-        && !url.starts_with("http://localhost")
-    {
-        return Err("refusing non-https download url".to_string());
+    if !is_allowed_download_url(url) {
+        return Err("refusing updater text from an untrusted URL".to_string());
     }
 
     let client = http_client()?;
@@ -101,6 +123,9 @@ pub async fn download_text(url: &str) -> Result<String, String> {
         .await
         .map_err(|e| format!("failed to download text: {e}"))?;
 
+    if !is_allowed_download_url(resp.url().as_str()) {
+        return Err("refusing updater text redirect to an untrusted URL".to_string());
+    }
     if !resp.status().is_success() {
         return Err(format!(
             "failed to download text, status: {}",
@@ -111,4 +136,37 @@ pub async fn download_text(url: &str) -> Result<String, String> {
     resp.text()
         .await
         .map_err(|e| format!("failed to decode text response: {e}"))
+}
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn updater_urls_are_limited_to_github_and_loopback() {
+        for url in [
+            "https://github.com/NixlekRaven/MovieBox-Nixlek-Official/releases/download/v1/file.zip",
+            "https://release-assets.githubusercontent.com/file",
+            "https://objects.githubusercontent.com/file",
+            "http://localhost:8080/test-asset",
+            "http://127.0.0.1:8080/test-asset",
+            "http://[::1]:8080/test-asset",
+        ] {
+            assert!(is_allowed_download_url(url), "expected allowed: {url}");
+        }
+
+        for url in [
+            "http://github.com/file",
+            "https://evil.example/file",
+            "https://github.com.evil.example/file",
+            "https://user@github.com/file",
+            "https://github.com@evil.example/file",
+            "file:///etc/passwd",
+            "javascript:alert(1)",
+            "not a url",
+        ] {
+            assert!(!is_allowed_download_url(url), "expected rejected: {url}");
+        }
+    }
 }
