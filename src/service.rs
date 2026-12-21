@@ -441,8 +441,8 @@ impl MovieBoxService {
         loop {
             let chunk = tokio::time::timeout(std::time::Duration::from_secs(8), response.chunk())
                 .await
-            .map_err(|_| "subtitle read timed out".to_string())?
-            .map_err(|_| "read error".to_string())?;
+                .map_err(|_| "subtitle read timed out".to_string())?
+                .map_err(|_| "read error".to_string())?;
             let Some(chunk) = chunk else {
                 break;
             };
