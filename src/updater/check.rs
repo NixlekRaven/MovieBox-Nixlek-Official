@@ -29,9 +29,18 @@ pub(crate) fn is_allowed_updater_url(raw: &str) -> bool {
     }
 }
 
+fn is_allowed_updater_redirect_url(raw: &str) -> bool {
+    let Ok(url) = url::Url::parse(raw) else {
+        return false;
+    };
+    url.scheme() == "https" && is_allowed_updater_url(raw)
+}
+
 fn updater_redirect_policy() -> reqwest::redirect::Policy {
     reqwest::redirect::Policy::custom(|attempt| {
-        if attempt.previous().len() >= 5 || !is_allowed_updater_url(attempt.url().as_str()) {
+        if attempt.previous().len() >= 5
+            || !is_allowed_updater_redirect_url(attempt.url().as_str())
+        {
             attempt.stop()
         } else {
             attempt.follow()
@@ -121,6 +130,19 @@ mod tests {
         assert!(!is_newer("custom-build-1", "custom-build-1"));
         assert!(!is_newer("0.1.12", "custom-build-latest"));
         assert!(!is_newer("0.1.12", "custom-build-"));
+    }
+
+    #[test]
+    fn updater_redirects_require_https_even_for_loopback_hosts() {
+        assert!(is_allowed_updater_redirect_url(
+            "https://github.com/NixlekRaven/MovieBox-Nixlek-Official/releases/latest"
+        ));
+        assert!(is_allowed_updater_redirect_url(
+            "https://release-assets.githubusercontent.com/file"
+        ));
+        assert!(!is_allowed_updater_redirect_url("http://127.0.0.1:8080/"));
+        assert!(!is_allowed_updater_redirect_url("http://github.com/file"));
+        assert!(!is_allowed_updater_redirect_url("https://evil.example/file"));
     }
 
     #[tokio::test]
