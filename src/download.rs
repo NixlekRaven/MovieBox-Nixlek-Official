@@ -879,9 +879,7 @@ async fn finalize(
             Err(error) => return Err(error),
         };
         if destination_type.is_dir() {
-            return Err(std::io::Error::other(
-                "download destination is a directory",
-            ));
+            return Err(std::io::Error::other("download destination is a directory"));
         }
 
         let stamp = std::time::SystemTime::now()
@@ -1464,12 +1462,8 @@ mod tests {
         tokio::fs::write(&destination, b"old-download")
             .await
             .unwrap();
-        tokio::fs::write(&partial, b"new-download")
-            .await
-            .unwrap();
-        tokio::fs::write(&metadata, b"resume-state")
-            .await
-            .unwrap();
+        tokio::fs::write(&partial, b"new-download").await.unwrap();
+        tokio::fs::write(&metadata, b"resume-state").await.unwrap();
 
         finalize(&partial, &metadata, &destination).await.unwrap();
 
@@ -1486,5 +1480,4 @@ mod tests {
         }
         assert_eq!(count, 1, "successful replacement should clean its backup");
     }
-
 }
