@@ -3491,6 +3491,12 @@ mod tests {
                 layout.bottom_area,
                 layout.footer_area,
             ] {
+                // Ratatui may return Rect::default() for a region that cannot
+                // fit in a degenerate viewport. Such a region is not rendered;
+                // only non-empty regions must remain inside the supplied area.
+                if region.is_empty() {
+                    continue;
+                }
                 assert!(
                     region.x >= area.x,
                     "region starts left of terminal at {width}x{height}"
