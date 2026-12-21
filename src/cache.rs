@@ -563,7 +563,10 @@ pub fn get_namespaced_image_cache(namespace: &str, id: &str) -> Option<Vec<u8>> 
 
 pub fn set_namespaced_image_cache(namespace: &str, id: &str, bytes: &[u8]) {
     if bytes.len() as u64 > MAX_IMAGE_CACHE_BYTES {
-        log::warn!("skipping oversized image cache entry ({} bytes)", bytes.len());
+        log::warn!(
+            "skipping oversized image cache entry ({} bytes)",
+            bytes.len()
+        );
         return;
     }
     let path = get_namespaced_image_path(namespace, id);
