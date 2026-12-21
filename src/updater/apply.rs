@@ -450,7 +450,7 @@ mod tests {
             "move /y \"C:\\App\\update dir\\.moviebox_update_staged.exe\" \"C:\\App\\moviebox-nixlek.exe\" >NUL 2>&1"
         ));
         assert!(script.contains(":move_loop"));
-        assert!(script.contains(r#"if exist "C:\\App\\moviebox-nixlek.old" ("#));
+        assert!(script.contains(r#"if exist "C:\App\moviebox-nixlek.old" ("#));
         assert!(script.contains("if %attempts% LSS 10 ("));
         assert!(script.contains(r#"if exist "C:\App\moviebox-nixlek.exe" ("#));
         assert!(
