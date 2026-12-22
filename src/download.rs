@@ -377,6 +377,14 @@ where
 
             match tokio::time::timeout(Duration::from_secs(30), response.chunk()).await {
                 Ok(Ok(Some(chunk))) => {
+                    if let Err(error) =
+                        validate_download_chunk_size(chunk.len(), downloaded, metadata.total)
+                    {
+                        file.flush().await?;
+                        file.get_mut().sync_data().await?;
+                        last_error = Some(error);
+                        break;
+                    }
                     file.write_all(&chunk).await?;
                     downloaded += chunk.len() as u64;
                     if last_report.elapsed() >= Duration::from_millis(200) {
@@ -859,6 +867,24 @@ fn validate_segment_chunk_size(chunk_len: usize, remaining: u64) -> Result<(), D
     Ok(())
 }
 
+fn validate_download_chunk_size(
+    chunk_len: usize,
+    downloaded: u64,
+    total: Option<u64>,
+) -> Result<(), DownloadError> {
+    let Some(total) = total else {
+        return Ok(());
+    };
+    let remaining = total.saturating_sub(downloaded);
+    let chunk_len = u64::try_from(chunk_len).unwrap_or(u64::MAX);
+    if chunk_len > remaining {
+        return Err(DownloadError::InvalidRange(format!(
+            "download received {chunk_len} bytes with only {remaining} bytes remaining"
+        )));
+    }
+    Ok(())
+}
+
 fn parse_content_range(value: &str) -> Result<(u64, u64, Option<u64>), DownloadError> {
     let value = value
         .strip_prefix("bytes ")
@@ -1043,6 +1069,14 @@ mod tests {
         assert!(validate_segment_chunk_size(1024, 1024).is_ok());
         assert!(validate_segment_chunk_size(1025, 1024).is_err());
         assert!(validate_segment_chunk_size(0, 0).is_ok());
+    }
+
+    #[test]
+    fn test_download_chunk_size_rejects_bytes_beyond_known_total() {
+        assert!(validate_download_chunk_size(1024, 0, Some(1024)).is_ok());
+        assert!(validate_download_chunk_size(1, 1024, Some(1024)).is_err());
+        assert!(validate_download_chunk_size(1025, 0, Some(1024)).is_err());
+        assert!(validate_download_chunk_size(1025, 0, None).is_ok());
     }
 
     #[test]
