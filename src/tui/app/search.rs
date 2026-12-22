@@ -580,13 +580,16 @@ impl App {
                     .state
                     .search_results
                     .iter()
-                    .any(|r| r.title == clean_title && r.stype == stype)
+                    .any(|r| r.provider == item.id.provider && r.title == clean_title && r.stype == stype)
             {
                 continue;
             }
 
             if self.state.search_results.iter().any(|r| {
-                r.title == clean_title && r.release_year == release_year && r.stype == stype
+                r.provider == item.id.provider
+                    && r.title == clean_title
+                    && r.release_year == release_year
+                    && r.stype == stype
             }) {
                 continue;
             }
@@ -839,6 +842,48 @@ mod tests {
     }
 
     use super::*;
+
+    fn homepage_item(provider: ProviderKind, poster_url: Option<&str>) -> CatalogItem {
+        CatalogItem {
+            id: crate::providers::models::ProviderMediaId {
+                provider,
+                value: "shared-id".to_string(),
+            },
+            title: "Shared Title".to_string(),
+            media_type: crate::providers::models::MediaType::Movie,
+            year: Some("2026".to_string()),
+            poster_url: poster_url.map(str::to_string),
+            season_count: None,
+        }
+    }
+
+    #[test]
+    fn homepage_merge_fills_missing_poster_without_replacing_title() {
+        let mut app = App::new();
+        app.append_homepage_items(vec![homepage_item(ProviderKind::MovieBox, None)], Default::default());
+        app.append_homepage_items(
+            vec![homepage_item(ProviderKind::MovieBox, Some("https://example.test/poster.jpg"))],
+            Default::default(),
+        );
+
+        assert_eq!(app.state.search_results.len(), 1);
+        assert_eq!(
+            app.state.search_results[0].cover_url.as_deref(),
+            Some("https://example.test/poster.jpg")
+        );
+        assert_eq!(app.state.search_results[0].title, "Shared Title");
+    }
+
+    #[test]
+    fn homepage_merge_keeps_same_id_and_title_separate_across_providers() {
+        let mut app = App::new();
+        app.append_homepage_items(vec![homepage_item(ProviderKind::MovieBox, None)], Default::default());
+        app.append_homepage_items(vec![homepage_item(ProviderKind::FourKHdHub, None)], Default::default());
+
+        assert_eq!(app.state.search_results.len(), 2);
+        assert!(app.state.search_results.iter().any(|item| item.provider == ProviderKind::MovieBox));
+        assert!(app.state.search_results.iter().any(|item| item.provider == ProviderKind::FourKHdHub));
+    }
 
     #[tokio::test]
     async fn test_handle_search_command_config_in_streaming_mode_shows_guidance() {
