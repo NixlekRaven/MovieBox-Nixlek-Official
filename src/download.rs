@@ -725,9 +725,12 @@ async fn download_segment(
                     if unbatched_bytes >= 512 * 1024
                         || last_progress_send.elapsed() >= Duration::from_millis(120)
                     {
-                        let _ = progress.try_send((unbatched_bytes, attempt));
-                        unbatched_bytes = 0;
-                        last_progress_send = Instant::now();
+                        // A full progress channel must not discard byte counts.
+                        // Keep the batch pending and retry on the next chunk.
+                        if progress.try_send((unbatched_bytes, attempt)).is_ok() {
+                            unbatched_bytes = 0;
+                            last_progress_send = Instant::now();
+                        }
                     }
                     if written == expected {
                         if unbatched_bytes > 0 {
