@@ -708,8 +708,17 @@ async fn download_segment(
             match tokio::time::timeout(Duration::from_secs(30), response.chunk()).await {
                 Ok(Ok(Some(chunk))) => {
                     let remaining = expected - written;
-                    let bytes = chunk.len().min(remaining as usize);
-                    file.write_all(&chunk[..bytes]).await?;
+                    if let Err(error) = validate_segment_chunk_size(chunk.len(), remaining) {
+                        if unbatched_bytes > 0 {
+                            let _ = progress.send((unbatched_bytes, attempt)).await;
+                        }
+                        file.flush().await?;
+                        file.get_mut().sync_data().await?;
+                        segment_written.store(written, Ordering::Relaxed);
+                        return Err(error);
+                    }
+                    let bytes = chunk.len();
+                    file.write_all(&chunk).await?;
                     written += bytes as u64;
                     segment_written.store(written - file.buffer().len() as u64, Ordering::Relaxed);
                     unbatched_bytes += bytes as u64;
@@ -818,6 +827,16 @@ fn metadata_matches(previous: &ResumeMetadata, current: &ResumeMetadata) -> bool
         (None, None) => previous.etag.is_none() && current.etag.is_none(),
         _ => false,
     }
+}
+
+fn validate_segment_chunk_size(chunk_len: usize, remaining: u64) -> Result<(), DownloadError> {
+    let chunk_len = u64::try_from(chunk_len).unwrap_or(u64::MAX);
+    if chunk_len > remaining {
+        return Err(DownloadError::InvalidRange(format!(
+            "worker received {chunk_len} bytes with only {remaining} bytes remaining"
+        )));
+    }
+    Ok(())
 }
 
 fn parse_content_range(value: &str) -> Result<(u64, u64, Option<u64>), DownloadError> {
@@ -955,6 +974,13 @@ async fn retry_delay(attempt: usize) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_segment_chunk_size_rejects_bytes_beyond_requested_range() {
+        assert!(validate_segment_chunk_size(1024, 1024).is_ok());
+        assert!(validate_segment_chunk_size(1025, 1024).is_err());
+        assert!(validate_segment_chunk_size(0, 0).is_ok());
+    }
 
     #[test]
     fn test_parse_content_range_valid() {
