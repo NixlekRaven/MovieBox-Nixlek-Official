@@ -1268,6 +1268,11 @@ pub(crate) fn parse_ytdlp_progress(line: &str) -> Option<(f64, String)> {
 
     let pct_str = words.iter().find(|w| w.ends_with('%'))?;
     let pct: f64 = pct_str.trim_end_matches('%').parse().ok()?;
+    // External downloader output must not inject NaN, infinity, or out-of-range
+    // values into the TUI progress state and its rendering calculations.
+    if !pct.is_finite() || !(0.0..=100.0).contains(&pct) {
+        return None;
+    }
 
     if trimmed.contains(" in ") {
         let size = words
@@ -1441,6 +1446,18 @@ mod tests {
 
         let line_dest = "[download] Destination: /tmp/test.mp4";
         assert!(super::parse_ytdlp_progress(line_dest).is_none());
+
+        for malformed in [
+            "[download] NaN% of 1.0MiB at 1.0MiB/s ETA 00:01",
+            "[download] inf% of 1.0MiB at 1.0MiB/s ETA 00:01",
+            "[download] -1% of 1.0MiB at 1.0MiB/s ETA 00:01",
+            "[download] 100.1% of 1.0MiB at 1.0MiB/s ETA 00:01",
+        ] {
+            assert!(
+                super::parse_ytdlp_progress(malformed).is_none(),
+                "malformed progress must be ignored: {malformed}"
+            );
+        }
     }
 
     #[test]
