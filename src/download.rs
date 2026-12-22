@@ -742,6 +742,7 @@ async fn download_segment(
                         let _ = progress.send((unbatched_bytes, attempt)).await;
                     }
                     file.flush().await?;
+                    file.get_mut().sync_data().await?;
                     segment_written.store(written, Ordering::Relaxed);
                     last_error = Some(DownloadError::Network(error));
                     break;
@@ -751,6 +752,7 @@ async fn download_segment(
                         let _ = progress.send((unbatched_bytes, attempt)).await;
                     }
                     file.flush().await?;
+                    file.get_mut().sync_data().await?;
                     segment_written.store(written, Ordering::Relaxed);
                     last_error = Some(DownloadError::InvalidRange("read timeout".into()));
                     break;
