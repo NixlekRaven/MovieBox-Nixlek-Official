@@ -510,7 +510,11 @@ pub fn draw(frame: &mut Frame, area: Rect, state: &mut AppState, theme: &Theme) 
     } else {
         "Unknown Title"
     };
-    let title = crate::providers::moviebox::clean_moviebox_title(raw_title);
+    let title = if details.id.provider == crate::providers::models::ProviderKind::MovieBox {
+        crate::providers::moviebox::clean_moviebox_title(raw_title)
+    } else {
+        raw_title.trim()
+    };
     let intro = details
         .description
         .as_deref()
