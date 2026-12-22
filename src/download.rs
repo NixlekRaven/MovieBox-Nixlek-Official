@@ -47,13 +47,18 @@ pub fn safe_file_stem(value: &str) -> String {
     let device_name = stem[..extension_boundary]
         .trim_end_matches([' ', '.'])
         .to_ascii_uppercase();
-    let reserved = matches!(device_name.as_str(), "CON" | "PRN" | "AUX" | "NUL")
-        || device_name
-            .strip_prefix("COM")
-            .or_else(|| device_name.strip_prefix("LPT"))
-            .is_some_and(|number| {
-                number.len() == 1 && number.bytes().all(|byte| matches!(byte, b'1'..=b'9'))
-            });
+    let reserved = matches!(
+        device_name.as_str(),
+        "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$"
+    ) || device_name
+        .strip_prefix("COM")
+        .or_else(|| device_name.strip_prefix("LPT"))
+        .is_some_and(|number| {
+            matches!(
+                number,
+                "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "¹" | "²" | "³"
+            )
+        });
     if reserved {
         stem.insert(extension_boundary, '_');
     }
@@ -1291,6 +1296,10 @@ mod tests {
         assert_eq!(safe_file_stem("con.txt"), "con_.txt");
         assert_eq!(safe_file_stem("COM1.mkv"), "COM1_.mkv");
         assert_eq!(safe_file_stem("LPT9.srt"), "LPT9_.srt");
+        assert_eq!(safe_file_stem("COM¹.mp4"), "COM¹_.mp4");
+        assert_eq!(safe_file_stem("LPT³.txt"), "LPT³_.txt");
+        assert_eq!(safe_file_stem("CONIN$"), "CONIN$_");
+        assert_eq!(safe_file_stem("CONOUT$.log"), "CONOUT$_ .log".replace(" ", ""));
         assert_eq!(safe_file_stem("NUL .mp4"), "NUL _.mp4");
         assert_eq!(
             safe_file_stem("Normal Title: Special"),
