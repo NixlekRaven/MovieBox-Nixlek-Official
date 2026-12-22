@@ -1441,10 +1441,7 @@ mod tests {
             "Film - Hindi Dub"
         );
         assert_eq!(
-            super::clean_download_title(
-                ProviderKind::BdixCircleFtp,
-                "Director's Cut (Extended)"
-            ),
+            super::clean_download_title(ProviderKind::BdixCircleFtp, "Director's Cut (Extended)"),
             "Director's Cut (Extended)"
         );
     }
