@@ -568,8 +568,13 @@ impl App {
                 if existing.release_year.trim().is_empty() && !release_year.trim().is_empty() {
                     existing.release_year = release_year;
                 }
-                if existing.cover_url.is_none() {
-                    existing.cover_url = cover_url;
+                if existing
+                    .cover_url
+                    .as_deref()
+                    .is_none_or(|url| url.trim().is_empty())
+                    && let Some(url) = cover_url.filter(|url| !url.trim().is_empty())
+                {
+                    existing.cover_url = Some(url);
                 }
                 continue;
             }
