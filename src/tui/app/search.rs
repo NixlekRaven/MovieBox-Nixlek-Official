@@ -11,6 +11,10 @@ pub(super) fn poster_cache_key(provider: ProviderKind, id: &str) -> String {
     format!("{}::{id}", provider.cache_key())
 }
 
+fn browse_metrics_key(provider: ProviderKind, id: &str) -> String {
+    format!("{}::{id}", provider.cache_key())
+}
+
 fn compare_browse_values(
     left: Option<f64>,
     right: Option<f64>,
@@ -546,7 +550,8 @@ impl App {
                 .iter_mut()
                 .find(|r| r.id == id && r.provider == item.id.provider)
             {
-                let stored_metrics = self.state.browse_metrics.entry(id.clone()).or_default();
+                let metrics_key = browse_metrics_key(item.id.provider, &id);
+                let stored_metrics = self.state.browse_metrics.entry(metrics_key).or_default();
                 stored_metrics.trending = stored_metrics.trending.or(metrics.trending);
                 stored_metrics.rating = stored_metrics.rating.or(metrics.rating);
                 stored_metrics.recent_rating =
@@ -581,8 +586,10 @@ impl App {
                     .search_results
                     .iter()
                     .any(|r| {
-                    r.provider == item.id.provider && r.title == clean_title && r.stype == stype
-                })
+                        r.provider == item.id.provider
+                            && r.title == clean_title
+                            && r.stype == stype
+                    })
             {
                 continue;
             }
@@ -597,7 +604,9 @@ impl App {
             }
 
             if !id.is_empty() {
-                self.state.browse_metrics.insert(id.clone(), metrics);
+                self.state
+                    .browse_metrics
+                    .insert(browse_metrics_key(item.id.provider, &id), metrics);
                 self.state.search_results.push(SearchResult {
                     id,
                     title: clean_title.to_string(),
@@ -624,10 +633,10 @@ impl App {
         let metrics = &state.browse_metrics;
         state.search_results.sort_by(|left, right| {
             let left_value = metrics
-                .get(&left.id)
+                .get(&browse_metrics_key(left.provider, &left.id))
                 .and_then(|values| values.value(metric));
             let right_value = metrics
-                .get(&right.id)
+                .get(&browse_metrics_key(right.provider, &right.id))
                 .and_then(|values| values.value(metric));
             let metric_order = compare_browse_values(left_value, right_value, descending);
             if left_value.is_none() && right_value.is_none() {
@@ -885,7 +894,10 @@ mod tests {
     #[test]
     fn homepage_merge_keeps_same_id_and_title_separate_across_providers() {
         let mut app = App::new();
-        app.append_homepage_items(vec![homepage_item(ProviderKind::MovieBox, None)], Default::default());
+        app.append_homepage_items(
+            vec![homepage_item(ProviderKind::MovieBox, None)],
+            Default::default(),
+        );
         app.append_homepage_items(
             vec![homepage_item(ProviderKind::FourKHdHub, None)],
             Default::default(),
