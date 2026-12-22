@@ -894,13 +894,29 @@ mod tests {
     #[test]
     fn homepage_merge_keeps_same_id_and_title_separate_across_providers() {
         let mut app = App::new();
+        let mut moviebox_metrics = std::collections::HashMap::new();
+        moviebox_metrics.insert(
+            "shared-id".to_string(),
+            crate::models::BrowseMetrics {
+                rating: Some(8.1),
+                ..Default::default()
+            },
+        );
+        let mut fourk_metrics = std::collections::HashMap::new();
+        fourk_metrics.insert(
+            "shared-id".to_string(),
+            crate::models::BrowseMetrics {
+                rating: Some(6.4),
+                ..Default::default()
+            },
+        );
         app.append_homepage_items(
             vec![homepage_item(ProviderKind::MovieBox, None)],
-            Default::default(),
+            moviebox_metrics,
         );
         app.append_homepage_items(
             vec![homepage_item(ProviderKind::FourKHdHub, None)],
-            Default::default(),
+            fourk_metrics,
         );
 
         assert_eq!(app.state.search_results.len(), 2);
@@ -915,6 +931,16 @@ mod tests {
                 .search_results
                 .iter()
                 .any(|item| item.provider == ProviderKind::FourKHdHub)
+        );
+        assert_eq!(
+            app.state.browse_metrics[&browse_metrics_key(ProviderKind::MovieBox, "shared-id")]
+                .rating,
+            Some(8.1)
+        );
+        assert_eq!(
+            app.state.browse_metrics[&browse_metrics_key(ProviderKind::FourKHdHub, "shared-id")]
+                .rating,
+            Some(6.4)
         );
     }
 
