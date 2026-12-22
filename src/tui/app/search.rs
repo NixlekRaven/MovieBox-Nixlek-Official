@@ -580,7 +580,9 @@ impl App {
                     .state
                     .search_results
                     .iter()
-                    .any(|r| r.provider == item.id.provider && r.title == clean_title && r.stype == stype)
+                    .any(|r| {
+                    r.provider == item.id.provider && r.title == clean_title && r.stype == stype
+                })
             {
                 continue;
             }
@@ -860,9 +862,15 @@ mod tests {
     #[test]
     fn homepage_merge_fills_missing_poster_without_replacing_title() {
         let mut app = App::new();
-        app.append_homepage_items(vec![homepage_item(ProviderKind::MovieBox, None)], Default::default());
         app.append_homepage_items(
-            vec![homepage_item(ProviderKind::MovieBox, Some("https://example.test/poster.jpg"))],
+            vec![homepage_item(ProviderKind::MovieBox, None)],
+            Default::default(),
+        );
+        app.append_homepage_items(
+            vec![homepage_item(
+                ProviderKind::MovieBox,
+                Some("https://example.test/poster.jpg"),
+            )],
             Default::default(),
         );
 
@@ -878,11 +886,24 @@ mod tests {
     fn homepage_merge_keeps_same_id_and_title_separate_across_providers() {
         let mut app = App::new();
         app.append_homepage_items(vec![homepage_item(ProviderKind::MovieBox, None)], Default::default());
-        app.append_homepage_items(vec![homepage_item(ProviderKind::FourKHdHub, None)], Default::default());
+        app.append_homepage_items(
+            vec![homepage_item(ProviderKind::FourKHdHub, None)],
+            Default::default(),
+        );
 
         assert_eq!(app.state.search_results.len(), 2);
-        assert!(app.state.search_results.iter().any(|item| item.provider == ProviderKind::MovieBox));
-        assert!(app.state.search_results.iter().any(|item| item.provider == ProviderKind::FourKHdHub));
+        assert!(
+            app.state
+                .search_results
+                .iter()
+                .any(|item| item.provider == ProviderKind::MovieBox)
+        );
+        assert!(
+            app.state
+                .search_results
+                .iter()
+                .any(|item| item.provider == ProviderKind::FourKHdHub)
+        );
     }
 
     #[tokio::test]
