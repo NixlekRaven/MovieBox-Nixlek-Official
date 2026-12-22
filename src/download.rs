@@ -40,16 +40,22 @@ pub fn safe_file_stem(value: &str) -> String {
     if stem.is_empty() {
         return DEFAULT_STREAM_NAME.into();
     }
-    let upper = stem.to_ascii_uppercase();
-    let reserved = matches!(upper.as_str(), "CON" | "PRN" | "AUX" | "NUL")
-        || upper
+    // Windows reserves device names even when followed by an extension
+    // (for example, "CON.mp4" and "LPT1.srt"). Check the first component
+    // and place the disambiguating underscore before any extension.
+    let extension_boundary = stem.find('.').unwrap_or(stem.len());
+    let device_name = stem[..extension_boundary]
+        .trim_end_matches([' ', '.'])
+        .to_ascii_uppercase();
+    let reserved = matches!(device_name.as_str(), "CON" | "PRN" | "AUX" | "NUL")
+        || device_name
             .strip_prefix("COM")
-            .or_else(|| upper.strip_prefix("LPT"))
+            .or_else(|| device_name.strip_prefix("LPT"))
             .is_some_and(|number| {
                 number.len() == 1 && number.bytes().all(|byte| matches!(byte, b'1'..=b'9'))
             });
     if reserved {
-        stem.push('_');
+        stem.insert(extension_boundary, '_');
     }
     stem
 }
@@ -1225,6 +1231,11 @@ mod tests {
         assert_eq!(safe_file_stem("NUL"), "NUL_");
         assert_eq!(safe_file_stem("COM1"), "COM1_");
         assert_eq!(safe_file_stem("LPT9"), "LPT9_");
+        assert_eq!(safe_file_stem("CON.mp4"), "CON_.mp4");
+        assert_eq!(safe_file_stem("con.txt"), "con_.txt");
+        assert_eq!(safe_file_stem("COM1.mkv"), "COM1_.mkv");
+        assert_eq!(safe_file_stem("LPT9.srt"), "LPT9_.srt");
+        assert_eq!(safe_file_stem("NUL .mp4"), "NUL _.mp4");
         assert_eq!(
             safe_file_stem("Normal Title: Special"),
             "Normal Title_ Special"
