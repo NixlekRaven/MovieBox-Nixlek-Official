@@ -2,6 +2,11 @@ use super::App;
 use crate::providers::models::ProviderKind;
 use crate::tui::{action::Action, overlay::NotificationKind, state::Screen};
 
+fn clean_download_title(provider: ProviderKind, raw_title: &str) -> String {
+    let title = crate::providers::moviebox::title::clean_title_for_provider(provider, raw_title);
+    crate::download::safe_file_stem(title)
+}
+
 impl App {
     pub(super) fn start_resilient_download(
         &mut self,
@@ -40,14 +45,12 @@ impl App {
             .as_ref()
             .map(|details| details.title.as_str())
             .unwrap_or(crate::download::DEFAULT_STREAM_NAME);
-        let clean_title = crate::providers::moviebox::title::clean_title_for_provider(
-            self.state
-                .selected_details
-                .as_ref()
-                .map(|details| details.id.provider)
-                .unwrap_or(ProviderKind::MovieBox),
-            raw_title,
-        );
+        let provider = self
+            .state
+            .selected_details
+            .as_ref()
+            .map(|details| details.id.provider)
+            .unwrap_or(self.state.active_provider);
         let is_series = self
             .state
             .selected_details
@@ -56,7 +59,7 @@ impl App {
             || !self.state.available_seasons.is_empty();
         let season = self.state.selected_season;
         let episode = self.state.selected_episode;
-        let safe_title = crate::download::safe_file_stem(clean_title);
+        let safe_title = clean_download_title(provider, raw_title);
 
         let extension = link
             .split('?')
@@ -854,8 +857,13 @@ impl App {
                         .as_ref()
                         .map(|details| details.title.as_str())
                         .unwrap_or(crate::download::DEFAULT_STREAM_NAME);
-                    let clean_title = crate::providers::moviebox::clean_moviebox_title(raw_title);
-                    let safe_title = crate::download::safe_file_stem(clean_title);
+                    let provider = self
+                        .state
+                        .selected_details
+                        .as_ref()
+                        .map(|details| details.id.provider)
+                        .unwrap_or(self.state.active_provider);
+                    let safe_title = clean_download_title(provider, raw_title);
 
                     let base_dir =
                         crate::service::resolve_download_dir(self.state.download_dir.as_deref());
@@ -1422,6 +1430,25 @@ mod tests {
             "No downloadable mirrors were found for this release."
         );
     }
+    #[test]
+    fn test_season_download_title_cleaning_is_provider_aware() {
+        assert_eq!(
+            super::clean_download_title(ProviderKind::MovieBox, "Film - Hindi Dub"),
+            "Film"
+        );
+        assert_eq!(
+            super::clean_download_title(ProviderKind::FourKHdHub, "Film - Hindi Dub"),
+            "Film - Hindi Dub"
+        );
+        assert_eq!(
+            super::clean_download_title(
+                ProviderKind::BdixCircleFtp,
+                "Director's Cut (Extended)"
+            ),
+            "Director's Cut (Extended)"
+        );
+    }
+
     #[test]
     fn test_parse_ytdlp_progress_variants() {
         let line1 = "[download]   0.0% of ~   5.19MiB at      0.00B/s ETA Unknown (frag 0/1676)";
