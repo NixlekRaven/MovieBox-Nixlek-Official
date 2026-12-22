@@ -540,17 +540,30 @@ impl App {
             let cover_url = item.poster_url.clone();
             let metrics = metrics_map.get(&id).copied().unwrap_or_default();
 
-            if let Some(existing) = self.state.search_results.iter_mut().find(|r| r.id == id) {
+            if let Some(existing) = self
+                .state
+                .search_results
+                .iter_mut()
+                .find(|r| r.id == id && r.provider == item.id.provider)
+            {
                 let stored_metrics = self.state.browse_metrics.entry(id.clone()).or_default();
                 stored_metrics.trending = stored_metrics.trending.or(metrics.trending);
                 stored_metrics.rating = stored_metrics.rating.or(metrics.rating);
                 stored_metrics.recent_rating =
                     stored_metrics.recent_rating.or(metrics.recent_rating);
                 stored_metrics.popularity = stored_metrics.popularity.or(metrics.popularity);
-                if existing.title.is_empty() {
+
+                // Homepage pages can enrich an item after its first appearance.
+                // Merge each missing field independently so an absent early poster
+                // does not remain absent just because the title was already known.
+                if existing.title.trim().is_empty() {
                     existing.title = clean_title.to_string();
                     existing.stype = stype;
+                }
+                if existing.release_year.trim().is_empty() && !release_year.trim().is_empty() {
                     existing.release_year = release_year;
+                }
+                if existing.cover_url.is_none() {
                     existing.cover_url = cover_url;
                 }
                 continue;
