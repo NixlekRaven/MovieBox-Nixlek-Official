@@ -40,7 +40,16 @@ impl App {
             .as_ref()
             .map(|details| details.title.as_str())
             .unwrap_or(crate::download::DEFAULT_STREAM_NAME);
-        let clean_title = crate::providers::moviebox::clean_moviebox_title(raw_title);
+        let clean_title = if self
+            .state
+            .selected_details
+            .as_ref()
+            .is_some_and(|details| details.id.provider != ProviderKind::MovieBox)
+        {
+            raw_title.trim()
+        } else {
+            crate::providers::moviebox::clean_moviebox_title(raw_title)
+        };
         let is_series = self
             .state
             .selected_details
