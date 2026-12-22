@@ -1299,7 +1299,7 @@ mod tests {
         assert_eq!(safe_file_stem("COM¹.mp4"), "COM¹_.mp4");
         assert_eq!(safe_file_stem("LPT³.txt"), "LPT³_.txt");
         assert_eq!(safe_file_stem("CONIN$"), "CONIN$_");
-        assert_eq!(safe_file_stem("CONOUT$.log"), "CONOUT$_ .log".replace(" ", ""));
+        assert_eq!(safe_file_stem("CONOUT$.log"), "CONOUT$_.log");
         assert_eq!(safe_file_stem("NUL .mp4"), "NUL _.mp4");
         assert_eq!(
             safe_file_stem("Normal Title: Special"),
