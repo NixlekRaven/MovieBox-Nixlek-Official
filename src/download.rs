@@ -695,6 +695,7 @@ async fn download_segment(
                     let _ = progress.send((unbatched_bytes, attempt)).await;
                 }
                 file.flush().await?;
+                file.get_mut().sync_data().await?;
                 segment_written.store(written, Ordering::Relaxed);
                 return Err(DownloadError::Paused);
             }
@@ -718,6 +719,8 @@ async fn download_segment(
                             let _ = progress.send((unbatched_bytes, attempt)).await;
                         }
                         file.flush().await?;
+                        file.get_mut().sync_data().await?;
+                        segment_written.store(written, Ordering::Relaxed);
                         return Ok(());
                     }
                 }
@@ -726,6 +729,7 @@ async fn download_segment(
                         let _ = progress.send((unbatched_bytes, attempt)).await;
                     }
                     file.flush().await?;
+                    file.get_mut().sync_data().await?;
                     segment_written.store(written, Ordering::Relaxed);
                     last_error = Some(DownloadError::Incomplete {
                         downloaded: written,
