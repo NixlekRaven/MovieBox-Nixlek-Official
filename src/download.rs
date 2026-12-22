@@ -722,16 +722,12 @@ async fn download_segment(
                     written += bytes as u64;
                     segment_written.store(written - file.buffer().len() as u64, Ordering::Relaxed);
                     unbatched_bytes += bytes as u64;
-                    if unbatched_bytes >= 512 * 1024
-                        || last_progress_send.elapsed() >= Duration::from_millis(120)
-                    {
-                        // A full progress channel must not discard byte counts.
-                        // Keep the batch pending and retry on the next chunk.
-                        if progress.try_send((unbatched_bytes, attempt)).is_ok() {
-                            unbatched_bytes = 0;
-                            last_progress_send = Instant::now();
-                        }
-                    }
+                    try_send_segment_progress(
+                        &progress,
+                        &mut unbatched_bytes,
+                        attempt,
+                        &mut last_progress_send,
+                    );
                     if written == expected {
                         if unbatched_bytes > 0 {
                             let _ = progress.send((unbatched_bytes, attempt)).await;
@@ -829,6 +825,21 @@ fn metadata_matches(previous: &ResumeMetadata, current: &ResumeMetadata) -> bool
         (Some(a), Some(b)) => a == b,
         (None, None) => previous.etag.is_none() && current.etag.is_none(),
         _ => false,
+    }
+}
+
+fn try_send_segment_progress(
+    progress: &tokio::sync::mpsc::Sender<(u64, usize)>,
+    pending_bytes: &mut u64,
+    attempt: usize,
+    last_send: &mut Instant,
+) {
+    if *pending_bytes >= 512 * 1024 || last_send.elapsed() >= Duration::from_millis(120) {
+        // Retain the batch when the receiver is temporarily back-pressured.
+        if progress.try_send((*pending_bytes, attempt)).is_ok() {
+            *pending_bytes = 0;
+            *last_send = Instant::now();
+        }
     }
 }
 
@@ -977,6 +988,22 @@ async fn retry_delay(attempt: usize) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn test_segment_progress_is_retained_when_channel_is_full() {
+        let (sender, mut receiver) = tokio::sync::mpsc::channel(1);
+        sender.try_send((1, 1)).unwrap();
+        let mut pending = 512 * 1024;
+        let mut last_send = Instant::now() - Duration::from_secs(1);
+
+        try_send_segment_progress(&sender, &mut pending, 2, &mut last_send);
+        assert_eq!(pending, 512 * 1024);
+        assert_eq!(receiver.recv().await, Some((1, 1)));
+
+        try_send_segment_progress(&sender, &mut pending, 2, &mut last_send);
+        assert_eq!(pending, 0);
+        assert_eq!(receiver.recv().await, Some((512 * 1024, 2)));
+    }
 
     #[test]
     fn test_segment_chunk_size_rejects_bytes_beyond_requested_range() {
