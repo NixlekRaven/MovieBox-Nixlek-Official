@@ -1819,5 +1819,4 @@ mod tests {
             .await;
         assert!(app.action_receiver.try_recv().is_err());
     }
-
 }
