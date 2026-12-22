@@ -12,11 +12,12 @@ use std::{
     time::{Duration, Instant},
 };
 use thiserror::Error;
-use tokio::io::{AsyncSeekExt, AsyncWriteExt};
+use tokio::io::{AsyncReadExt, AsyncSeekExt, AsyncWriteExt};
 
 const MAX_ATTEMPTS: usize = 4;
 const SEGMENT_THRESHOLD: u64 = 8 * 1024 * 1024;
 const MAX_SEGMENTS: usize = 16;
+const MAX_RESUME_METADATA_BYTES: u64 = 64 * 1024;
 pub const DEFAULT_STREAM_NAME: &str = "MovieBox-Tui_Stream";
 
 pub fn safe_file_stem(value: &str) -> String {
@@ -962,9 +963,22 @@ async fn finalize(
 }
 
 async fn read_metadata(path: &Path) -> ResumeMetadata {
-    let Ok(bytes) = tokio::fs::read(path).await else {
+    let Ok(file) = tokio::fs::File::open(path).await else {
         return ResumeMetadata::default();
     };
+    // Resume metadata is small and locally generated. Bound reads so a
+    // corrupted or replaced sidecar cannot trigger an unbounded allocation.
+    let mut bytes = Vec::new();
+    if file
+        .take(MAX_RESUME_METADATA_BYTES + 1)
+        .read_to_end(&mut bytes)
+        .await
+        .is_err()
+        || bytes.len() as u64 > MAX_RESUME_METADATA_BYTES
+    {
+        let _ = tokio::fs::remove_file(path).await;
+        return ResumeMetadata::default();
+    }
     serde_json::from_slice(&bytes).unwrap_or_default()
 }
 
@@ -993,6 +1007,20 @@ async fn retry_delay(attempt: usize) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn oversized_resume_metadata_is_discarded_without_unbounded_read() {
+        let temp = tempfile::tempdir().unwrap();
+        let path = temp.path().join("movie.mp4.part.json");
+        tokio::fs::write(&path, vec![b'x'; MAX_RESUME_METADATA_BYTES as usize + 1])
+            .await
+            .unwrap();
+
+        let metadata = read_metadata(&path).await;
+
+        assert!(metadata.etag.is_none());
+        assert!(!path.exists(), "oversized resume sidecar should be removed");
+    }
 
     #[tokio::test]
     async fn test_segment_progress_is_retained_when_channel_is_full() {
