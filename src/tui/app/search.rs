@@ -586,15 +586,9 @@ impl App {
                 || raw_lower.contains("[english]");
 
             if is_dub
-                && self
-                    .state
-                    .search_results
-                    .iter()
-                    .any(|r| {
-                        r.provider == item.id.provider
-                            && r.title == clean_title
-                            && r.stype == stype
-                    })
+                && self.state.search_results.iter().any(|r| {
+                    r.provider == item.id.provider && r.title == clean_title && r.stype == stype
+                })
             {
                 continue;
             }
