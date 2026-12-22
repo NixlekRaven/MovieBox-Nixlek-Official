@@ -115,6 +115,8 @@ impl App {
         if let KeyCode::Char('r') | KeyCode::Char('R') = key.code
             && self.state.download_status.as_deref() == Some("Paused")
             && self.state.input_mode != InputMode::Editing
+            && !self.state.tv_input_active
+            && !self.state.addon_input_active
             && !self.state.has_active_modal()
         {
             self.action_sender.send(Action::ResumeDownload).ok();
@@ -127,6 +129,8 @@ impl App {
             && self.state.download_status.as_deref() != Some("Cancelling...")
             && self.state.download_status.as_deref() != Some("Completed")
             && self.state.input_mode != InputMode::Editing
+            && !self.state.tv_input_active
+            && !self.state.addon_input_active
             && !self.state.has_active_modal()
         {
             self.action_sender.send(Action::PauseDownload).ok();
@@ -1795,4 +1799,25 @@ mod tests {
             .await;
         assert!(!app.state.show_settings_popup);
     }
+    #[tokio::test]
+    async fn download_shortcuts_do_not_intercept_tv_or_addon_text_inputs() {
+        let mut app = App::new();
+        app.state.input_mode = InputMode::Normal;
+        app.state.download_progress = Some(50.0);
+        app.state.download_status = Some("Paused".to_string());
+        app.state.tv_input_active = true;
+
+        app.handle_key(KeyEvent::new(KeyCode::Char('r'), KeyModifiers::empty()))
+            .await;
+        assert!(app.action_receiver.try_recv().is_err());
+
+        app.state.tv_input_active = false;
+        app.state.addon_input_active = true;
+        app.state.download_status = Some("Downloading".to_string());
+
+        app.handle_key(KeyEvent::new(KeyCode::Char('p'), KeyModifiers::empty()))
+            .await;
+        assert!(app.action_receiver.try_recv().is_err());
+    }
+
 }
