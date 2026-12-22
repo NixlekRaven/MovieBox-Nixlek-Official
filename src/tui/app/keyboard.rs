@@ -1805,6 +1805,7 @@ mod tests {
         app.state.input_mode = InputMode::Normal;
         app.state.download_progress = Some(50.0);
         app.state.download_status = Some("Paused".to_string());
+        app.state.tv_config_popup = true;
         app.state.tv_input_active = true;
 
         app.handle_key(KeyEvent::new(KeyCode::Char('r'), KeyModifiers::empty()))
@@ -1812,6 +1813,8 @@ mod tests {
         assert!(app.action_receiver.try_recv().is_err());
 
         app.state.tv_input_active = false;
+        app.state.tv_config_popup = false;
+        app.state.addon_manager_popup = true;
         app.state.addon_input_active = true;
         app.state.download_status = Some("Downloading".to_string());
 
