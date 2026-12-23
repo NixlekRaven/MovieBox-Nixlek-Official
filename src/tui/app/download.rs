@@ -212,14 +212,14 @@ impl App {
                                 )))
                                 .ok();
                         } else {
-                            const MAX_SUBTITLE_BYTES: usize = 10 * 1024 * 1024;
+                            const MAX_SUBTITLE_BYTES: usize = 20 * 1024 * 1024;
                             if response
                                 .content_length()
                                 .is_some_and(|length| length > MAX_SUBTITLE_BYTES as u64)
                             {
                                 sender
                                     .send(Action::SetStatus(
-                                        "Warning: Subtitle file exceeds the 10 MiB limit."
+                                        "Warning: Subtitle file exceeds the 20 MiB limit."
                                             .to_string(),
                                     ))
                                     .ok();
@@ -229,10 +229,10 @@ impl App {
                                 // Per-chunk timeouts alone allow a slow server to keep a
                                 // subtitle transfer alive forever by trickling data.
                                 let subtitle_deadline = tokio::time::Instant::now()
-                                    + std::time::Duration::from_secs(120);
+                                    + std::time::Duration::from_secs(30);
                                 loop {
                                     let chunk_deadline = (tokio::time::Instant::now()
-                                        + std::time::Duration::from_secs(30))
+                                        + std::time::Duration::from_secs(8))
                                     .min(subtitle_deadline);
                                     match tokio::time::timeout_at(chunk_deadline, response.chunk())
                                         .await
@@ -274,7 +274,7 @@ impl App {
                                 if too_large {
                                     sender
                                         .send(Action::SetStatus(
-                                            "Warning: Subtitle file exceeded the 10 MiB limit or could not be read.".to_string(),
+                                            "Warning: Subtitle file exceeded the 20 MiB limit or could not be read.".to_string(),
                                         ))
                                         .ok();
                                 } else if let Err(io_err) =
