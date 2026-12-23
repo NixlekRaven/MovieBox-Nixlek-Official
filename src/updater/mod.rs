@@ -52,7 +52,13 @@ pub async fn perform_self_update(
     if let Some(tx) = progress_sender {
         let _ = tx.send(format!("Downloading {}...", asset.name));
     }
-    download::download_file(&asset.download_url, &archive_path).await?;
+    download::download_file_with_progress(
+        &asset.download_url,
+        &archive_path,
+        progress_sender,
+        &asset.name,
+    )
+    .await?;
 
     if let Some(tx) = progress_sender {
         let _ = tx.send("Downloading SHA256SUMS...".to_string());
