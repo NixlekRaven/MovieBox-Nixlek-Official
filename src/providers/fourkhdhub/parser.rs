@@ -46,6 +46,47 @@ static SEL_OG_TITLE: LazyLock<Selector> =
 static SEL_META_DESC: LazyLock<Selector> =
     LazyLock::new(|| Selector::parse("meta[name=\"description\"]").unwrap());
 
+fn image_url_from_node(base: &Url, node: ElementRef<'_>) -> Option<String> {
+    // Many catalogue cards lazy-load artwork. Their ordinary src can be a
+    // transparent placeholder, so prefer lazy attributes but keep checking
+    // later candidates when an attribute is empty or contains an unsafe URL.
+    for name in [
+        "data-src",
+        "data-lazy-src",
+        "data-original",
+        "data-original-src",
+        "data-image",
+        "src",
+        "data-srcset",
+        "srcset",
+    ] {
+        let Some(value) = node.value().attr(name) else {
+            continue;
+        };
+        let candidates: Vec<&str> = if name.ends_with("srcset") {
+            value
+                .split(',')
+                .filter_map(|entry| entry.split_whitespace().next())
+                .collect()
+        } else {
+            vec![value]
+        };
+        for candidate in candidates {
+            let candidate = candidate.trim();
+            if candidate.is_empty() || candidate.to_ascii_lowercase().starts_with("data:") {
+                continue;
+            }
+            let Ok(url) = base.join(candidate) else {
+                continue;
+            };
+            if matches!(url.scheme(), "http" | "https") {
+                return Some(url.to_string());
+            }
+        }
+    }
+    None
+}
+
 pub fn parse_search(base: &Url, html: &str) -> Result<Vec<CatalogItem>, FourKHdHubError> {
     let document = Html::parse_document(html);
     let mut items = Vec::new();
@@ -71,9 +112,7 @@ pub fn parse_search(base: &Url, html: &str) -> Result<Vec<CatalogItem>, FourKHdH
         };
         let poster_url = node
             .select(&SEL_IMG)
-            .next()
-            .and_then(|img| img.value().attr("src"))
-            .map(str::to_string);
+            .find_map(|img| image_url_from_node(base, img));
         items.push(CatalogItem {
             id: ProviderMediaId {
                 provider: ProviderKind::FourKHdHub,
@@ -546,7 +585,91 @@ fn normalize_filename(value: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::strip_trailing_year;
+    use super::{image_url_from_node, parse_search, strip_trailing_year};
+    use reqwest::Url;
+    use scraper::{Html, Selector};
+
+    #[test]
+    fn extracts_lazy_loaded_poster_instead_of_placeholder_src() {
+        let html = Html::parse_fragment(
+            r#"<img src="/images/placeholder.gif" data-src="/posters/movie.jpg">"#,
+        );
+        let selector = Selector::parse("img").unwrap();
+        let node = html.select(&selector).next().unwrap();
+        let base = Url::parse("https://4khdhub.example/").unwrap();
+
+        assert_eq!(
+            image_url_from_node(&base, node).as_deref(),
+            Some("https://4khdhub.example/posters/movie.jpg")
+        );
+    }
+
+    #[test]
+    fn skips_empty_or_unsafe_lazy_attributes_and_uses_valid_fallback() {
+        let base = Url::parse("https://4khdhub.example/").unwrap();
+        let selector = Selector::parse("img").unwrap();
+        for html in [
+            r#"<img data-src="" src="/posters/fallback.jpg">"#,
+            r#"<img data-src="javascript:alert(1)" src="/posters/fallback.jpg">"#,
+            r#"<img data-src="data:image/gif;base64,AAAA" src="/posters/fallback.jpg">"#,
+        ] {
+            let fragment = Html::parse_fragment(html);
+            assert_eq!(
+                image_url_from_node(&base, fragment.select(&selector).next().unwrap()).as_deref(),
+                Some("https://4khdhub.example/posters/fallback.jpg")
+            );
+        }
+    }
+
+    #[test]
+    fn selects_first_valid_srcset_candidate() {
+        let base = Url::parse("https://4khdhub.example/").unwrap();
+        let fragment = Html::parse_fragment(
+            r#"<img data-srcset="javascript:bad 1x, /posters/retina.jpg 2x">"#,
+        );
+        let selector = Selector::parse("img").unwrap();
+        assert_eq!(
+            image_url_from_node(&base, fragment.select(&selector).next().unwrap()).as_deref(),
+            Some("https://4khdhub.example/posters/retina.jpg")
+        );
+    }
+
+    #[test]
+    fn resolves_protocol_relative_and_rejects_non_http_poster_urls() {
+        let base = Url::parse("https://4khdhub.example/").unwrap();
+        let protocol_relative = Html::parse_fragment(r#"<img src="//cdn.example/poster.jpg">"#);
+        let selector = Selector::parse("img").unwrap();
+        assert_eq!(
+            image_url_from_node(&base, protocol_relative.select(&selector).next().unwrap())
+                .as_deref(),
+            Some("https://cdn.example/poster.jpg")
+        );
+
+        let unsafe_image = Html::parse_fragment(r#"<img src="javascript:alert(1)">"#);
+        assert_eq!(
+            image_url_from_node(&base, unsafe_image.select(&selector).next().unwrap()),
+            None
+        );
+    }
+
+    #[test]
+    fn search_parser_uses_lazy_poster_attributes() {
+        let base = Url::parse("https://4khdhub.example/").unwrap();
+        let html = r#"
+            <a class="movie-card" href="/movie-test-123">
+                <img src="/placeholder.gif" data-lazy-src="/posters/test.jpg">
+                <span class="movie-card-title">Test Movie</span>
+                <span class="movie-card-meta">2024</span>
+            </a>
+        "#;
+
+        let results = parse_search(&base, html).unwrap();
+        assert_eq!(results.len(), 1);
+        assert_eq!(
+            results[0].poster_url.as_deref(),
+            Some("https://4khdhub.example/posters/test.jpg")
+        );
+    }
 
     #[test]
     fn strips_parenthesized_year() {

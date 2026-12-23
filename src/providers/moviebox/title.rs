@@ -1,3 +1,14 @@
+pub fn clean_title_for_provider(
+    provider: crate::providers::models::ProviderKind,
+    raw_title: &str,
+) -> &str {
+    if provider == crate::providers::models::ProviderKind::MovieBox {
+        clean_moviebox_title(raw_title)
+    } else {
+        raw_title.trim()
+    }
+}
+
 pub fn clean_moviebox_title(raw_title: &str) -> &str {
     let mut title = raw_title.trim();
     if title.is_empty() {
@@ -179,6 +190,24 @@ pub fn language_to_code(name: &str) -> Option<&'static str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn provider_title_cleaning_only_applies_moviebox_rules_to_moviebox() {
+        use crate::providers::models::ProviderKind;
+
+        assert_eq!(
+            clean_title_for_provider(ProviderKind::MovieBox, "Film - Hindi Dub"),
+            "Film"
+        );
+        assert_eq!(
+            clean_title_for_provider(ProviderKind::FourKHdHub, "Film - Hindi Dub"),
+            "Film - Hindi Dub"
+        );
+        assert_eq!(
+            clean_title_for_provider(ProviderKind::BdixCircleFtp, "Director's Cut (Extended)"),
+            "Director's Cut (Extended)"
+        );
+    }
 
     #[test]
     fn test_clean_moviebox_title_leading_tags() {

@@ -1,5 +1,28 @@
 # Changelog
 
+## [0.1.39] - 2026-12-23
+
+### Added
+- Added a six-second, non-skippable animated NIXLEK startup intro, centred horizontally and vertically in the terminal without an external video player or media file.
+- Added a persistent local date and time display in the terminal's bottom bar, refreshed every second.
+- Added provider-specific visual identities, responsive layouts, animated poster-loading states, and artwork fallbacks across MovieBox, 4KHDHub, BDIX CircleFTP, BDIX DhakaFlix, Stremio Add-ons, and DramaChi.
+- Added provider-aware result identity, metadata enrichment, scoped browse metrics, and safer poster discovery and caching.
+- Added download destination selection and validation, pause/resume/cancel controls, season-queue recovery, detailed progress/ETA display, and safer replacement of existing downloads.
+- Added bounded subtitle transfers and stricter validation for resumed and segmented download ranges and chunk sizes.
+- Added live network monitoring with connection status, latency, adapter details, and traffic telemetry where supported.
+- Added automatic startup update checks with trusted-host and redirect validation, bounded downloads, SHA-256 verification, safe extraction, staging, backup, and rollback protections.
+- Added regression coverage for terminal layouts, provider metadata, posters, download workflows, cache limits, updater security, and platform-specific behavior.
+
+### Changed
+- Refined the terminal home, search, details, help, and download interfaces; improved keyboard and mouse interaction and compact-terminal behavior.
+- Updated the README with a highlighted, comprehensive What's New in v0.1.39 section covering the changes since v0.1.38.
+- Expanded cross-platform CI to build and test Windows x64, macOS Intel, macOS Apple Silicon, and Android / Termux ARM64, with desktop executable artifacts for testing.
+
+### Fixed
+- Prevented provider-specific title cleanup from altering legitimate titles from other providers.
+- Hardened poster parsing and downloads against empty, unsafe, truncated, or invalid artwork responses.
+- Hardened cache reads/writes, updater transfers and extraction, download resume metadata, destination paths, Windows filenames, and terminal restoration against malformed or oversized data and interrupted operations.
+
 ## [0.1.38] - 2026-12-15
 
 ### Added

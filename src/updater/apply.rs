@@ -135,14 +135,9 @@ pub fn is_writable(exe_path: &Path) -> bool {
         None => return false,
     };
 
-    let test_file = parent.join(format!(".moviebox_write_test_{}", std::process::id()));
-    match std::fs::File::create(&test_file) {
-        Ok(_) => {
-            let _ = std::fs::remove_file(test_file);
-            true
-        }
-        Err(_) => false,
-    }
+    // Use a uniquely created temporary file so a pre-existing file with a
+    // predictable name can never be truncated or removed by this probe.
+    tempfile::NamedTempFile::new_in(parent).is_ok()
 }
 
 pub fn apply_staged_binary(
@@ -192,8 +187,13 @@ pub fn cleanup_stale_update_artifacts(current_exe: &Path) {
 
 fn replace_binary_with_backup(staged_path: &Path, current_exe: &Path) -> Result<(), String> {
     let backup_path = current_exe.with_extension("old");
+    // A previous backup may be the only recoverable copy after an interrupted
+    // update. Never delete or overwrite it automatically.
     if backup_path.exists() {
-        let _ = std::fs::remove_file(&backup_path);
+        return Err(format!(
+            "update backup already exists at {}; refusing to overwrite it",
+            backup_path.display()
+        ));
     }
 
     if let Err(e) = std::fs::rename(current_exe, &backup_path) {
@@ -242,42 +242,74 @@ fn replace_binary_with_backup(staged_path: &Path, current_exe: &Path) -> Result<
     Ok(())
 }
 
+fn batch_path(path: &Path) -> String {
+    // Percent signs are expanded by cmd.exe even inside quoted arguments.
+    // Doubling them preserves literal percent characters in batch files.
+    path.to_string_lossy().replace('%', "%%")
+}
+
 fn render_helper_script(staged_path: &Path, current_exe: &Path, pid: u32) -> String {
+    let backup_path = current_exe.with_extension("old");
+    let current_exe = batch_path(current_exe);
+    let staged_path = batch_path(staged_path);
+    let backup_path = batch_path(&backup_path);
     [
         "@echo off".to_string(),
         ":wait_loop".to_string(),
         format!(
-            "%SystemRoot%\\System32\\tasklist.exe /FI \"PID eq {pid}\" 2>NUL | %SystemRoot%\\System32\\find.exe \"{pid}\" >NUL"
+            r#"%SystemRoot%\System32\tasklist.exe /FI "PID eq {pid}" 2>NUL | %SystemRoot%\System32\find.exe "{pid}" >NUL"#
         ),
         "if %ERRORLEVEL% == 0 (".to_string(),
-        "    %SystemRoot%\\System32\\timeout.exe /t 1 /nobreak >NUL".to_string(),
+        r#"    %SystemRoot%\System32\timeout.exe /t 1 /nobreak >NUL"#.to_string(),
         "    goto wait_loop".to_string(),
+        ")".to_string(),
+        format!(r#"if exist "{}" ("#, backup_path),
+        r#"    del /f /q "%~f0""#.to_string(),
+        "    exit /b 1".to_string(),
+        ")".to_string(),
+        format!(r#"if exist "{}" ("#, current_exe),
+        format!(
+            r#"    move /y "{}" "{}" >NUL"#,
+            current_exe,
+            backup_path
+        ),
+        "    if errorlevel 1 (".to_string(),
+        r#"        del /f /q "%~f0""#.to_string(),
+        "        exit /b 1".to_string(),
+        "    )".to_string(),
         ")".to_string(),
         "set /a attempts=0".to_string(),
         ":move_loop".to_string(),
         format!(
-            "move /y \"{}\" \"{}\" >NUL 2>&1",
-            staged_path.to_string_lossy(),
-            current_exe.to_string_lossy()
+            r#"move /y "{}" "{}" >NUL 2>&1"#,
+            staged_path,
+            current_exe
         ),
         "if %ERRORLEVEL% NEQ 0 (".to_string(),
         "    set /a attempts+=1".to_string(),
         "    if %attempts% LSS 10 (".to_string(),
-        "        %SystemRoot%\\System32\\timeout.exe /t 1 /nobreak >NUL".to_string(),
+        r#"        %SystemRoot%\System32\timeout.exe /t 1 /nobreak >NUL"#.to_string(),
         "        goto move_loop".to_string(),
         "    )".to_string(),
+        format!(
+            r#"    if exist "{}" move /y "{}" "{}" >NUL"#,
+            backup_path,
+            backup_path,
+            current_exe
+        ),
+        r#"    if exist "%~f0" del /f /q "%~f0""#.to_string(),
+        "    exit /b 1".to_string(),
         ")".to_string(),
         format!(
-            "if exist \"{}\" del /f /q \"{}\"",
-            staged_path.to_string_lossy(),
-            staged_path.to_string_lossy()
+            r#"if exist "{}" del /f /q "{}""#,
+            backup_path,
+            backup_path
         ),
-        format!("start \"\" \"{}\"", current_exe.to_string_lossy()),
-        "del \"%~f0\"".to_string(),
+        format!(r#"start "" "{}""#, current_exe),
+        r#"del "%~f0""#.to_string(),
     ]
     .join("\r\n")
 }
-
 fn spawn_windows_helper(staged_path: &Path, current_exe: &Path) -> Result<(), String> {
     let helper_path = current_exe.with_file_name(HELPER_SCRIPT_FILENAME);
     let pid = std::process::id();
@@ -287,8 +319,14 @@ fn spawn_windows_helper(staged_path: &Path, current_exe: &Path) -> Result<(), St
     std::fs::write(&helper_path, script_content)
         .map_err(|e| format!("failed to write Windows update helper: {e}"))?;
 
+    let helper_dir = helper_path
+        .parent()
+        .ok_or_else(|| "Windows update helper has no parent directory".to_string())?;
     let mut cmd = Command::new("cmd.exe");
-    cmd.args(["/C", &helper_path.to_string_lossy()]);
+    // Run a fixed filename from the helper directory rather than embedding
+    // the full user-controlled installation path in cmd.exe's /C command.
+    cmd.current_dir(helper_dir)
+        .args(["/C", "call moviebox_update_helper.bat"]);
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
@@ -412,12 +450,49 @@ mod tests {
             "move /y \"C:\\App\\update dir\\.moviebox_update_staged.exe\" \"C:\\App\\moviebox-nixlek.exe\" >NUL 2>&1"
         ));
         assert!(script.contains(":move_loop"));
+        assert!(script.contains(r#"if exist "C:\App\moviebox-nixlek.old" ("#));
         assert!(script.contains("if %attempts% LSS 10 ("));
+        assert!(script.contains(r#"if exist "C:\App\moviebox-nixlek.exe" ("#));
+        assert!(
+            script.contains(
+                r#"move /y "C:\App\moviebox-nixlek.exe" "C:\App\moviebox-nixlek.old" >NUL"#
+            )
+        );
+        assert!(script.contains("    if errorlevel 1 ("));
+        assert!(script.contains("        exit /b 1"));
         assert!(script.contains(
-            "if exist \"C:\\App\\update dir\\.moviebox_update_staged.exe\" del /f /q \"C:\\App\\update dir\\.moviebox_update_staged.exe\""
+            r#"if exist "C:\App\moviebox-nixlek.old" move /y "C:\App\moviebox-nixlek.old" "C:\App\moviebox-nixlek.exe" >NUL"#
         ));
+        assert!(script.contains(
+            r#"if exist "C:\App\moviebox-nixlek.old" del /f /q "C:\App\moviebox-nixlek.old""#
+        ));
+        assert!(!script.contains("del /f /q \"C:\\App\\update dir\\.moviebox_update_staged.exe\""));
         assert!(script.contains("start \"\" \"C:\\App\\moviebox-nixlek.exe\""));
         assert_eq!(*lines.last().expect("non-empty"), "del \"%~f0\"");
+    }
+
+    #[test]
+    fn helper_script_escapes_percent_signs_in_install_paths() {
+        let script = render_helper_script(
+            Path::new("C:\\Apps\\100% Ready\\.moviebox_update_staged.exe"),
+            Path::new("C:\\Apps\\100% Ready\\moviebox-nixlek.exe"),
+            4242,
+        );
+        assert!(script.contains("C:\\Apps\\100%% Ready\\moviebox-nixlek.exe"));
+        assert!(script.contains("C:\\Apps\\100%% Ready\\.moviebox_update_staged.exe"));
+    }
+
+    #[test]
+    fn writable_probe_does_not_touch_predictable_existing_file() {
+        let temp = tempfile::tempdir().unwrap();
+        let exe = temp.path().join("moviebox-nixlek");
+        let probe = temp
+            .path()
+            .join(format!(".moviebox_write_test_{}", std::process::id()));
+        std::fs::write(&probe, b"preserve this file").unwrap();
+
+        assert!(is_writable(&exe));
+        assert_eq!(std::fs::read(&probe).unwrap(), b"preserve this file");
     }
 
     #[test]
@@ -432,6 +507,24 @@ mod tests {
         assert!(!staged.exists());
         assert!(exe.exists());
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn replacement_refuses_to_overwrite_existing_recovery_backup() {
+        let temp = tempfile::tempdir().unwrap();
+        let current = temp.path().join("moviebox-nixlek");
+        let staged = temp.path().join(".moviebox_update_staged");
+        let backup = temp.path().join("moviebox-nixlek.old");
+        std::fs::write(&current, b"current-version").unwrap();
+        std::fs::write(&staged, b"new-version").unwrap();
+        std::fs::write(&backup, b"previous-recovery-copy").unwrap();
+
+        let error = replace_binary_with_backup(&staged, &current).unwrap_err();
+
+        assert!(error.contains("backup already exists"));
+        assert_eq!(std::fs::read(&current).unwrap(), b"current-version");
+        assert_eq!(std::fs::read(&staged).unwrap(), b"new-version");
+        assert_eq!(std::fs::read(&backup).unwrap(), b"previous-recovery-copy");
     }
 
     #[test]

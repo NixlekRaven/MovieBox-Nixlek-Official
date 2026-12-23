@@ -12,11 +12,12 @@ use std::{
     time::{Duration, Instant},
 };
 use thiserror::Error;
-use tokio::io::{AsyncSeekExt, AsyncWriteExt};
+use tokio::io::{AsyncReadExt, AsyncSeekExt, AsyncWriteExt};
 
 const MAX_ATTEMPTS: usize = 4;
 const SEGMENT_THRESHOLD: u64 = 8 * 1024 * 1024;
 const MAX_SEGMENTS: usize = 16;
+const MAX_RESUME_METADATA_BYTES: u64 = 64 * 1024;
 pub const DEFAULT_STREAM_NAME: &str = "MovieBox-Tui_Stream";
 
 pub fn safe_file_stem(value: &str) -> String {
@@ -40,16 +41,27 @@ pub fn safe_file_stem(value: &str) -> String {
     if stem.is_empty() {
         return DEFAULT_STREAM_NAME.into();
     }
-    let upper = stem.to_ascii_uppercase();
-    let reserved = matches!(upper.as_str(), "CON" | "PRN" | "AUX" | "NUL")
-        || upper
-            .strip_prefix("COM")
-            .or_else(|| upper.strip_prefix("LPT"))
-            .is_some_and(|number| {
-                number.len() == 1 && number.bytes().all(|byte| matches!(byte, b'1'..=b'9'))
-            });
+    // Windows reserves device names even when followed by an extension
+    // (for example, "CON.mp4" and "LPT1.srt"). Check the first component
+    // and place the disambiguating underscore before any extension.
+    let extension_boundary = stem.find('.').unwrap_or(stem.len());
+    let device_name = stem[..extension_boundary]
+        .trim_end_matches([' ', '.'])
+        .to_ascii_uppercase();
+    let reserved = matches!(
+        device_name.as_str(),
+        "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$"
+    ) || device_name
+        .strip_prefix("COM")
+        .or_else(|| device_name.strip_prefix("LPT"))
+        .is_some_and(|number| {
+            matches!(
+                number,
+                "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "¹" | "²" | "³"
+            )
+        });
     if reserved {
-        stem.push('_');
+        stem.insert(extension_boundary, '_');
     }
     stem
 }
@@ -245,7 +257,7 @@ where
                     .get(CONTENT_RANGE)
                     .and_then(|value| value.to_str().ok())
                     .and_then(|cr| parse_content_range(cr).ok())
-                    .and_then(|(_, t)| t)
+                    .and_then(|(_, _, t)| t)
             } else {
                 response.content_length()
             };
@@ -301,10 +313,18 @@ where
                 .get(CONTENT_RANGE)
                 .and_then(|value| value.to_str().ok())
                 .ok_or_else(|| DownloadError::InvalidRange("Content-Range missing".into()))?;
-            let (start, total) = parse_content_range(content_range)?;
+            let (start, end, total) = parse_content_range(content_range)?;
             if start != offset {
                 return Err(DownloadError::InvalidRange(format!(
                     "requested byte {offset}, received {start}"
+                )));
+            }
+            if let Some(total) = total
+                && end != total.saturating_sub(1)
+            {
+                return Err(DownloadError::InvalidRange(format!(
+                    "expected range to end at {}, received {end}",
+                    total.saturating_sub(1)
                 )));
             }
             total
@@ -357,6 +377,14 @@ where
 
             match tokio::time::timeout(Duration::from_secs(30), response.chunk()).await {
                 Ok(Ok(Some(chunk))) => {
+                    if let Err(error) =
+                        validate_download_chunk_size(chunk.len(), downloaded, metadata.total)
+                    {
+                        file.flush().await?;
+                        file.get_mut().sync_data().await?;
+                        last_error = Some(error);
+                        break;
+                    }
                     file.write_all(&chunk).await?;
                     downloaded += chunk.len() as u64;
                     if last_report.elapsed() >= Duration::from_millis(200) {
@@ -659,8 +687,9 @@ async fn download_segment(
             .get(CONTENT_RANGE)
             .and_then(|value| value.to_str().ok())
             .ok_or_else(|| DownloadError::InvalidRange("Content-Range missing".into()))?;
-        let (received_start, received_total) = parse_content_range(content_range)?;
-        if received_start != requested_start || received_total != Some(total) {
+        let (received_start, received_end, received_total) = parse_content_range(content_range)?;
+        if received_start != requested_start || received_end != end || received_total != Some(total)
+        {
             return Err(DownloadError::InvalidRange(format!(
                 "worker requested {requested_start}-{end}/{total}, received {content_range}"
             )));
@@ -686,29 +715,40 @@ async fn download_segment(
                     let _ = progress.send((unbatched_bytes, attempt)).await;
                 }
                 file.flush().await?;
+                file.get_mut().sync_data().await?;
                 segment_written.store(written, Ordering::Relaxed);
                 return Err(DownloadError::Paused);
             }
             match tokio::time::timeout(Duration::from_secs(30), response.chunk()).await {
                 Ok(Ok(Some(chunk))) => {
                     let remaining = expected - written;
-                    let bytes = chunk.len().min(remaining as usize);
-                    file.write_all(&chunk[..bytes]).await?;
+                    if let Err(error) = validate_segment_chunk_size(chunk.len(), remaining) {
+                        if unbatched_bytes > 0 {
+                            let _ = progress.send((unbatched_bytes, attempt)).await;
+                        }
+                        file.flush().await?;
+                        file.get_mut().sync_data().await?;
+                        segment_written.store(written, Ordering::Relaxed);
+                        return Err(error);
+                    }
+                    let bytes = chunk.len();
+                    file.write_all(&chunk).await?;
                     written += bytes as u64;
                     segment_written.store(written - file.buffer().len() as u64, Ordering::Relaxed);
                     unbatched_bytes += bytes as u64;
-                    if unbatched_bytes >= 512 * 1024
-                        || last_progress_send.elapsed() >= Duration::from_millis(120)
-                    {
-                        let _ = progress.try_send((unbatched_bytes, attempt));
-                        unbatched_bytes = 0;
-                        last_progress_send = Instant::now();
-                    }
+                    try_send_segment_progress(
+                        &progress,
+                        &mut unbatched_bytes,
+                        attempt,
+                        &mut last_progress_send,
+                    );
                     if written == expected {
                         if unbatched_bytes > 0 {
                             let _ = progress.send((unbatched_bytes, attempt)).await;
                         }
                         file.flush().await?;
+                        file.get_mut().sync_data().await?;
+                        segment_written.store(written, Ordering::Relaxed);
                         return Ok(());
                     }
                 }
@@ -717,6 +757,7 @@ async fn download_segment(
                         let _ = progress.send((unbatched_bytes, attempt)).await;
                     }
                     file.flush().await?;
+                    file.get_mut().sync_data().await?;
                     segment_written.store(written, Ordering::Relaxed);
                     last_error = Some(DownloadError::Incomplete {
                         downloaded: written,
@@ -729,6 +770,7 @@ async fn download_segment(
                         let _ = progress.send((unbatched_bytes, attempt)).await;
                     }
                     file.flush().await?;
+                    file.get_mut().sync_data().await?;
                     segment_written.store(written, Ordering::Relaxed);
                     last_error = Some(DownloadError::Network(error));
                     break;
@@ -738,6 +780,7 @@ async fn download_segment(
                         let _ = progress.send((unbatched_bytes, attempt)).await;
                     }
                     file.flush().await?;
+                    file.get_mut().sync_data().await?;
                     segment_written.store(written, Ordering::Relaxed);
                     last_error = Some(DownloadError::InvalidRange("read timeout".into()));
                     break;
@@ -799,29 +842,80 @@ fn metadata_matches(previous: &ResumeMetadata, current: &ResumeMetadata) -> bool
     }
 }
 
-fn parse_content_range(value: &str) -> Result<(u64, Option<u64>), DownloadError> {
+fn try_send_segment_progress(
+    progress: &tokio::sync::mpsc::Sender<(u64, usize)>,
+    pending_bytes: &mut u64,
+    attempt: usize,
+    last_send: &mut Instant,
+) {
+    if *pending_bytes >= 512 * 1024 || last_send.elapsed() >= Duration::from_millis(120) {
+        // Retain the batch when the receiver is temporarily back-pressured.
+        if progress.try_send((*pending_bytes, attempt)).is_ok() {
+            *pending_bytes = 0;
+            *last_send = Instant::now();
+        }
+    }
+}
+
+fn validate_segment_chunk_size(chunk_len: usize, remaining: u64) -> Result<(), DownloadError> {
+    let chunk_len = u64::try_from(chunk_len).unwrap_or(u64::MAX);
+    if chunk_len > remaining {
+        return Err(DownloadError::InvalidRange(format!(
+            "worker received {chunk_len} bytes with only {remaining} bytes remaining"
+        )));
+    }
+    Ok(())
+}
+
+fn validate_download_chunk_size(
+    chunk_len: usize,
+    downloaded: u64,
+    total: Option<u64>,
+) -> Result<(), DownloadError> {
+    let Some(total) = total else {
+        return Ok(());
+    };
+    let remaining = total.saturating_sub(downloaded);
+    let chunk_len = u64::try_from(chunk_len).unwrap_or(u64::MAX);
+    if chunk_len > remaining {
+        return Err(DownloadError::InvalidRange(format!(
+            "download received {chunk_len} bytes with only {remaining} bytes remaining"
+        )));
+    }
+    Ok(())
+}
+
+fn parse_content_range(value: &str) -> Result<(u64, u64, Option<u64>), DownloadError> {
     let value = value
         .strip_prefix("bytes ")
         .ok_or_else(|| DownloadError::InvalidRange(value.into()))?;
     let (range, total) = value
         .split_once('/')
         .ok_or_else(|| DownloadError::InvalidRange(value.into()))?;
-    let (start, _) = range
+    let (start, end) = range
         .split_once('-')
         .ok_or_else(|| DownloadError::InvalidRange(value.into()))?;
     let start = start
         .parse()
         .map_err(|_| DownloadError::InvalidRange(value.into()))?;
+    let end = end
+        .parse()
+        .map_err(|_| DownloadError::InvalidRange(value.into()))?;
+    if end < start {
+        return Err(DownloadError::InvalidRange(value.into()));
+    }
     let total = if total == "*" {
         None
     } else {
-        Some(
-            total
-                .parse()
-                .map_err(|_| DownloadError::InvalidRange(value.into()))?,
-        )
+        let total = total
+            .parse()
+            .map_err(|_| DownloadError::InvalidRange(value.into()))?;
+        if total == 0 || end >= total {
+            return Err(DownloadError::InvalidRange(value.into()));
+        }
+        Some(total)
     };
-    Ok((start, total))
+    Ok((start, end, total))
 }
 
 fn sidecar_path(destination: &Path, suffix: &str) -> PathBuf {
@@ -854,17 +948,63 @@ async fn finalize(
     destination: &Path,
 ) -> Result<(), std::io::Error> {
     if tokio::fs::rename(partial, destination).await.is_err() {
-        let _ = tokio::fs::remove_file(destination).await;
-        tokio::fs::rename(partial, destination).await?;
+        // Windows generally cannot rename over an existing file. Preserve the
+        // previous download until the new partial file has been installed.
+        let destination_type = match tokio::fs::symlink_metadata(destination).await {
+            Ok(metadata) => metadata.file_type(),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Err(error),
+            Err(error) => return Err(error),
+        };
+        if destination_type.is_dir() {
+            return Err(std::io::Error::other("download destination is a directory"));
+        }
+
+        let stamp = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_nanos();
+        let backup = sidecar_path(
+            destination,
+            &format!("backup-{}-{stamp}", std::process::id()),
+        );
+        tokio::fs::rename(destination, &backup).await?;
+
+        match tokio::fs::rename(partial, destination).await {
+            Ok(()) => {
+                let _ = tokio::fs::remove_file(&backup).await;
+            }
+            Err(replace_error) => {
+                if let Err(restore_error) = tokio::fs::rename(&backup, destination).await {
+                    return Err(std::io::Error::other(format!(
+                        "download replacement failed: {replace_error}; previous file remains at {}: {restore_error}",
+                        backup.display()
+                    )));
+                }
+                return Err(replace_error);
+            }
+        }
     }
     let _ = tokio::fs::remove_file(metadata).await;
     Ok(())
 }
 
 async fn read_metadata(path: &Path) -> ResumeMetadata {
-    let Ok(bytes) = tokio::fs::read(path).await else {
+    let Ok(file) = tokio::fs::File::open(path).await else {
         return ResumeMetadata::default();
     };
+    // Resume metadata is small and locally generated. Bound reads so a
+    // corrupted or replaced sidecar cannot trigger an unbounded allocation.
+    let mut bytes = Vec::new();
+    if file
+        .take(MAX_RESUME_METADATA_BYTES + 1)
+        .read_to_end(&mut bytes)
+        .await
+        .is_err()
+        || bytes.len() as u64 > MAX_RESUME_METADATA_BYTES
+    {
+        let _ = tokio::fs::remove_file(path).await;
+        return ResumeMetadata::default();
+    }
     serde_json::from_slice(&bytes).unwrap_or_default()
 }
 
@@ -894,21 +1034,67 @@ async fn retry_delay(attempt: usize) {
 mod tests {
     use super::*;
 
+    #[tokio::test]
+    async fn oversized_resume_metadata_is_discarded_without_unbounded_read() {
+        let temp = tempfile::tempdir().unwrap();
+        let path = temp.path().join("movie.mp4.part.json");
+        tokio::fs::write(&path, vec![b'x'; MAX_RESUME_METADATA_BYTES as usize + 1])
+            .await
+            .unwrap();
+
+        let metadata = read_metadata(&path).await;
+
+        assert!(metadata.etag.is_none());
+        assert!(!path.exists(), "oversized resume sidecar should be removed");
+    }
+
+    #[tokio::test]
+    async fn test_segment_progress_is_retained_when_channel_is_full() {
+        let (sender, mut receiver) = tokio::sync::mpsc::channel(1);
+        sender.try_send((1, 1)).unwrap();
+        let mut pending = 512 * 1024;
+        let mut last_send = Instant::now() - Duration::from_secs(1);
+
+        try_send_segment_progress(&sender, &mut pending, 2, &mut last_send);
+        assert_eq!(pending, 512 * 1024);
+        assert_eq!(receiver.recv().await, Some((1, 1)));
+
+        try_send_segment_progress(&sender, &mut pending, 2, &mut last_send);
+        assert_eq!(pending, 0);
+        assert_eq!(receiver.recv().await, Some((512 * 1024, 2)));
+    }
+
+    #[test]
+    fn test_segment_chunk_size_rejects_bytes_beyond_requested_range() {
+        assert!(validate_segment_chunk_size(1024, 1024).is_ok());
+        assert!(validate_segment_chunk_size(1025, 1024).is_err());
+        assert!(validate_segment_chunk_size(0, 0).is_ok());
+    }
+
+    #[test]
+    fn test_download_chunk_size_rejects_bytes_beyond_known_total() {
+        assert!(validate_download_chunk_size(1024, 0, Some(1024)).is_ok());
+        assert!(validate_download_chunk_size(1, 1024, Some(1024)).is_err());
+        assert!(validate_download_chunk_size(1025, 0, Some(1024)).is_err());
+        assert!(validate_download_chunk_size(1025, 0, None).is_ok());
+    }
+
     #[test]
     fn test_parse_content_range_valid() {
-        let (start, total) = parse_content_range("bytes 0-1023/2048").unwrap();
-        assert_eq!(start, 0);
-        assert_eq!(total, Some(2048));
+        let (start, end, total) = parse_content_range("bytes 0-1023/2048").unwrap();
+        assert_eq!((start, end, total), (0, 1023, Some(2048)));
 
-        let (start, total) = parse_content_range("bytes 500-999/*").unwrap();
-        assert_eq!(start, 500);
-        assert_eq!(total, None);
+        let (start, end, total) = parse_content_range("bytes 500-999/*").unwrap();
+        assert_eq!((start, end, total), (500, 999, None));
     }
 
     #[test]
     fn test_parse_content_range_invalid() {
         assert!(parse_content_range("invalid range").is_err());
         assert!(parse_content_range("bytes invalid").is_err());
+        assert!(parse_content_range("bytes 10-9/20").is_err());
+        assert!(parse_content_range("bytes 0-20/20").is_err());
+        assert!(parse_content_range("bytes 0-0/0").is_err());
     }
 
     #[test]
@@ -1168,6 +1354,15 @@ mod tests {
         assert_eq!(safe_file_stem("NUL"), "NUL_");
         assert_eq!(safe_file_stem("COM1"), "COM1_");
         assert_eq!(safe_file_stem("LPT9"), "LPT9_");
+        assert_eq!(safe_file_stem("CON.mp4"), "CON_.mp4");
+        assert_eq!(safe_file_stem("con.txt"), "con_.txt");
+        assert_eq!(safe_file_stem("COM1.mkv"), "COM1_.mkv");
+        assert_eq!(safe_file_stem("LPT9.srt"), "LPT9_.srt");
+        assert_eq!(safe_file_stem("COM¹.mp4"), "COM¹_.mp4");
+        assert_eq!(safe_file_stem("LPT³.txt"), "LPT³_.txt");
+        assert_eq!(safe_file_stem("CONIN$"), "CONIN$_");
+        assert_eq!(safe_file_stem("CONOUT$.log"), "CONOUT$_.log");
+        assert_eq!(safe_file_stem("NUL .mp4"), "NUL _.mp4");
         assert_eq!(
             safe_file_stem("Normal Title: Special"),
             "Normal Title_ Special"
@@ -1376,5 +1571,62 @@ mod tests {
         assert_eq!(meta.len(), 5 * 1024 * 1024);
 
         let _ = tokio::fs::remove_dir_all(&temp_dir).await;
+    }
+
+    #[tokio::test]
+    async fn finalize_restores_existing_download_when_install_fails() {
+        let temp = tempfile::tempdir().unwrap();
+        let destination = temp.path().join("movie.mp4");
+        let missing_partial = temp.path().join("missing.part");
+        let metadata = temp.path().join("movie.meta");
+        tokio::fs::write(&destination, b"previous-download")
+            .await
+            .unwrap();
+
+        let result = finalize(&missing_partial, &metadata, &destination).await;
+
+        assert!(result.is_err());
+        assert_eq!(
+            tokio::fs::read(&destination).await.unwrap(),
+            b"previous-download"
+        );
+        let mut entries = tokio::fs::read_dir(temp.path()).await.unwrap();
+        let mut names = Vec::new();
+        while let Some(entry) = entries.next_entry().await.unwrap() {
+            names.push(entry.file_name());
+        }
+        assert_eq!(
+            names.len(),
+            1,
+            "rollback should not leave a backup artifact"
+        );
+    }
+
+    #[tokio::test]
+    async fn finalize_replaces_existing_download_without_leaving_backup() {
+        let temp = tempfile::tempdir().unwrap();
+        let destination = temp.path().join("movie.mp4");
+        let partial = temp.path().join("movie.mp4.part");
+        let metadata = temp.path().join("movie.meta");
+        tokio::fs::write(&destination, b"old-download")
+            .await
+            .unwrap();
+        tokio::fs::write(&partial, b"new-download").await.unwrap();
+        tokio::fs::write(&metadata, b"resume-state").await.unwrap();
+
+        finalize(&partial, &metadata, &destination).await.unwrap();
+
+        assert_eq!(
+            tokio::fs::read(&destination).await.unwrap(),
+            b"new-download"
+        );
+        assert!(!partial.exists());
+        assert!(!metadata.exists());
+        let mut entries = tokio::fs::read_dir(temp.path()).await.unwrap();
+        let mut count = 0;
+        while entries.next_entry().await.unwrap().is_some() {
+            count += 1;
+        }
+        assert_eq!(count, 1, "successful replacement should clean its backup");
     }
 }

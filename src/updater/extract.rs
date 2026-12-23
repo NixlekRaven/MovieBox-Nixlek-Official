@@ -1,9 +1,11 @@
 use std::fs::File;
-use std::io::{Read, Write};
+use std::io::{self, Read, Write};
 use std::path::Path;
 
 use flate2::read::GzDecoder;
 use tar::Archive;
+
+const MAX_EXTRACTED_BINARY_BYTES: u64 = 128 * 1024 * 1024;
 
 pub fn extract_binary(
     archive_path: &Path,
@@ -43,6 +45,33 @@ fn validate_relative_path(path: &Path) -> Result<(), String> {
     Ok(())
 }
 
+fn write_staged_binary<R: Read>(reader: &mut R, output_path: &Path) -> Result<(), String> {
+    let mut out =
+        File::create(output_path).map_err(|e| format!("failed to create staged binary: {e}"))?;
+
+    let result = (|| {
+        let copied = io::copy(&mut reader.take(MAX_EXTRACTED_BINARY_BYTES + 1), &mut out)
+            .map_err(|e| format!("failed to extract staged binary: {e}"))?;
+
+        if copied > MAX_EXTRACTED_BINARY_BYTES {
+            return Err(format!(
+                "extracted binary exceeds the {} MiB safety limit",
+                MAX_EXTRACTED_BINARY_BYTES / (1024 * 1024)
+            ));
+        }
+
+        out.flush()
+            .map_err(|e| format!("failed to flush staged binary: {e}"))?;
+        Ok(())
+    })();
+
+    drop(out);
+    if result.is_err() {
+        let _ = std::fs::remove_file(output_path);
+    }
+    result
+}
+
 fn extract_tar_gz(
     archive_path: &Path,
     expected_binary_name: &str,
@@ -70,13 +99,14 @@ fn extract_tar_gz(
             .file_name()
             .and_then(|n| n.to_str())
             .unwrap_or("");
-        if filename == expected_binary_name {
-            let mut out = File::create(output_staged_path)
-                .map_err(|e| format!("failed to create staged binary: {e}"))?;
-            std::io::copy(&mut entry, &mut out)
-                .map_err(|e| format!("failed to write staged binary: {e}"))?;
-            out.flush()
-                .map_err(|e| format!("failed to flush staged binary: {e}"))?;
+        if filename == expected_binary_name && entry.header().entry_type().is_file() {
+            if entry.size() > MAX_EXTRACTED_BINARY_BYTES {
+                return Err(format!(
+                    "extracted binary exceeds the {} MiB safety limit",
+                    MAX_EXTRACTED_BINARY_BYTES / (1024 * 1024)
+                ));
+            }
+            write_staged_binary(&mut entry, output_staged_path)?;
             found = true;
             break;
         }
@@ -120,15 +150,13 @@ fn extract_zip(
             .and_then(|n| n.to_str())
             .unwrap_or("");
         if filename == expected_binary_name {
-            let mut out = File::create(output_staged_path)
-                .map_err(|e| format!("failed to create staged binary: {e}"))?;
-            let mut buffer = Vec::new();
-            file.read_to_end(&mut buffer)
-                .map_err(|e| format!("failed to read zip entry data: {e}"))?;
-            out.write_all(&buffer)
-                .map_err(|e| format!("failed to write staged binary: {e}"))?;
-            out.flush()
-                .map_err(|e| format!("failed to flush staged binary: {e}"))?;
+            if file.size() > MAX_EXTRACTED_BINARY_BYTES {
+                return Err(format!(
+                    "extracted binary exceeds the {} MiB safety limit",
+                    MAX_EXTRACTED_BINARY_BYTES / (1024 * 1024)
+                ));
+            }
+            write_staged_binary(&mut file, output_staged_path)?;
             found = true;
             break;
         }
@@ -145,22 +173,29 @@ fn extract_zip(
 }
 
 fn validate_and_set_permissions(path: &Path) -> Result<(), String> {
-    let metadata =
-        std::fs::metadata(path).map_err(|e| format!("staged binary metadata error: {e}"))?;
-    if metadata.len() == 0 {
-        return Err("extracted binary is empty".to_string());
-    }
+    let result = (|| {
+        let metadata =
+            std::fs::metadata(path).map_err(|e| format!("staged binary metadata error: {e}"))?;
+        if metadata.len() == 0 {
+            return Err("extracted binary is empty".to_string());
+        }
 
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        let mut perms = metadata.permissions();
-        perms.set_mode(0o755);
-        std::fs::set_permissions(path, perms)
-            .map_err(|e| format!("failed to set executable permissions: {e}"))?;
-    }
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mut perms = metadata.permissions();
+            perms.set_mode(0o755);
+            std::fs::set_permissions(path, perms)
+                .map_err(|e| format!("failed to set executable permissions: {e}"))?;
+        }
 
-    Ok(())
+        Ok(())
+    })();
+
+    if result.is_err() {
+        let _ = std::fs::remove_file(path);
+    }
+    result
 }
 #[cfg(test)]
 mod tests {
@@ -203,5 +238,46 @@ mod tests {
 
         let err = extract_zip(&zip_path, "moviebox-tui.exe", &output_path).unwrap_err();
         assert!(err.contains("not found inside zip"));
+    }
+
+    #[test]
+    fn test_zip_extraction_rejects_path_traversal() {
+        let temp = tempfile::tempdir().unwrap();
+        let zip_path = temp.path().join("traversal.zip");
+        let output_path = temp.path().join("moviebox-tui.exe");
+
+        let file = File::create(&zip_path).unwrap();
+        let mut zip = ZipWriter::new(file);
+        zip.start_file("../moviebox-tui.exe", SimpleFileOptions::default())
+            .unwrap();
+        zip.write_all(b"not-a-binary").unwrap();
+        zip.finish().unwrap();
+
+        let err = extract_zip(&zip_path, "moviebox-tui.exe", &output_path).unwrap_err();
+        assert!(err.contains("path traversal"));
+        assert!(!output_path.exists());
+    }
+
+    #[test]
+    fn test_empty_staged_binary_is_removed_after_validation() {
+        let temp = tempfile::tempdir().unwrap();
+        let output_path = temp.path().join("empty-binary");
+
+        write_staged_binary(&mut &b""[..], &output_path).unwrap();
+        let err = validate_and_set_permissions(&output_path).unwrap_err();
+
+        assert!(err.contains("is empty"));
+        assert!(!output_path.exists());
+    }
+
+    #[test]
+    fn test_staged_binary_extraction_is_size_limited_and_cleans_partial_file() {
+        let temp = tempfile::tempdir().unwrap();
+        let output_path = temp.path().join("staged-binary");
+        let oversized = vec![0u8; (MAX_EXTRACTED_BINARY_BYTES + 1) as usize];
+
+        let err = write_staged_binary(&mut oversized.as_slice(), &output_path).unwrap_err();
+        assert!(err.contains("safety limit"));
+        assert!(!output_path.exists());
     }
 }

@@ -59,7 +59,18 @@ pub fn build_help_columns(
         left.push(help_section_header("Streaming Actions", theme));
         left.push(help_row("Enter", "Play selected release", theme));
         left.push(help_row("Space / P", "Resume (deck / history)", theme));
-        left.push(help_row("d", "Download episode / season", theme));
+        left.push(help_row(
+            "d",
+            "Download episode / season (choose folder)",
+            theme,
+        ));
+        left.push(help_row("p", "Pause active download", theme));
+        left.push(help_row(
+            "r",
+            "Resume download when paused; refresh results otherwise",
+            theme,
+        ));
+        left.push(help_row("x", "Cancel active or paused download", theme));
         left.push(help_row("Del", "Remove from history", theme));
         left.push(help_row("f", "Favorite / unfavorite title", theme));
         left.push(help_row(
@@ -67,7 +78,6 @@ pub fn build_help_columns(
             &format!("Cycle provider ({})", state.active_provider.label()),
             theme,
         ));
-        left.push(help_row("r", "Refresh active results", theme));
     }
 
     right.push(help_section_header("Content Modes", theme));
@@ -120,7 +130,10 @@ pub fn draw(frame: &mut Frame, area: Rect, state: &AppState, theme: &Theme) {
     let max_lines = left_col.len().max(right_col.len());
     let capacity = area.height.saturating_sub(6).max(4) as usize;
 
-    let two_columns = area.width >= 78 && capacity >= max_lines.saturating_sub(2);
+    let two_column_width = left_width + right_width + 8;
+    let two_columns = area.width >= 78
+        && capacity >= max_lines.saturating_sub(2)
+        && two_column_width <= area.width.saturating_sub(2) as usize;
 
     let mut all_lines = left_col.clone();
     all_lines.push(Line::from(""));
@@ -206,6 +219,9 @@ mod tests {
         assert!(left_text.contains("Streaming Actions"));
         assert!(left_text.contains("Play selected release"));
         assert!(left_text.contains("Download episode / season"));
+        assert!(left_text.contains("Pause active download"));
+        assert!(left_text.contains("Resume download when paused; refresh results otherwise"));
+        assert!(left_text.contains("Cancel active or paused download"));
         assert!(left_text.contains("Remove from history"));
 
         assert!(right_text.contains("Content Modes"));
@@ -244,8 +260,37 @@ mod tests {
     }
 
     #[test]
-    fn test_help_modal_renders_two_columns_without_panic() {
+    fn test_help_modal_uses_single_column_when_two_columns_would_clip() {
         let backend = ratatui::backend::TestBackend::new(100, 30);
+        let mut terminal = ratatui::Terminal::new(backend).unwrap();
+        let state = AppState::default();
+        let theme = Theme::mocha();
+
+        terminal
+            .draw(|frame| {
+                draw(frame, frame.area(), &state, &theme);
+            })
+            .unwrap();
+
+        let buffer = terminal.backend().buffer();
+        let content = buffer
+            .content()
+            .iter()
+            .map(|cell| cell.symbol())
+            .collect::<String>();
+
+        assert!(content.contains("Help · Streaming"));
+        assert!(content.contains("Navigation"));
+        assert!(content.contains("Streaming Actions"));
+        // The single-column fallback is scrollable; the right column begins
+        // below the initial viewport instead of being clipped beside the left.
+        assert!(!content.contains("Commands & Shortcuts"));
+        assert!(content.contains("1/"));
+    }
+
+    #[test]
+    fn test_help_modal_renders_two_columns_without_panic() {
+        let backend = ratatui::backend::TestBackend::new(140, 30);
         let mut terminal = ratatui::Terminal::new(backend).unwrap();
         let state = AppState::default();
         let theme = Theme::mocha();

@@ -47,7 +47,7 @@ pub fn circleftp_search_to_catalog(response: &CircleFtpSearchResponse) -> Vec<Ca
                 .image
                 .as_ref()
                 .or(post.image_sm.as_ref())
-                .map(|img| format!("{}{}", super::client::UPLOADS_URL, img));
+                .and_then(|img| super::client::poster_url(img));
 
             items.push(CatalogItem {
                 id: ProviderMediaId {

@@ -640,8 +640,15 @@ impl App {
                     self.state.search_preview = Some(cached.clone());
                     self.state.poster_image = None;
                     self.state.poster_protocol = None;
-                    if let Some(img) = self.state.image_cache.get(&id) {
-                        self.state.poster_image = Some(std::sync::Arc::clone(img));
+                    let poster_key = crate::tui::app::search::poster_cache_key(prov, &id);
+                    if let Some(img) = self
+                        .state
+                        .image_cache
+                        .get(&poster_key)
+                        .cloned()
+                        .or_else(|| self.state.search_posters.get(&poster_key).cloned())
+                    {
+                        self.state.poster_image = Some(img);
                     } else if self.state.image_supported
                         && let Some(url) = cached.cover_url()
                     {
@@ -651,10 +658,14 @@ impl App {
                         let service = self.service.clone();
                         tokio::spawn(async move {
                             if let Some(img) = service
-                                .fetch_and_decode_cached_poster(prov.cache_key(), &id2, &url)
+                                .fetch_and_decode_cached_poster(
+                                    crate::cache::POSTER_IMAGE_CACHE_NAMESPACE,
+                                    &id2,
+                                    &url,
+                                )
                                 .await
                             {
-                                tx.send(Action::PosterSuccess(id2, img)).ok();
+                                tx.send(Action::PosterSuccess(prov, id2, img)).ok();
                             }
                         });
                     }
@@ -737,8 +748,16 @@ impl App {
                 self.state.search_preview = Some((*details).clone());
                 self.state.poster_image = None;
                 self.state.poster_protocol = None;
-                if let Some(cached_img) = self.state.image_cache.get(&id) {
-                    self.state.poster_image = Some(std::sync::Arc::clone(cached_img));
+                let poster_key =
+                    crate::tui::app::search::poster_cache_key(details.id.provider, &id);
+                if let Some(cached_img) = self
+                    .state
+                    .image_cache
+                    .get(&poster_key)
+                    .cloned()
+                    .or_else(|| self.state.search_posters.get(&poster_key).cloned())
+                {
+                    self.state.poster_image = Some(cached_img);
                 } else if self.state.image_supported
                     && let Some(url) = details.cover_url()
                 {
@@ -748,33 +767,50 @@ impl App {
                     let service = self.service.clone();
                     tokio::spawn(async move {
                         if let Some(img) = service
-                            .fetch_and_decode_cached_poster("posters", &id_clone, &url_clone)
+                            .fetch_and_decode_cached_poster(
+                                crate::cache::POSTER_IMAGE_CACHE_NAMESPACE,
+                                &id_clone,
+                                &url_clone,
+                            )
                             .await
                         {
-                            let _ = action_tx.send(Action::PosterSuccess(id_clone, img));
+                            let _ = action_tx.send(Action::PosterSuccess(
+                                details.id.provider,
+                                id_clone,
+                                img,
+                            ));
                         }
                     });
                 }
             }
 
-            Action::PosterSuccess(id, img) => {
-                self.state.image_cache.put(id.clone(), img.clone());
-                self.state.search_posters.put(id.clone(), img.clone());
+            Action::PosterSuccess(provider, id, img) => {
+                let poster_key = crate::tui::app::search::poster_cache_key(provider, &id);
+                self.state.image_cache.put(poster_key.clone(), img.clone());
+                self.state.search_posters.put(poster_key, img.clone());
 
-                let current_id = if self.state.active_screen == Screen::Details {
-                    self.state.active_subject_id.clone()
+                let current = if self.state.active_screen == Screen::Details {
+                    self.state.active_subject_id.as_ref().map(|current_id| {
+                        (self.provider_for_subject(current_id), current_id.clone())
+                    })
                 } else {
                     self.state
                         .search_list_state
                         .selected()
                         .and_then(|idx| self.state.search_results.get(idx))
-                        .map(|res| res.id.clone())
+                        .map(|res| (res.provider, res.id.clone()))
                 };
 
-                if current_id.as_deref() == Some(id.as_str()) {
+                if current.is_some_and(|(current_provider, current_id)| {
+                    current_provider == provider && current_id == id
+                }) {
                     self.state.poster_image = Some(img);
                     self.state.poster_protocol = None;
                 }
+            }
+
+            Action::SearchPosterCancelled(id) => {
+                self.state.in_flight_posters.remove(&id);
             }
 
             Action::SearchPosterLoaded(id, img_opt) => {
@@ -901,13 +937,16 @@ impl App {
                 self.state.selected_details = Some(details.clone());
 
                 if self.state.poster_image.is_none() {
+                    let poster_key =
+                        crate::tui::app::search::poster_cache_key(context.provider, &id);
                     if let Some(cached_img) = self
                         .state
                         .image_cache
-                        .get(&id)
-                        .or_else(|| self.state.search_posters.get(&id))
+                        .get(&poster_key)
+                        .cloned()
+                        .or_else(|| self.state.search_posters.get(&poster_key).cloned())
                     {
-                        self.state.poster_image = Some(std::sync::Arc::clone(cached_img));
+                        self.state.poster_image = Some(cached_img);
                     } else if let Some(url) = details.cover_url() {
                         self.state.history.update_cover_url(&id, url);
                         if self.state.image_supported {
@@ -918,11 +957,17 @@ impl App {
                             tokio::spawn(async move {
                                 if let Some(img) = service
                                     .fetch_and_decode_cached_poster(
-                                        "posters", &id_clone, &url_clone,
+                                        crate::cache::POSTER_IMAGE_CACHE_NAMESPACE,
+                                        &id_clone,
+                                        &url_clone,
                                     )
                                     .await
                                 {
-                                    let _ = action_tx.send(Action::PosterSuccess(id_clone, img));
+                                    let _ = action_tx.send(Action::PosterSuccess(
+                                        context.provider,
+                                        id_clone,
+                                        img,
+                                    ));
                                 }
                             });
                         }
@@ -1111,13 +1156,16 @@ impl App {
                         self.state.active_subject_id = Some(id.clone());
 
                         if self.state.poster_image.is_none() {
+                            let poster_key =
+                                crate::tui::app::search::poster_cache_key(context.provider, &id);
                             if let Some(cached_img) = self
                                 .state
                                 .image_cache
-                                .get(&id)
-                                .or_else(|| self.state.search_posters.get(&id))
+                                .get(&poster_key)
+                                .cloned()
+                                .or_else(|| self.state.search_posters.get(&poster_key).cloned())
                             {
-                                self.state.poster_image = Some(std::sync::Arc::clone(cached_img));
+                                self.state.poster_image = Some(cached_img);
                             } else if self.state.image_supported
                                 && let Some(details) = &self.state.selected_details
                             {
@@ -1129,12 +1177,17 @@ impl App {
                                     tokio::spawn(async move {
                                         if let Some(img) = service
                                             .fetch_and_decode_cached_poster(
-                                                "posters", &id_clone, &url_clone,
+                                                crate::cache::POSTER_IMAGE_CACHE_NAMESPACE,
+                                                &id_clone,
+                                                &url_clone,
                                             )
                                             .await
                                         {
-                                            let _ = action_tx
-                                                .send(Action::PosterSuccess(id_clone, img));
+                                            let _ = action_tx.send(Action::PosterSuccess(
+                                                context.provider,
+                                                id_clone,
+                                                img,
+                                            ));
                                         }
                                     });
                                 }
@@ -2126,5 +2179,58 @@ mod tests {
         .await;
 
         assert_eq!(app.state.resource_list_state.selected(), Some(1));
+    }
+    #[tokio::test]
+    async fn poster_success_cache_is_scoped_by_provider() {
+        let mut app = App::new();
+        let id = "shared-poster-id".to_string();
+        let moviebox_key = crate::tui::app::search::poster_cache_key(ProviderKind::MovieBox, &id);
+        let fourk_key = crate::tui::app::search::poster_cache_key(ProviderKind::FourKHdHub, &id);
+
+        app.handle_requests(Action::PosterSuccess(
+            ProviderKind::MovieBox,
+            id.clone(),
+            std::sync::Arc::new(image::DynamicImage::new_rgb8(2, 2)),
+        ))
+        .await;
+        app.handle_requests(Action::PosterSuccess(
+            ProviderKind::FourKHdHub,
+            id.clone(),
+            std::sync::Arc::new(image::DynamicImage::new_rgb8(3, 3)),
+        ))
+        .await;
+
+        assert!(app.state.image_cache.contains(&moviebox_key));
+        assert!(app.state.image_cache.contains(&fourk_key));
+        assert!(app.state.search_posters.contains(&moviebox_key));
+        assert!(app.state.search_posters.contains(&fourk_key));
+        assert!(!app.state.image_cache.contains(&id));
+        assert!(!app.state.search_posters.contains(&id));
+    }
+
+    #[tokio::test]
+    async fn cancelled_search_poster_clears_in_flight_without_failure_cooldown() {
+        let mut app = App::new();
+        let key = "moviebox::poster-123".to_string();
+        app.state.in_flight_posters.insert(key.clone());
+
+        app.handle_requests(Action::SearchPosterCancelled(key.clone()))
+            .await;
+
+        assert!(!app.state.in_flight_posters.contains(&key));
+        assert!(!app.state.failed_poster_recently(&key));
+    }
+
+    #[tokio::test]
+    async fn unavailable_search_poster_sets_failure_cooldown() {
+        let mut app = App::new();
+        let key = "moviebox::poster-missing".to_string();
+        app.state.in_flight_posters.insert(key.clone());
+
+        app.handle_requests(Action::SearchPosterLoaded(key.clone(), None))
+            .await;
+
+        assert!(!app.state.in_flight_posters.contains(&key));
+        assert!(app.state.failed_poster_recently(&key));
     }
 }

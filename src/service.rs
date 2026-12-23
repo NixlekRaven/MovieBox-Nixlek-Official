@@ -335,11 +335,30 @@ impl MovieBoxService {
                 .map(|l| (l as usize).min(MAX_POSTER_BYTES))
                 .unwrap_or(64 * 1024),
         );
-        while let Ok(Some(chunk)) = response.chunk().await {
-            if buf.len().saturating_add(chunk.len()) > MAX_POSTER_BYTES {
-                return None;
+        loop {
+            match response.chunk().await {
+                Ok(Some(chunk)) => {
+                    if buf.len().saturating_add(chunk.len()) > MAX_POSTER_BYTES {
+                        log::warn!(
+                            "poster at {} exceeded size limit while streaming, skipping",
+                            crate::logging::sanitize_url(url)
+                        );
+                        return None;
+                    }
+                    buf.extend_from_slice(&chunk);
+                }
+                Ok(None) => break,
+                Err(error) => {
+                    // Never cache or decode a truncated image after a transport
+                    // failure; treating a failed read as EOF hides broken artwork.
+                    log::warn!(
+                        "poster read failed for {}: {}",
+                        crate::logging::sanitize_url(url),
+                        error
+                    );
+                    return None;
+                }
             }
-            buf.extend_from_slice(&chunk);
         }
         if buf.is_empty() { None } else { Some(buf) }
     }
@@ -403,10 +422,41 @@ impl MovieBoxService {
             return Err(format!("HTTP {}", response.status().as_u16()));
         }
 
-        let bytes = response
-            .bytes()
-            .await
-            .map_err(|_| "read error".to_string())?;
+        const MAX_SUBTITLE_BYTES: usize = 20 * 1024 * 1024;
+        if response
+            .content_length()
+            .is_some_and(|length| length > MAX_SUBTITLE_BYTES as u64)
+        {
+            return Err("subtitle exceeds the 20 MiB size limit".to_string());
+        }
+
+        let mut response = response;
+        let mut bytes = Vec::with_capacity(
+            response
+                .content_length()
+                .map(|length| (length as usize).min(MAX_SUBTITLE_BYTES))
+                .unwrap_or(64 * 1024),
+        );
+        let transfer_started = std::time::Instant::now();
+        loop {
+            let chunk = tokio::time::timeout(std::time::Duration::from_secs(8), response.chunk())
+                .await
+                .map_err(|_| "subtitle read timed out".to_string())?
+                .map_err(|_| "read error".to_string())?;
+            let Some(chunk) = chunk else {
+                break;
+            };
+            if bytes.len().saturating_add(chunk.len()) > MAX_SUBTITLE_BYTES {
+                return Err("subtitle exceeds the 20 MiB size limit".to_string());
+            }
+            bytes.extend_from_slice(&chunk);
+            if transfer_started.elapsed() > std::time::Duration::from_secs(30) {
+                return Err("subtitle download exceeded the 30-second time limit".to_string());
+            }
+        }
+        if bytes.is_empty() {
+            return Err("subtitle file is empty".to_string());
+        }
 
         let extension = subtitle_extension_from_url(url);
         let base_dir = resolve_subtitle_dir();

@@ -10,7 +10,12 @@ use std::path::{Path, PathBuf};
 const CACHE_EXPIRY_SECS: u64 = 24 * 60 * 60;
 const STREAM_CACHE_EXPIRY_SECS: u64 = 2 * 60 * 60;
 const HOMEPAGE_CACHE_EXPIRY_SECS: u64 = 60 * 60;
+/// Typed cache entries are local, disposable data; never let a corrupt or
+/// unexpectedly large file drive an unbounded allocation during startup.
+const MAX_TYPED_CACHE_BYTES: u64 = 64 * 1024 * 1024;
 pub const CACHE_MAGIC: [u8; 4] = *b"MBC1";
+/// Shared namespace for provider-scoped media artwork bytes.
+pub const POSTER_IMAGE_CACHE_NAMESPACE: &str = "posters";
 
 #[derive(Serialize, Deserialize)]
 pub struct CacheEnvelope<T> {
@@ -25,18 +30,29 @@ pub fn get_typed_cache<T: DeserializeOwned + Serialize>(
 ) -> Option<T> {
     use std::io::Read;
     let mut file = fs::File::open(path).ok()?;
-    let mut file_len = 0;
     if let Ok(metadata) = file.metadata() {
+        if metadata.len() > MAX_TYPED_CACHE_BYTES {
+            let _ = fs::remove_file(path);
+            return None;
+        }
         if let Some(elapsed) = metadata.modified().ok().and_then(|m| m.elapsed().ok()) {
             if elapsed.as_secs() > expiry_secs {
                 let _ = fs::remove_file(path);
                 return None;
             }
         }
-        file_len = metadata.len() as usize;
     }
-    let mut bytes = Vec::with_capacity(file_len);
-    if file.read_to_end(&mut bytes).is_err() {
+    // Metadata can be unavailable or stale on some filesystems, so enforce
+    // the same cap while reading rather than trusting the reported length.
+    let mut bytes = Vec::new();
+    if file
+        .by_ref()
+        .take(MAX_TYPED_CACHE_BYTES + 1)
+        .read_to_end(&mut bytes)
+        .is_err()
+        || bytes.len() as u64 > MAX_TYPED_CACHE_BYTES
+    {
+        let _ = fs::remove_file(path);
         return None;
     }
     if bytes.len() >= 4 && bytes[0..4] == CACHE_MAGIC {
@@ -77,6 +93,13 @@ pub fn set_typed_cache<T: Serialize + ?Sized>(path: &Path, expiry_secs: u64, dat
     let mut file_bytes = Vec::with_capacity(512);
     file_bytes.extend_from_slice(&CACHE_MAGIC);
     if rmp_serde::encode::write(&mut file_bytes, &envelope).is_ok() {
+        if file_bytes.len() as u64 > MAX_TYPED_CACHE_BYTES {
+            log::warn!(
+                "skipping oversized cache entry for {}",
+                crate::logging::sanitize_path(path)
+            );
+            return;
+        }
         if let Err(error) = atomic_write_cache_file(path, &file_bytes) {
             log::warn!(
                 "failed to write cache file {}: {error}",
@@ -137,12 +160,8 @@ pub fn atomic_write_cache_file(path: &std::path::Path, bytes: &[u8]) -> std::io:
         .unwrap_or_default()
         .as_nanos();
     let temporary = path.with_extension(format!("tmp-{}-{stamp}", std::process::id()));
-    fs::write(&temporary, bytes)?;
-    if fs::rename(&temporary, path).is_ok() {
-        return Ok(());
-    }
-    let _ = fs::remove_file(path);
-    match fs::rename(&temporary, path) {
+    write_durable(&temporary, bytes)?;
+    match durable_replace(&temporary, path, &format!("{stamp}-cache")) {
         Ok(()) => Ok(()),
         Err(error) => {
             let _ = fs::remove_file(&temporary);
@@ -167,31 +186,51 @@ fn durable_replace(
         sync_parent_dir(path);
         return Ok(());
     }
-    let _ = fs::remove_file(path);
-    if fs::rename(temporary, path).is_ok() {
-        sync_parent_dir(path);
-        return Ok(());
+
+    // Some platforms (notably Windows) do not rename over an existing file.
+    // Move the old destination aside first, but never delete it until the new
+    // file is installed. If installation fails, restore the previous file.
+    let destination_type = match fs::symlink_metadata(path) {
+        Ok(metadata) => metadata.file_type(),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            return Err(std::io::Error::other(format!(
+                "atomic replace failed for {}",
+                crate::logging::sanitize_path(path)
+            )));
+        }
+        Err(error) => return Err(error),
+    };
+    // Cache destinations must be files (or symlinks to replace), never
+    // directories. Renaming a directory aside would make a failed write
+    // appear successful and could strand the directory as a backup.
+    if destination_type.is_dir() {
+        return Err(std::io::Error::other(format!(
+            "cache destination is a directory: {}",
+            crate::logging::sanitize_path(path)
+        )));
     }
-    let copy_target = path.with_extension(format!("tmp-{}-{suffix}", std::process::id()));
-    let outcome = fs::copy(temporary, &copy_target)
-        .and_then(|_| {
-            let file = fs::File::open(&copy_target)?;
-            file.sync_all()
-        })
-        .and_then(|_| {
-            let _ = fs::remove_file(path);
-            fs::rename(&copy_target, path)
-        });
-    let _ = fs::remove_file(&copy_target);
-    match outcome {
+
+    let backup = path.with_extension(format!("bak-{}-{suffix}", std::process::id()));
+    fs::rename(path, &backup)?;
+
+    match fs::rename(temporary, path) {
         Ok(()) => {
+            sync_parent_dir(path);
+            let _ = fs::remove_file(&backup);
             sync_parent_dir(path);
             Ok(())
         }
-        Err(_) => Err(std::io::Error::other(format!(
-            "atomic replace failed for {}",
-            crate::logging::sanitize_path(path)
-        ))),
+        Err(replace_error) => match fs::rename(&backup, path) {
+            Ok(()) => {
+                sync_parent_dir(path);
+                Err(replace_error)
+            }
+            Err(restore_error) => Err(std::io::Error::other(format!(
+                "atomic replace failed for {}; previous file remains at {}: {restore_error}",
+                crate::logging::sanitize_path(path),
+                crate::logging::sanitize_path(&backup)
+            ))),
+        },
     }
 }
 
@@ -502,20 +541,39 @@ fn get_namespaced_image_path(namespace: &str, id: &str) -> PathBuf {
 }
 
 const IMAGE_CACHE_EXPIRY_SECS: u64 = 30 * 24 * 60 * 60;
+/// Poster downloads are capped at the same size; enforce that cap on disk too.
+const MAX_IMAGE_CACHE_BYTES: u64 = 5 * 1024 * 1024;
 
 fn check_image_file(path: &PathBuf) -> Option<Vec<u8>> {
-    if path.exists() {
-        if let Ok(metadata) = std::fs::metadata(path)
-            && let Ok(modified) = metadata.modified()
-            && let Ok(elapsed) = modified.elapsed()
-            && elapsed.as_secs() > IMAGE_CACHE_EXPIRY_SECS
-        {
-            let _ = std::fs::remove_file(path);
+    use std::io::Read;
+
+    let mut file = fs::File::open(path).ok()?;
+    if let Ok(metadata) = file.metadata() {
+        if metadata.len() > MAX_IMAGE_CACHE_BYTES {
+            let _ = fs::remove_file(path);
             return None;
         }
-        return std::fs::read(path).ok();
+        if let Some(elapsed) = metadata.modified().ok().and_then(|m| m.elapsed().ok()) {
+            if elapsed.as_secs() > IMAGE_CACHE_EXPIRY_SECS {
+                let _ = fs::remove_file(path);
+                return None;
+            }
+        }
     }
-    None
+
+    // Enforce the cap while reading in case file metadata is unavailable or stale.
+    let mut bytes = Vec::new();
+    if file
+        .by_ref()
+        .take(MAX_IMAGE_CACHE_BYTES + 1)
+        .read_to_end(&mut bytes)
+        .is_err()
+        || bytes.len() as u64 > MAX_IMAGE_CACHE_BYTES
+    {
+        let _ = fs::remove_file(path);
+        return None;
+    }
+    Some(bytes)
 }
 
 pub fn get_namespaced_image_cache(namespace: &str, id: &str) -> Option<Vec<u8>> {
@@ -524,6 +582,13 @@ pub fn get_namespaced_image_cache(namespace: &str, id: &str) -> Option<Vec<u8>> 
 }
 
 pub fn set_namespaced_image_cache(namespace: &str, id: &str, bytes: &[u8]) {
+    if bytes.len() as u64 > MAX_IMAGE_CACHE_BYTES {
+        log::warn!(
+            "skipping oversized image cache entry ({} bytes)",
+            bytes.len()
+        );
+        return;
+    }
     let path = get_namespaced_image_path(namespace, id);
     if let Err(error) = atomic_write_cache_file(&path, bytes) {
         log::warn!(
@@ -749,6 +814,78 @@ mod tests {
     }
 
     #[test]
+    fn test_image_cache_rejects_oversized_file() {
+        let dir = unique_dir("oversized_image");
+        let path = dir.join("poster.img");
+        let file = fs::File::create(&path).expect("create image cache");
+        file.set_len(MAX_IMAGE_CACHE_BYTES + 1)
+            .expect("make image cache oversized");
+
+        assert_eq!(check_image_file(&path), None);
+        assert!(!path.exists(), "oversized image cache should be discarded");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_image_cache_accepts_within_limit() {
+        let dir = unique_dir("valid_image");
+        let path = dir.join("poster.img");
+        let expected = vec![42_u8; 1024];
+        fs::write(&path, &expected).expect("write image cache");
+
+        assert_eq!(check_image_file(&path), Some(expected));
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_atomic_cache_write_replaces_existing_file() {
+        let dir = unique_dir("atomic_cache_replace");
+        let path = dir.join("entry.cache");
+
+        atomic_write_cache_file(&path, b"first").expect("write initial cache");
+        atomic_write_cache_file(&path, b"replacement").expect("replace cache");
+
+        assert_eq!(fs::read(&path).expect("read replacement"), b"replacement");
+        let leftovers: Vec<_> = fs::read_dir(&dir)
+            .expect("read cache directory")
+            .filter_map(Result::ok)
+            .filter(|entry| entry.path() != path)
+            .collect();
+        assert!(
+            leftovers.is_empty(),
+            "temporary cache files should be cleaned"
+        );
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn failed_replace_restores_existing_file() {
+        let dir = unique_dir("restore_existing");
+        let destination = dir.join("entry.cache");
+        let missing_temporary = dir.join("missing.tmp");
+        fs::write(&destination, b"known-good").expect("write existing cache");
+
+        let result = durable_replace(&missing_temporary, &destination, "rollback-test");
+
+        assert!(result.is_err());
+        assert_eq!(
+            fs::read(&destination).expect("read restored cache"),
+            b"known-good"
+        );
+        let leftovers: Vec<_> = fs::read_dir(&dir)
+            .expect("read cache directory")
+            .flatten()
+            .filter(|entry| entry.path() != destination)
+            .collect();
+        assert!(
+            leftovers.is_empty(),
+            "failed replacement should restore the original without leaving a backup"
+        );
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn test_typed_binary_cache_envelope_roundtrip() {
         let dir = unique_dir("typed_binary");
         let cache_file = dir.join("test_item.cache");
@@ -796,6 +933,21 @@ mod tests {
 
         let binary_bytes = fs::read(&cache_file).expect("read migrated binary file");
         assert_eq!(binary_bytes[0..4], CACHE_MAGIC);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_typed_cache_rejects_oversized_file_without_reading_it() {
+        let dir = unique_dir("oversized");
+        let cache_file = dir.join("oversized.cache");
+        let file = fs::File::create(&cache_file).expect("create sparse cache file");
+        file.set_len(MAX_TYPED_CACHE_BYTES + 1)
+            .expect("make cache file oversized");
+
+        let loaded: Option<String> = get_typed_cache(&cache_file, 3600);
+
+        assert_eq!(loaded, None);
+        assert!(!cache_file.exists(), "oversized cache should be discarded");
         let _ = fs::remove_dir_all(&dir);
     }
 

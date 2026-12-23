@@ -314,7 +314,9 @@ impl FourKHdHubClient {
                 || content_type.contains("application/zip")
                 || content_type.contains("text/plain")
             {
-                let body_bytes = response.bytes().await.unwrap_or_default();
+                let body_bytes = read_response_prefix(response, 64 * 1024)
+                    .await
+                    .unwrap_or_default();
                 let body_lower = String::from_utf8_lossy(&body_bytes).to_ascii_lowercase();
                 if body_lower.contains("failed to extract link")
                     || body_lower.contains("token expired")
@@ -363,7 +365,9 @@ impl FourKHdHubClient {
                     || wrapped_type.contains("application/zip")
                     || wrapped_type.contains("text/plain")
                 {
-                    let wrapped_bytes = wrapped_response.bytes().await.unwrap_or_default();
+                    let wrapped_bytes = read_response_prefix(wrapped_response, 64 * 1024)
+                        .await
+                        .unwrap_or_default();
                     let wrapped_lower =
                         String::from_utf8_lossy(&wrapped_bytes).to_ascii_lowercase();
                     if wrapped_lower.contains("failed to extract link")
@@ -409,6 +413,24 @@ impl FourKHdHubClient {
         }
         Ok(url)
     }
+}
+
+/// Read only a small prefix of an upstream error page. Some mirrors ignore
+/// Range requests; buffering their entire response here could otherwise pull
+/// a full video file into memory during a lightweight playback preflight.
+async fn read_response_prefix(
+    mut response: reqwest::Response,
+    max_bytes: usize,
+) -> Result<Vec<u8>, reqwest::Error> {
+    let mut bytes = Vec::with_capacity(max_bytes.min(8 * 1024));
+    while bytes.len() < max_bytes {
+        let Some(chunk) = response.chunk().await? else {
+            break;
+        };
+        let remaining = max_bytes - bytes.len();
+        bytes.extend_from_slice(&chunk[..chunk.len().min(remaining)]);
+    }
+    Ok(bytes)
 }
 
 fn build_client() -> reqwest::Client {

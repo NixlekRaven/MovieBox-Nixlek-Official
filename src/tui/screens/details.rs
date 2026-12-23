@@ -37,9 +37,18 @@ impl DetailsLayoutTier {
     }
 
     pub(crate) fn header_height(self, area: Rect, details: Option<&MediaDetails>) -> u16 {
-        let (minimum, maximum, synopsis_limit, reserved_width) = match self {
-            Self::Wide => (5, 11, 4, 18),
-            Self::Medium => (5, 10, 3, 16),
+        self.header_height_with_synopsis(area, details, None)
+    }
+
+    fn header_height_with_synopsis(
+        self,
+        area: Rect,
+        details: Option<&MediaDetails>,
+        synopsis_override: Option<&str>,
+    ) -> u16 {
+        let (minimum, maximum, synopsis_limit, poster_reserved_width) = match self {
+            Self::Wide => (5, 11, 4, 30),
+            Self::Medium => (5, 10, 3, 30),
             Self::Narrow => (4, 9, 3, 4),
             Self::Tiny => (4, 7, 2, 4),
         };
@@ -54,15 +63,23 @@ impl DetailsLayoutTier {
         let Some(details) = details else {
             return minimum.min(maximum);
         };
-        let synopsis = details.description.as_deref().unwrap_or_default();
+        let synopsis = synopsis_override
+            .or(details.description.as_deref())
+            .unwrap_or_default();
         let show_poster = !matches!(self, Self::Tiny | Self::Narrow) && area.width >= 75;
+        // Reserve room for the poster, its separator, the frame border, and
+        // horizontal padding so wrapping is estimated against the text column.
         let text_width = area
             .width
-            .saturating_sub(if show_poster { reserved_width } else { 4 })
+            .saturating_sub(if show_poster {
+                poster_reserved_width
+            } else {
+                4
+            })
             .max(20) as usize;
         let title = &details.title;
-        let title_rows = crate::tui::text::width(title)
-            .div_ceil(text_width)
+        let title_rows = crate::tui::text::wrap_text(title, text_width)
+            .len()
             .clamp(1, 2);
         let has_cast = details.stars.as_ref().is_some_and(|s| !s.trim().is_empty());
         let has_director = details
@@ -75,12 +92,14 @@ impl DetailsLayoutTier {
         let synopsis_rows = if synopsis.trim().is_empty() {
             0
         } else {
-            crate::tui::text::width(synopsis)
-                .div_ceil(text_width)
+            crate::tui::text::wrap_text(synopsis, text_width)
+                .len()
                 .clamp(1, synopsis_limit)
         };
+        // The poster has a minimum visual height, but the text column can
+        // still grow when a synopsis is available (including preview fallback).
         let content_rows = if show_poster {
-            6
+            6.max(meta_lines + synopsis_rows)
         } else {
             meta_lines + synopsis_rows
         };
@@ -125,7 +144,7 @@ pub(crate) fn selector_pane_constraints(
     use crate::tui::state::DetailsPane;
     match visible_panes.len() {
         0 => Vec::new(),
-        1 => vec![Constraint::Min(20)],
+        1 => vec![Constraint::Percentage(100)],
         2 => {
             if visible_panes.contains(&DetailsPane::Languages) {
                 if total_width < 100 {
@@ -181,8 +200,16 @@ pub fn details_screen_layout(
     area: Rect,
     selected_details: Option<&MediaDetails>,
 ) -> DetailsScreenLayout {
+    details_screen_layout_with_synopsis(area, selected_details, None)
+}
+
+fn details_screen_layout_with_synopsis(
+    area: Rect,
+    selected_details: Option<&MediaDetails>,
+    synopsis_override: Option<&str>,
+) -> DetailsScreenLayout {
     let tier = DetailsLayoutTier::for_area(area);
-    let header_height = tier.header_height(area, selected_details);
+    let header_height = tier.header_height_with_synopsis(area, selected_details, synopsis_override);
     let footer_height = tier.footer_height(area.width);
     let workflow_height = if area.width < 85 { 1 } else { 0 };
     let chunks = Layout::vertical([
@@ -194,7 +221,8 @@ pub fn details_screen_layout(
     .split(area);
 
     let header_area = chunks[0];
-    let synopsis_area = compute_synopsis_area(header_area, tier, selected_details);
+    let synopsis_area =
+        compute_synopsis_area(header_area, tier, selected_details, synopsis_override);
 
     DetailsScreenLayout {
         tier,
@@ -210,13 +238,13 @@ fn compute_synopsis_area(
     header_area: Rect,
     tier: DetailsLayoutTier,
     selected_details: Option<&MediaDetails>,
+    synopsis_override: Option<&str>,
 ) -> Rect {
     let Some(details) = selected_details else {
         return Rect::default();
     };
-    let intro = details
-        .description
-        .as_deref()
+    let intro = synopsis_override
+        .or(details.description.as_deref())
         .filter(|s| !s.trim().is_empty())
         .unwrap_or("");
     if intro.is_empty() {
@@ -329,7 +357,33 @@ fn compute_synopsis_area(
 
 pub fn draw(frame: &mut Frame, area: Rect, state: &mut AppState, theme: &Theme) {
     let modal_active = state.has_active_modal();
-    let layout = details_screen_layout(area, state.selected_details.as_ref());
+    let synopsis_override = state
+        .search_preview
+        .as_ref()
+        .filter(|preview| {
+            state.selected_details.as_ref().is_some_and(|details| {
+                preview.id.value == details.id.value && preview.id.provider == details.id.provider
+            })
+        })
+        .and_then(|preview| preview.description.as_deref())
+        .filter(|description| !description.trim().is_empty());
+    let synopsis_override = state
+        .selected_details
+        .as_ref()
+        .and_then(|details| {
+            details
+                .description
+                .as_deref()
+                .filter(|description| !description.trim().is_empty())
+        })
+        .is_none()
+        .then_some(synopsis_override)
+        .flatten();
+    let layout = details_screen_layout_with_synopsis(
+        area,
+        state.selected_details.as_ref(),
+        synopsis_override,
+    );
     let tier = layout.tier;
     let header_area = layout.header_area;
     let workflow_area = layout.workflow_area;
@@ -456,7 +510,8 @@ pub fn draw(frame: &mut Frame, area: Rect, state: &mut AppState, theme: &Theme) 
     } else {
         "Unknown Title"
     };
-    let title = crate::providers::moviebox::clean_moviebox_title(raw_title);
+    let title =
+        crate::providers::moviebox::title::clean_title_for_provider(details.id.provider, raw_title);
     let intro = details
         .description
         .as_deref()
@@ -510,7 +565,7 @@ pub fn draw(frame: &mut Frame, area: Rect, state: &mut AppState, theme: &Theme) 
         .border_style(if modal_active {
             theme.muted
         } else {
-            theme.surface1
+            super::home::provider_accent(details.id.provider, theme)
         })
         .padding(ratatui::widgets::Padding::new(
             if matches!(tier, DetailsLayoutTier::Wide) {
@@ -627,7 +682,7 @@ pub fn draw(frame: &mut Frame, area: Rect, state: &mut AppState, theme: &Theme) 
     let title_style = if modal_active {
         theme.muted
     } else {
-        theme.title.add_modifier(Modifier::BOLD)
+        super::home::provider_accent(details.id.provider, theme).add_modifier(Modifier::BOLD)
     };
     let title_w = crate::tui::text::width(title);
     if title_w <= text_width {
@@ -697,8 +752,12 @@ pub fn draw(frame: &mut Frame, area: Rect, state: &mut AppState, theme: &Theme) 
 
     let bullet_w = crate::tui::text::width(bullet_sep);
     let provider_name = details.id.provider.label();
+    let provider_glyph = super::home::provider_glyph(details.id.provider, state.basic_terminal);
     let provider_w = if !provider_name.is_empty() {
-        bullet_w + crate::tui::text::width(provider_name)
+        bullet_w
+            + crate::tui::text::width(provider_glyph)
+            + 1
+            + crate::tui::text::width(provider_name)
     } else {
         0
     };
@@ -725,7 +784,14 @@ pub fn draw(frame: &mut Frame, area: Rect, state: &mut AppState, theme: &Theme) 
 
     if !provider_name.is_empty() {
         badge_spans.push(Span::styled(bullet_sep, b_sep_s));
-        badge_spans.push(Span::styled(provider_name.to_string(), b_prov_s));
+        let provider_style = if modal_active {
+            theme.muted
+        } else {
+            super::home::provider_accent(details.id.provider, theme).add_modifier(Modifier::BOLD)
+        };
+        badge_spans.push(Span::styled(provider_glyph, provider_style));
+        badge_spans.push(Span::raw(" "));
+        badge_spans.push(Span::styled(provider_name.to_string(), provider_style));
     }
 
     rendered_lines.push(Line::from(badge_spans));
@@ -2911,6 +2977,24 @@ mod tests {
     }
 
     #[test]
+    fn test_single_selector_pane_fills_narrow_width_without_overflow() {
+        use crate::tui::state::DetailsPane;
+
+        for width in 1..20 {
+            let constraints = selector_pane_constraints(&[DetailsPane::Languages], width);
+            let chunks = Layout::default()
+                .direction(Direction::Horizontal)
+                .constraints(constraints)
+                .split(Rect::new(0, 0, width, 8));
+
+            assert_eq!(
+                chunks[0].width, width,
+                "single selector pane should stay within {width}-column area"
+            );
+        }
+    }
+
+    #[test]
     fn test_pane_title_compact_width_does_not_overflow() {
         use crate::tui::state::DetailsPane;
         let state = AppState {
@@ -3386,6 +3470,55 @@ mod tests {
     }
 
     #[test]
+    fn test_details_layout_regions_stay_inside_tiny_and_resized_terminals() {
+        for (width, height) in [
+            (1, 1),
+            (20, 5),
+            (40, 12),
+            (59, 21),
+            (60, 22),
+            (84, 24),
+            (85, 24),
+            (114, 30),
+            (115, 30),
+            (160, 50),
+        ] {
+            let area = Rect::new(7, 3, width, height);
+            let layout = details_screen_layout(area, None);
+            for region in [
+                layout.header_area,
+                layout.synopsis_area,
+                layout.workflow_area,
+                layout.bottom_area,
+                layout.footer_area,
+            ] {
+                // Ratatui may return Rect::default() for a region that cannot
+                // fit in a degenerate viewport. Such a region is not rendered;
+                // only non-empty regions must remain inside the supplied area.
+                if region.is_empty() {
+                    continue;
+                }
+                assert!(
+                    region.x >= area.x,
+                    "region starts left of terminal at {width}x{height}"
+                );
+                assert!(
+                    region.y >= area.y,
+                    "region starts above terminal at {width}x{height}"
+                );
+                assert!(
+                    region.x.saturating_add(region.width) <= area.x.saturating_add(area.width),
+                    "region extends past terminal width at {width}x{height}"
+                );
+                assert!(
+                    region.y.saturating_add(region.height) <= area.y.saturating_add(area.height),
+                    "region extends past terminal height at {width}x{height}"
+                );
+            }
+        }
+    }
+
+    #[test]
     fn test_stream_table_deduplication() {
         assert_eq!(
             clean_stream_release_title("Pilot S01E01 Multi-Res hevc"),
@@ -3792,5 +3925,75 @@ mod tests {
         assert!(content.contains("Test Movie · Synopsis"));
         assert!(content.contains("complete movie summary rendered"));
         assert!(!content.contains("[Esc] Close"));
+    }
+    #[test]
+    fn test_header_height_uses_matching_search_preview_synopsis_fallback() {
+        let details = MediaDetails {
+            id: ProviderMediaId {
+                provider: ProviderKind::MovieBox,
+                value: "preview_synopsis".to_string(),
+            },
+            title: "A Short Title".to_string(),
+            media_type: MediaType::Movie,
+            year: Some("2024".to_string()),
+            description: None,
+            tagline: None,
+            imdb_rating: None,
+            director: None,
+            stars: None,
+            prints: None,
+            audios: None,
+            poster_url: None,
+            duration: None,
+            genres: vec![],
+            seasons: vec![],
+            dubs: vec![],
+        };
+        let synopsis = "one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty twenty-one twenty-two twenty-three twenty-four twenty-five twenty-six twenty-seven twenty-eight twenty-nine thirty thirty-one thirty-two thirty-three thirty-four thirty-five thirty-six thirty-seven thirty-eight thirty-nine forty forty-one forty-two forty-three forty-four forty-five forty-six forty-seven forty-eight fifty";
+
+        let area = Rect::new(0, 0, 120, 35);
+        let without_preview = details_screen_layout(area, Some(&details));
+        let with_preview =
+            details_screen_layout_with_synopsis(area, Some(&details), Some(synopsis));
+
+        assert!(
+            with_preview.header_area.height > without_preview.header_area.height,
+            "a matching preview synopsis must reserve header rows even when details omit a description"
+        );
+    }
+
+    #[test]
+    fn test_header_height_accounts_for_word_wrapping_in_synopsis() {
+        let details = MediaDetails {
+            id: ProviderMediaId {
+                provider: ProviderKind::MovieBox,
+                value: "wrapped_synopsis".to_string(),
+            },
+            title: "A Short Title".to_string(),
+            media_type: MediaType::Movie,
+            year: Some("2024".to_string()),
+            description: Some(
+                "one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty".to_string(),
+            ),
+            tagline: None,
+            imdb_rating: None,
+            director: None,
+            stars: None,
+            prints: None,
+            audios: None,
+            poster_url: None,
+            duration: None,
+            genres: vec![],
+            seasons: vec![],
+            dubs: vec![],
+        };
+
+        let area = Rect::new(0, 0, 120, 35);
+        let header_height = DetailsLayoutTier::Wide.header_height(area, Some(&details));
+
+        assert!(
+            header_height >= 8,
+            "word-wrapped synopsis should reserve enough header rows, got {header_height}"
+        );
     }
 }

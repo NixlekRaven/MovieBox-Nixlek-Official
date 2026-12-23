@@ -1,4 +1,18 @@
-use crate::tui::widgets::render_poster_placeholder;
+fn matching_search_preview<'a>(
+    state: &'a AppState,
+    result: &crate::models::SearchResult,
+) -> Option<&'a crate::models::MediaDetails> {
+    state
+        .search_preview
+        .as_ref()
+        .filter(|meta| meta.id.value == result.id && meta.id.provider == result.provider)
+        .or_else(|| {
+            state
+                .preview_cache
+                .peek(&result.id)
+                .filter(|meta| meta.id.provider == result.provider)
+        })
+}
 use crate::tui::{
     state::{AppState, InputMode},
     theme::Theme,
@@ -10,6 +24,148 @@ use ratatui::{
     text::{Line, Span},
     widgets::{Block, Borders, List, ListItem, ListState, Paragraph},
 };
+
+pub(super) fn provider_accent(
+    provider: crate::providers::models::ProviderKind,
+    theme: &Theme,
+) -> Style {
+    match provider {
+        crate::providers::models::ProviderKind::MovieBox => theme.lavender,
+        crate::providers::models::ProviderKind::FourKHdHub => theme.sapphire,
+        crate::providers::models::ProviderKind::BdixCircleFtp => theme.teal,
+        crate::providers::models::ProviderKind::BdixDhakaFlix => theme.success,
+        crate::providers::models::ProviderKind::Addons => theme.flamingo,
+        crate::providers::models::ProviderKind::Dramachi => theme.rosewater,
+    }
+}
+
+pub(super) fn provider_glyph(
+    provider: crate::providers::models::ProviderKind,
+    basic_terminal: bool,
+) -> &'static str {
+    if basic_terminal {
+        match provider {
+            crate::providers::models::ProviderKind::MovieBox => "MB",
+            crate::providers::models::ProviderKind::FourKHdHub => "4K",
+            crate::providers::models::ProviderKind::BdixCircleFtp => "CF",
+            crate::providers::models::ProviderKind::BdixDhakaFlix => "DF",
+            crate::providers::models::ProviderKind::Addons => "AD",
+            crate::providers::models::ProviderKind::Dramachi => "DR",
+        }
+    } else {
+        match provider {
+            crate::providers::models::ProviderKind::MovieBox => "◆",
+            crate::providers::models::ProviderKind::FourKHdHub => "▣",
+            crate::providers::models::ProviderKind::BdixCircleFtp => "◈",
+            crate::providers::models::ProviderKind::BdixDhakaFlix => "◇",
+            crate::providers::models::ProviderKind::Addons => "✦",
+            crate::providers::models::ProviderKind::Dramachi => "✧",
+        }
+    }
+}
+
+fn render_search_poster_placeholder(
+    frame: &mut Frame,
+    area: Rect,
+    title: &str,
+    provider: crate::providers::models::ProviderKind,
+    theme: &Theme,
+    basic_terminal: bool,
+    is_in_flight: bool,
+    tick: u64,
+    modal_active: bool,
+) {
+    if area.width < 2 || area.height < 2 {
+        return;
+    }
+
+    let accent = if modal_active {
+        theme.muted
+    } else {
+        provider_accent(provider, theme)
+    };
+    let block = Block::default()
+        .borders(Borders::ALL)
+        .border_type(crate::tui::overlay::border_type(basic_terminal))
+        .border_style(if modal_active { theme.muted } else { accent });
+    let inner = block.inner(area);
+    frame.render_widget(block, area);
+    if inner.width == 0 || inner.height == 0 {
+        return;
+    }
+
+    let initials: String = title
+        .split_whitespace()
+        .filter_map(|word| word.chars().find(|ch| ch.is_alphanumeric()))
+        .take(2)
+        .flat_map(char::to_uppercase)
+        .collect();
+    let initials = if initials.is_empty() {
+        if basic_terminal {
+            "?".to_string()
+        } else {
+            "•".to_string()
+        }
+    } else {
+        initials
+    };
+    let glyph = provider_glyph(provider, basic_terminal);
+    let mut lines = Vec::new();
+    if inner.height >= 4 {
+        lines.push(Line::from(""));
+    }
+    lines.push(Line::from(Span::styled(
+        crate::tui::text::truncate_width(&initials, inner.width as usize),
+        accent.add_modifier(Modifier::BOLD),
+    )));
+    if inner.height >= 4 {
+        lines.push(Line::from(Span::styled(glyph, accent)));
+        let status = if is_in_flight {
+            let dots = match (tick / 4) % 4 {
+                0 => {
+                    if basic_terminal {
+                        "."
+                    } else {
+                        "·"
+                    }
+                }
+                1 => {
+                    if basic_terminal {
+                        ".."
+                    } else {
+                        "··"
+                    }
+                }
+                2 => {
+                    if basic_terminal {
+                        "..."
+                    } else {
+                        "···"
+                    }
+                }
+                _ => {
+                    if basic_terminal {
+                        "...."
+                    } else {
+                        "····"
+                    }
+                }
+            };
+            format!("LOADING{dots}")
+        } else {
+            "NO ART".to_string()
+        };
+        lines.push(Line::from(Span::styled(
+            crate::tui::text::truncate_width(&status, inner.width as usize).to_string(),
+            if modal_active {
+                theme.muted
+            } else {
+                theme.text_dim
+            },
+        )));
+    }
+    frame.render_widget(Paragraph::new(lines).alignment(Alignment::Center), inner);
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum SearchViewState {
@@ -76,6 +232,7 @@ pub struct LandingRows {
     pub version: usize,
     pub search: usize,
     pub favorites: usize,
+    pub network: usize,
     pub mode_row: usize,
     pub logo_width: u16,
 }
@@ -101,6 +258,11 @@ pub fn landing_split(
     // Keep the landing deck's vertical space intact after adding the developer credit row.
     let header_gap = 1;
     let favorites_gap = if favorites_visible { 1 } else { 0 };
+    let network_height = if area.width >= 76 && area.height >= 26 {
+        1
+    } else {
+        0
+    };
     let rects = Layout::default()
         .direction(Direction::Vertical)
         .constraints([
@@ -112,6 +274,7 @@ pub fn landing_split(
             Constraint::Length(3),
             Constraint::Length(favorites_gap),
             Constraint::Min(0),
+            Constraint::Length(network_height),
             Constraint::Length(1),
         ])
         .split(area);
@@ -124,7 +287,8 @@ pub fn landing_split(
             version: 3,
             search: 5,
             favorites: 7,
-            mode_row: 8,
+            network: 8,
+            mode_row: 9,
             logo_width,
         },
     )
@@ -144,14 +308,20 @@ pub fn search_deck_width(area: Rect, state: &AppState, landing: bool) -> u16 {
                 HomeLayoutTier::Normal | HomeLayoutTier::Wide => 64,
             }
         };
-        target_width.min(area.width.saturating_sub(4)).max(24)
+        target_width
+            .min(area.width.saturating_sub(4))
+            .max(24)
+            .min(area.width)
     } else {
         let target_width = match tier {
             HomeLayoutTier::Compact => 64,
             HomeLayoutTier::Normal => 84,
             HomeLayoutTier::Wide => 104,
         };
-        target_width.min(area.width.saturating_sub(4)).max(30)
+        target_width
+            .min(area.width.saturating_sub(4))
+            .max(30)
+            .min(area.width)
     }
 }
 
@@ -961,7 +1131,7 @@ fn render_search_bar(
         } else if state.animations_enabled && state.input_mode == InputMode::Editing {
             theme.accent
         } else {
-            theme.surface1
+            provider_accent(state.active_provider, theme)
         };
 
         let block = Block::default()
@@ -994,7 +1164,7 @@ fn render_search_bar(
                 let sep = if state.basic_terminal { "-" } else { "·" };
                 format!("[{label} {sep} {ctrl_p}]")
             };
-            let style = theme.muted;
+            let style = provider_accent(state.active_provider, theme);
             (text, style)
         } else if modal_active {
             let text = if !is_query_empty {
@@ -1043,10 +1213,11 @@ fn render_search_bar(
                 let sep = if state.basic_terminal { "-" } else { "·" };
                 format!("[{label} {sep} {ctrl_p}]")
             };
+            let accent = provider_accent(state.active_provider, theme);
             let style = if state.basic_terminal {
-                theme.sapphire
+                accent
             } else {
-                theme.sapphire.add_modifier(Modifier::BOLD)
+                accent.add_modifier(Modifier::BOLD)
             };
             (text, style)
         };
@@ -1454,8 +1625,14 @@ pub fn draw(frame: &mut Frame, area: Rect, state: &mut AppState, theme: &Theme) 
         let modal_active = state.has_active_modal() || state.show_settings_popup || update_active;
         let logo_style = if modal_active {
             theme.overlay0
-        } else {
+        } else if basic_terminal {
             theme.title
+        } else {
+            match (state.tick_count / 4) % 3 {
+                0 => theme.title,
+                1 => theme.lavender.add_modifier(Modifier::BOLD),
+                _ => theme.sapphire.add_modifier(Modifier::BOLD),
+            }
         };
         let title_art = Paragraph::new(logo_text)
             .alignment(Alignment::Left)
@@ -1479,6 +1656,8 @@ pub fn draw(frame: &mut Frame, area: Rect, state: &mut AppState, theme: &Theme) 
             .alignment(Alignment::Center)
             .style(if modal_active {
                 theme.muted
+            } else if !basic_terminal && (state.tick_count / 6) % 2 == 0 {
+                theme.accent.add_modifier(Modifier::BOLD)
             } else {
                 theme.subtext1.add_modifier(Modifier::BOLD)
             });
@@ -1530,8 +1709,9 @@ pub fn draw(frame: &mut Frame, area: Rect, state: &mut AppState, theme: &Theme) 
         let bar_spans = home_bottom_bar_spans(state, theme, area.width, modal_active);
         let bottom_bar_area = vertical_chunks[rows.mode_row];
 
-        // Compact live network strip, kept separate from the existing keyboard footer.
-        if area.width >= 76 && area.height >= 26 && bottom_bar_area.y > area.y {
+        // Reserve a dedicated row so the live network strip never covers discover content.
+        let network_area = vertical_chunks[rows.network];
+        if network_area.height > 0 {
             let net = &state.network_snapshot;
             let status = if net.connected {
                 "ONLINE"
@@ -1576,12 +1756,6 @@ pub fn draw(frame: &mut Frame, area: Rect, state: &mut AppState, theme: &Theme) 
                 spans.push(Span::styled("   │  ", theme.overlay0));
                 spans.push(Span::styled(net.adapter.as_str(), theme.subtext1));
             }
-            let network_area = Rect {
-                x: area.x,
-                y: bottom_bar_area.y.saturating_sub(1),
-                width: area.width,
-                height: 1,
-            };
             frame.render_widget(
                 Paragraph::new(Line::from(spans)).alignment(Alignment::Center),
                 network_area,
@@ -1648,7 +1822,6 @@ pub fn draw(frame: &mut Frame, area: Rect, state: &mut AppState, theme: &Theme) 
             frame.render_widget(list_block, results_area);
 
             let inner_area = results_area;
-            let is_editing = state.input_mode == InputMode::Editing;
             let modal_active = state.has_active_modal();
 
             for slot in 0..metrics.visible_items {
@@ -1677,9 +1850,17 @@ pub fn draw(frame: &mut Frame, area: Rect, state: &mut AppState, theme: &Theme) 
                     height: metrics.poster_rows_eff,
                 };
 
-                let (poster_area, text_area) = item_slot_rects(item_area, poster_width);
-
                 let is_selected = Some(i) == selected_idx;
+                let is_active_selection =
+                    is_selected && state.input_mode != InputMode::Editing && !modal_active;
+                if is_active_selection {
+                    frame.render_widget(
+                        Block::default().style(Style::default().bg(theme.base)),
+                        item_area,
+                    );
+                }
+
+                let (poster_area, text_area) = item_slot_rects(item_area, poster_width);
 
                 let img_height = poster_area.height.min(state.poster_rows);
                 let img_y_offset = item_area.height.saturating_sub(img_height) / 2;
@@ -1688,12 +1869,15 @@ pub fn draw(frame: &mut Frame, area: Rect, state: &mut AppState, theme: &Theme) 
                     height: img_height,
                     ..poster_area
                 };
+                let poster_key = format!("{}::{}", res.provider.cache_key(), res.id);
                 if state.image_supported && poster_area.width > 0 {
-                    if let Some(img) = state.search_posters.peek(&res.id) {
+                    if let Some(img) = state.search_posters.peek(&poster_key) {
                         let target_dims = (poster_area.width, state.poster_rows);
-                        let needs_protocol =
-                            state.search_poster_protocols.peek(&res.id).map(|(d, _)| *d)
-                                != Some(target_dims);
+                        let needs_protocol = state
+                            .search_poster_protocols
+                            .peek(&poster_key)
+                            .map(|(d, _)| *d)
+                            != Some(target_dims);
                         if needs_protocol {
                             if let Some(picker) = &mut state.image_picker {
                                 let size = ratatui::layout::Size::new(target_dims.0, target_dims.1);
@@ -1704,20 +1888,22 @@ pub fn draw(frame: &mut Frame, area: Rect, state: &mut AppState, theme: &Theme) 
                                 ) {
                                     state
                                         .search_poster_protocols
-                                        .put(res.id.clone(), (target_dims, proto));
+                                        .put(poster_key.clone(), (target_dims, proto));
                                 }
                             }
                         }
-                        if let Some((_, proto)) = state.search_poster_protocols.peek(&res.id) {
+                        if let Some((_, proto)) = state.search_poster_protocols.peek(&poster_key) {
                             if !state.has_active_modal() {
                                 frame.render_widget(ratatui_image::Image::new(proto), p_area);
                             }
                         }
                     } else {
-                        let is_in_flight = state.in_flight_posters.contains(&res.id);
-                        render_poster_placeholder(
+                        let is_in_flight = state.in_flight_posters.contains(&poster_key);
+                        render_search_poster_placeholder(
                             frame,
                             p_area,
+                            &res.title,
+                            res.provider,
                             theme,
                             state.basic_terminal,
                             is_in_flight,
@@ -1726,9 +1912,11 @@ pub fn draw(frame: &mut Frame, area: Rect, state: &mut AppState, theme: &Theme) 
                         );
                     }
                 } else if poster_area.width > 0 {
-                    render_poster_placeholder(
+                    render_search_poster_placeholder(
                         frame,
                         p_area,
+                        &res.title,
+                        res.provider,
                         theme,
                         state.basic_terminal,
                         false,
@@ -1779,7 +1967,6 @@ pub fn draw(frame: &mut Frame, area: Rect, state: &mut AppState, theme: &Theme) 
                     Rect::default()
                 };
 
-                let is_active_selection = is_selected && !is_editing && !modal_active;
                 let title_style = if modal_active {
                     theme.muted
                 } else if is_active_selection {
@@ -1843,11 +2030,14 @@ pub fn draw(frame: &mut Frame, area: Rect, state: &mut AppState, theme: &Theme) 
                 let display_title = crate::tui::text::truncate_width(&res.title, max_title_width);
 
                 let mut row1_spans = Vec::new();
-                if is_active_selection {
-                    row1_spans.push(ratatui::text::Span::styled(" ", title_style));
+                row1_spans.push(if is_active_selection {
+                    ratatui::text::Span::styled(
+                        if state.basic_terminal { ">" } else { "›" },
+                        provider_accent(res.provider, theme).add_modifier(Modifier::BOLD),
+                    )
                 } else {
-                    row1_spans.push(ratatui::text::Span::raw(" "));
-                }
+                    ratatui::text::Span::raw(" ")
+                });
                 if is_favorited {
                     row1_spans.push(ratatui::text::Span::styled(
                         if state.basic_terminal { "* " } else { "★ " },
@@ -1985,11 +2175,7 @@ pub fn draw(frame: &mut Frame, area: Rect, state: &mut AppState, theme: &Theme) 
                         modal_active,
                     ));
                 } else {
-                    let matching_meta = state
-                        .search_preview
-                        .as_ref()
-                        .filter(|m| m.id.value == res.id && m.id.provider == res.provider)
-                        .or_else(|| state.preview_cache.peek(&res.id));
+                    let matching_meta = matching_search_preview(state, res);
                     if let Some(r) = matching_meta.and_then(|m| m.imdb_rating.as_deref()) {
                         let star = if state.basic_terminal { "* " } else { "★ " };
                         row2_spans.push(ratatui::text::Span::styled(
@@ -2705,11 +2891,16 @@ fn render_provider_popup(
 
     crate::tui::clear_area(frame, container_area, theme);
 
+    let active_glyph = provider_glyph(state.active_provider, state.basic_terminal);
+    let active_accent = provider_accent(state.active_provider, theme);
     let container_block = Block::default()
         .borders(Borders::ALL)
         .border_type(crate::tui::overlay::border_type(state.basic_terminal))
-        .border_style(theme.border_focus)
-        .title(" Providers ")
+        .border_style(active_accent)
+        .title(Line::from(vec![Span::styled(
+            format!(" {active_glyph} Providers "),
+            active_accent.add_modifier(Modifier::BOLD),
+        )]))
         .title_style(theme.title);
 
     frame.render_widget(container_block, container_area);
@@ -2727,15 +2918,23 @@ fn render_provider_popup(
             } else {
                 ("", 0)
             };
+            let accent = provider_accent(*provider, theme);
             let active_style = if is_active {
-                theme.success.add_modifier(Modifier::BOLD)
+                accent.add_modifier(Modifier::BOLD)
             } else {
-                Style::default()
+                accent
             };
-            let label_style = theme.text;
+            let label_style = if is_active {
+                theme.text.add_modifier(Modifier::BOLD)
+            } else {
+                theme.subtext1
+            };
+            let glyph = provider_glyph(*provider, state.basic_terminal);
             ListItem::new(Line::from(vec![
-                Span::raw(if prefix_width == 0 { "    " } else { "  " }),
-                Span::styled(active_prefix, active_style),
+                Span::raw(if prefix_width == 0 { " " } else { " " }),
+                Span::styled(glyph, active_style),
+                Span::raw(" "),
+                Span::styled(active_prefix, theme.success.add_modifier(Modifier::BOLD)),
                 Span::styled(provider.label(), label_style),
             ]))
         })
@@ -2811,6 +3010,77 @@ fn item_slot_rects(item_area: Rect, poster_width: u16) -> (Rect, Rect) {
 mod tests {
     use super::*;
     use ratatui::{Terminal, backend::TestBackend};
+
+    #[test]
+    fn network_strip_uses_a_reserved_row_above_the_keyboard_footer() {
+        let area = Rect::new(0, 0, 100, 30);
+        let (_, rows) = landing_split(area, false, false, false);
+        let content = rows.rects[rows.favorites];
+        let network = rows.rects[rows.network];
+        let footer = rows.rects[rows.mode_row];
+
+        assert_eq!(network.height, 1);
+        assert!(content.bottom() <= network.y);
+        assert!(network.bottom() <= footer.y);
+        assert_eq!(footer.height, 1);
+    }
+
+    #[test]
+    fn compact_home_layout_does_not_reserve_an_unused_network_row() {
+        let area = Rect::new(0, 0, 70, 20);
+        let (_, rows) = landing_split(area, false, false, false);
+        let content = rows.rects[rows.favorites];
+        let network = rows.rects[rows.network];
+        let footer = rows.rects[rows.mode_row];
+
+        assert_eq!(network.height, 0);
+        assert!(content.bottom() <= network.y);
+        assert!(network.bottom() <= footer.y);
+        assert_eq!(footer.height, 1);
+    }
+
+    #[test]
+    fn landing_layout_rows_stay_inside_resized_terminal_bounds() {
+        for (width, height) in [
+            (50, 14),
+            (60, 18),
+            (75, 23),
+            (76, 26),
+            (109, 30),
+            (110, 30),
+            (160, 50),
+            (240, 80),
+        ] {
+            let area = Rect::new(3, 2, width, height);
+            for (tv_mode, basic_terminal, favorites_visible) in [
+                (false, false, false),
+                (false, true, true),
+                (true, false, true),
+                (true, true, false),
+            ] {
+                let (_, rows) = landing_split(area, tv_mode, basic_terminal, favorites_visible);
+                for (name, index) in [
+                    ("logo", rows.logo),
+                    ("developer", rows.developer),
+                    ("version", rows.version),
+                    ("search", rows.search),
+                    ("favorites", rows.favorites),
+                    ("network", rows.network),
+                    ("footer", rows.mode_row),
+                ] {
+                    let rect = rows.rects[index];
+                    assert!(
+                        rect.x >= area.x && rect.y >= area.y,
+                        "{name} starts outside {width}x{height} viewport"
+                    );
+                    assert!(
+                        rect.right() <= area.right() && rect.bottom() <= area.bottom(),
+                        "{name} extends outside {width}x{height} viewport"
+                    );
+                }
+            }
+        }
+    }
 
     #[test]
     fn test_suggestion_source_badge_types() {
@@ -3171,9 +3441,9 @@ mod tests {
             rendered.push('\n');
         }
         assert!(rendered.contains("Providers"));
-        assert!(rendered.contains("  ✓ MovieBox"));
-        assert!(rendered.contains("    4KHDHub"));
-        assert!(rendered.contains("    Dramachi"));
+        assert!(rendered.contains("✓ MovieBox"));
+        assert!(rendered.contains("4KHDHub"));
+        assert!(rendered.contains("Dramachi"));
         assert!(!rendered.contains('●'));
         assert!(!rendered.contains('○'));
     }
@@ -3287,6 +3557,13 @@ mod tests {
         assert_eq!(search_deck_width(compact_area, &tv_state, true), 44);
         assert_eq!(search_deck_width(normal_area, &tv_state, true), 48);
         assert_eq!(search_deck_width(wide_area, &tv_state, true), 48);
+
+        // Tiny terminal widths must never produce a deck wider than its parent.
+        for width in [0, 1, 12, 16, 23] {
+            let tiny_area = Rect::new(0, 0, width, 24);
+            assert!(search_deck_width(tiny_area, &state, true) <= width);
+            assert!(search_deck_width(tiny_area, &state, false) <= width);
+        }
     }
     #[test]
     fn test_search_content_ghost_placeholder() {
@@ -4146,5 +4423,175 @@ mod tests {
         }
         assert!(rendered.contains("8.8"));
         assert!(rendered.contains("★"));
+    }
+
+    #[test]
+    fn test_search_poster_fallback_uses_title_and_provider_identity() {
+        let backend = TestBackend::new(30, 12);
+        let mut terminal = Terminal::new(backend).unwrap();
+        let theme = Theme::mocha();
+        terminal
+            .draw(|frame| {
+                render_search_poster_placeholder(
+                    frame,
+                    Rect::new(2, 2, 10, 7),
+                    "The Matrix",
+                    crate::providers::models::ProviderKind::MovieBox,
+                    &theme,
+                    false,
+                    false,
+                    0,
+                    false,
+                );
+            })
+            .unwrap();
+
+        let mut rendered = String::new();
+        for y in 0..12 {
+            for x in 0..30 {
+                rendered.push_str(terminal.backend().buffer().cell((x, y)).unwrap().symbol());
+            }
+            rendered.push('\n');
+        }
+        assert!(rendered.contains("TM"));
+        assert!(rendered.contains("◆"));
+        assert!(rendered.contains("NO ART"));
+    }
+
+    #[test]
+    fn test_search_poster_loading_keeps_provider_identity() {
+        let backend = TestBackend::new(30, 12);
+        let mut terminal = Terminal::new(backend).unwrap();
+        let theme = Theme::mocha();
+        terminal
+            .draw(|frame| {
+                render_search_poster_placeholder(
+                    frame,
+                    Rect::new(2, 2, 10, 7),
+                    "The Matrix",
+                    crate::providers::models::ProviderKind::MovieBox,
+                    &theme,
+                    false,
+                    true,
+                    8,
+                    false,
+                );
+            })
+            .unwrap();
+
+        let mut rendered = String::new();
+        for y in 0..12 {
+            for x in 0..30 {
+                rendered.push_str(terminal.backend().buffer().cell((x, y)).unwrap().symbol());
+            }
+            rendered.push('\n');
+        }
+        assert!(rendered.contains("TM"));
+        assert!(rendered.contains("◆"));
+        assert!(rendered.contains("LOAD"));
+        assert!(!rendered.contains("NO ART"));
+    }
+
+    #[test]
+    fn test_search_poster_loading_is_readable_in_basic_terminal() {
+        let backend = TestBackend::new(30, 12);
+        let mut terminal = Terminal::new(backend).unwrap();
+        let theme = Theme::mocha();
+        terminal
+            .draw(|frame| {
+                render_search_poster_placeholder(
+                    frame,
+                    Rect::new(2, 2, 14, 7),
+                    "The Matrix",
+                    crate::providers::models::ProviderKind::MovieBox,
+                    &theme,
+                    true,
+                    true,
+                    8,
+                    false,
+                );
+            })
+            .unwrap();
+
+        let rendered = terminal
+            .backend()
+            .buffer()
+            .content()
+            .iter()
+            .map(|cell| cell.symbol())
+            .collect::<String>();
+        assert!(rendered.contains("LOADING.."));
+        assert!(rendered.contains("MB"));
+        assert!(!rendered.contains('·'));
+    }
+
+    #[test]
+    fn test_search_preview_cache_never_crosses_provider_boundaries() {
+        use crate::providers::models::{MediaDetails, MediaType, ProviderKind, ProviderMediaId};
+
+        let mut state = AppState::default();
+        state.preview_cache.put(
+            "shared-id".to_string(),
+            MediaDetails {
+                id: ProviderMediaId {
+                    provider: ProviderKind::FourKHdHub,
+                    value: "shared-id".to_string(),
+                },
+                title: "Different provider title".to_string(),
+                media_type: MediaType::Movie,
+                year: Some("2024".to_string()),
+                description: None,
+                tagline: None,
+                imdb_rating: Some("9.9".to_string()),
+                director: None,
+                stars: None,
+                prints: None,
+                audios: None,
+                poster_url: None,
+                duration: None,
+                genres: vec![],
+                seasons: vec![],
+                dubs: vec![],
+            },
+        );
+
+        let result = crate::models::SearchResult {
+            id: "shared-id".to_string(),
+            title: "MovieBox title".to_string(),
+            stype: 1,
+            release_year: "2024".to_string(),
+            cover_url: None,
+            season: 0,
+            episode: 1,
+            provider: ProviderKind::MovieBox,
+        };
+
+        assert!(matching_search_preview(&state, &result).is_none());
+    }
+
+    #[test]
+    fn test_provider_selector_glyphs_are_unique_and_terminal_safe() {
+        use crate::providers::models::ProviderKind;
+
+        let providers = [
+            ProviderKind::MovieBox,
+            ProviderKind::FourKHdHub,
+            ProviderKind::BdixCircleFtp,
+            ProviderKind::BdixDhakaFlix,
+            ProviderKind::Addons,
+            ProviderKind::Dramachi,
+        ];
+        let graphical = providers
+            .iter()
+            .map(|provider| provider_glyph(*provider, false))
+            .collect::<std::collections::HashSet<_>>();
+        let basic = providers
+            .iter()
+            .map(|provider| provider_glyph(*provider, true))
+            .collect::<std::collections::HashSet<_>>();
+
+        assert_eq!(graphical.len(), providers.len());
+        assert_eq!(basic.len(), providers.len());
+        assert!(basic.iter().all(|glyph| glyph.is_ascii()));
     }
 }

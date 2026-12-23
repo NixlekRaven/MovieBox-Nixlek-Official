@@ -5,14 +5,8 @@ use crate::tui::{
     event::EventHandler,
     state::{InputMode, Screen},
 };
-use ratatui::{
-    Frame,
-    layout::{Alignment, Constraint, Direction, Layout, Rect},
-    style::{Color, Modifier, Style},
-    text::{Line, Span},
-    widgets::Paragraph,
-};
-use std::time::{Duration, Instant};
+use ratatui::{Frame, layout::Rect};
+use std::time::Duration;
 
 enum ForcedProtocol {
     None,
@@ -33,15 +27,16 @@ impl App {
         }
 
         let mut events = EventHandler::new(Duration::from_millis(100));
-        // The NIXLEK splash is deliberately non-skippable; Ctrl+C remains available.
-        let intro_started = Instant::now();
-        let mut intro_finished = false;
-
         // Poll local interface counters in the background; never run a speed test.
         let network_sender = self.action_sender.clone();
         tokio::spawn(async move {
             let mut monitor = crate::tui::network::NetworkMonitor::default();
+            let mut ticker = tokio::time::interval(Duration::from_secs(2));
+            ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
             loop {
+                // Keep samples on a two-second cadence instead of waiting two seconds
+                // after each probe (which can itself take up to 1.2 seconds).
+                ticker.tick().await;
                 let snapshot = monitor.sample().await;
                 if network_sender
                     .send(Action::NetworkStatsUpdated(snapshot))
@@ -49,7 +44,6 @@ impl App {
                 {
                     break;
                 }
-                tokio::time::sleep(Duration::from_secs(2)).await;
             }
         });
 
@@ -64,12 +58,9 @@ impl App {
             self.action_sender.send(Action::CheckBdixNetwork).ok();
         }
 
-        let now = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap_or_default()
-            .as_secs();
-
-        if self.state.auto_update && now.saturating_sub(self.state.last_update_check) > 3600 {
+        // Check on every launch when automatic updates are enabled; hourly throttling
+        // could leave users on an old build after reopening the application.
+        if self.state.auto_update {
             self.state.manual_update_check = false;
             self.action_sender.send(Action::CheckForUpdates).ok();
         }
@@ -115,10 +106,6 @@ impl App {
         let mut last_window_title = String::new();
 
         loop {
-            if !intro_finished && intro_started.elapsed() >= Duration::from_secs(3) {
-                intro_finished = true;
-                self.state.dirty = true;
-            }
             let want_beam =
                 self.state.input_mode == InputMode::Editing && !self.state.basic_terminal;
             if want_beam != self.state.cursor_beam {
@@ -148,15 +135,8 @@ impl App {
                 self.state.clear_terminal_before_draw = false;
                 self.state.dirty = true;
             }
-            if self.state.dirty || !intro_finished {
-                let elapsed = intro_started.elapsed();
-                if let Err(err) = terminal.draw(|frame| {
-                    if intro_finished {
-                        self.draw(frame);
-                    } else {
-                        self.draw_intro(frame, elapsed);
-                    }
-                }) {
+            if self.state.dirty {
+                if let Err(err) = terminal.draw(|frame| self.draw(frame)) {
                     log::warn!("transient draw warning: {err}");
                 }
                 self.state.dirty = false;
@@ -164,11 +144,11 @@ impl App {
 
             tokio::select! {
                 Some(action) = events.next() => {
-                    if let Some(quit) = self.handle_startup_action(action, intro_finished).await {
+                    if let Some(quit) = self.handle_action(action).await {
                         return Ok(quit);
                     }
                     while let Ok(action) = events.try_recv() {
-                        if let Some(quit) = self.handle_startup_action(action, intro_finished).await {
+                        if let Some(quit) = self.handle_action(action).await {
                             return Ok(quit);
                         }
                     }
@@ -185,82 +165,6 @@ impl App {
                 }
             }
         }
-    }
-
-    async fn handle_startup_action(&mut self, action: Action, intro_finished: bool) -> Option<()> {
-        if intro_finished {
-            return self.handle_action(action).await;
-        }
-
-        match action {
-            Action::Quit => self.handle_action(Action::Quit).await,
-            Action::Key(key) => {
-                use crossterm::event::{KeyCode, KeyModifiers};
-                if key.code == KeyCode::Char('c') && key.modifiers.contains(KeyModifiers::CONTROL) {
-                    self.handle_action(Action::Quit).await
-                } else {
-                    None
-                }
-            }
-            // Keep terminal resizing and background service completions responsive
-            // while preventing the splash from being skipped by normal navigation.
-            Action::Resize(..) => self.handle_action(action).await,
-            Action::MouseClick(..) | Action::WheelScroll { .. } => None,
-            _ => self.handle_action(action).await,
-        }
-    }
-
-    fn draw_intro(&self, frame: &mut Frame, elapsed: Duration) {
-        let area = frame.area();
-        let phase = if self.state.animations_enabled {
-            (elapsed.as_millis() as u64 / 90) % 8
-        } else {
-            0
-        };
-        let glow = [116_u8, 132, 150, 174, 190, 174, 150, 132][phase as usize];
-        let accent = Color::Rgb(glow, 104, 238);
-        let progress = if self.state.animations_enabled {
-            (elapsed.as_millis().min(3000) * 24 / 3000) as usize
-        } else {
-            24
-        };
-        let bar = format!("{}{}", "━".repeat(progress), "─".repeat(24 - progress));
-
-        let chunks = Layout::default()
-            .direction(Direction::Vertical)
-            .constraints([
-                Constraint::Min(1),
-                Constraint::Length(7),
-                Constraint::Min(1),
-            ])
-            .split(area);
-        let lines = vec![
-            Line::from(""),
-            Line::from(Span::styled(
-                "N I X L E K",
-                Style::default().fg(accent).add_modifier(Modifier::BOLD),
-            )),
-            Line::from(Span::styled(
-                "━━━━━━━━━━━━━━━━━━━━━━━━",
-                Style::default().fg(Color::Rgb(82, 58, 112)),
-            )),
-            Line::from(Span::styled(
-                "MOVIEBOX",
-                Style::default()
-                    .fg(Color::Rgb(220, 198, 255))
-                    .add_modifier(Modifier::BOLD),
-            )),
-            Line::from(Span::styled(
-                "DEVELOPED BY NIXLEK",
-                Style::default().fg(Color::Rgb(160, 154, 184)),
-            )),
-            Line::from(""),
-            Line::from(Span::styled(bar, Style::default().fg(accent))),
-        ];
-        frame.render_widget(
-            Paragraph::new(lines).alignment(Alignment::Center),
-            chunks[1],
-        );
     }
 
     pub(super) async fn probe_terminal(&mut self) {
@@ -520,6 +424,7 @@ impl App {
             | Action::SettingsAdjustValue(..)
             | Action::SettingsActivateRow
             | Action::SettingsResetDownloadDir
+            | Action::PromptDownloadPath(..)
             | Action::ToggleProvider(..)
             | Action::CheckBdixNetwork
             | Action::BdixProbeResult { .. } => {
@@ -580,7 +485,8 @@ impl App {
             | Action::InitStreamPool(..)
             | Action::StreamPoolInitialized(..)
             | Action::PosterSuccess(..)
-            | Action::SearchPosterLoaded(..) => {
+            | Action::SearchPosterLoaded(..)
+            | Action::SearchPosterCancelled(..) => {
                 self.handle_requests(action).await;
             }
 
@@ -614,6 +520,8 @@ impl App {
             | Action::DownloadFailed(..)
             | Action::DownloadPaused(..)
             | Action::ClearDownload
+            | Action::PauseDownload
+            | Action::ResumeDownload
             | Action::CancelDownload => {
                 self.handle_download(action).await;
             }
@@ -623,19 +531,37 @@ impl App {
 
     pub fn draw(&mut self, frame: &mut Frame) {
         let area = frame.area();
+        let clock_area = Rect {
+            x: area.x,
+            y: area.y + area.height.saturating_sub(1),
+            width: area.width,
+            height: u16::from(area.height > 0),
+        };
+        let content_area = Rect {
+            height: area.height.saturating_sub(1),
+            ..area
+        };
 
-        if self.draw_resize_badge(frame, area) {
+        if self.draw_resize_badge(frame, content_area) {
+            self.draw_clock_bar(frame, clock_area);
             return;
         }
 
-        if self.draw_too_small_gate(frame, area) {
+        if self.draw_too_small_gate(frame, content_area) {
+            self.draw_clock_bar(frame, clock_area);
             return;
         }
 
-        let mut main_area = frame.area();
+        let mut main_area = content_area;
         let mut download_area = None;
 
-        if self.state.download_progress.is_some() {
+        let download_status = self.state.download_status.as_deref();
+        let download_panel_visible = self.state.download_progress.is_some()
+            || matches!(
+                download_status,
+                Some("Paused" | "Resuming..." | "Pausing..." | "Cancelling...")
+            );
+        if download_panel_visible {
             let [m, d] = Self::split_main_and_download(main_area);
             main_area = m;
             download_area = Some(d);
@@ -670,8 +596,41 @@ impl App {
             &self.state.notifications,
             &self.theme,
             self.state.basic_terminal,
-            self.state.download_progress.is_some(),
+            self.state.download_progress.is_some()
+                || matches!(
+                    self.state.download_status.as_deref(),
+                    Some("Paused" | "Resuming..." | "Pausing...")
+                ),
         );
+        self.draw_clock_bar(frame, clock_area);
+    }
+
+    fn draw_clock_bar(&self, frame: &mut Frame, area: Rect) {
+        if area.height == 0 || area.width < 8 {
+            return;
+        }
+
+        let now = chrono::Local::now();
+        let (stamp, show_icon) = if area.width >= 22 {
+            (now.format("%Y-%m-%d %H:%M:%S").to_string(), true)
+        } else if area.width >= 17 {
+            (now.format("%m-%d %H:%M:%S").to_string(), true)
+        } else if area.width >= 11 {
+            (now.format("%H:%M:%S").to_string(), true)
+        } else {
+            (now.format("%H:%M:%S").to_string(), false)
+        };
+        use ratatui::layout::Alignment;
+        use ratatui::text::{Line, Span};
+        use ratatui::widgets::Paragraph;
+
+        let mut spans = Vec::with_capacity(2);
+        if show_icon {
+            spans.push(Span::styled(" ◷ ", self.theme.lavender));
+        }
+        spans.push(Span::styled(stamp, self.theme.subtext1));
+        let line = Line::from(spans);
+        frame.render_widget(Paragraph::new(line).alignment(Alignment::Right), area);
     }
 
     fn draw_network_monitor(&self, frame: &mut Frame, area: Rect) {
@@ -725,6 +684,12 @@ impl App {
         } else {
             net.adapter.as_str()
         };
+        // Keep long OS adapter names from wrapping and pushing live rate fields
+        // outside the monitor on minimum-size terminals.
+        let adapter = crate::tui::text::truncate_width(
+            adapter,
+            inner.width.saturating_sub(" ADAPTER     ".len() as u16) as usize,
+        );
         let lines = vec![
             Line::from(vec![
                 Span::styled(" CONNECTION  ", self.theme.subtext1),
@@ -735,7 +700,7 @@ impl App {
                 Span::styled(adapter, self.theme.text),
             ]),
             Line::from(vec![
-                Span::styled(" LATENCY     ", self.theme.subtext1),
+                Span::styled(" TCP LATENCY ", self.theme.subtext1),
                 Span::styled(latency, self.theme.text),
             ]),
             Line::from(vec![
@@ -768,10 +733,7 @@ impl App {
                 Constraint::Min(1),
             ])
             .split(inner);
-        frame.render_widget(
-            Paragraph::new(lines).wrap(ratatui::widgets::Wrap { trim: true }),
-            chunks[0],
-        );
+        frame.render_widget(Paragraph::new(lines), chunks[0]);
         let graph: Vec<u64> = self.state.network_history.iter().copied().collect();
         frame.render_widget(
             ratatui::widgets::Sparkline::default()
@@ -780,7 +742,16 @@ impl App {
             chunks[1],
         );
         frame.render_widget(
-            Paragraph::new(Line::from(Span::styled("Updates every 2 seconds · Local adapter counters · No speed tests · N / Esc to close", self.theme.muted))),
+            Paragraph::new(vec![
+                Line::from(Span::styled(
+                    "2s updates · Local adapter counters",
+                    self.theme.muted,
+                )),
+                Line::from(Span::styled(
+                    "No speed tests · N / Esc to close",
+                    self.theme.muted,
+                )),
+            ]),
             chunks[2],
         );
     }
@@ -789,7 +760,7 @@ impl App {
         use ratatui::layout::{Constraint, Direction, Layout};
         let chunks = Layout::default()
             .direction(Direction::Vertical)
-            .constraints([Constraint::Min(0), Constraint::Length(3)])
+            .constraints([Constraint::Min(0), Constraint::Length(5)])
             .split(area);
         [chunks[0], chunks[1]]
     }
@@ -874,13 +845,17 @@ impl App {
     }
 
     fn draw_download_gauge(&self, frame: &mut Frame, download_area: Option<Rect>) {
-        let Some(prog) = self.state.download_progress else {
-            return;
-        };
         let Some(dl_area) = download_area else {
             return;
         };
-        if dl_area.width < 16 || dl_area.height < 3 {
+        let download_status = self.state.download_status.as_deref();
+        let is_paused = download_status == Some("Paused");
+        let is_resuming = download_status == Some("Resuming...");
+        let is_pausing = download_status == Some("Pausing...");
+        let is_cancelling = download_status == Some("Cancelling...");
+        let is_completed = download_status == Some("Completed");
+        let prog = self.state.download_progress.unwrap_or(0.0);
+        if dl_area.width < 16 || dl_area.height < 4 {
             return;
         }
 
@@ -892,6 +867,30 @@ impl App {
         let is_compact = dl_area.width < 60;
         let basic = self.state.basic_terminal;
         let modal_active = self.state.has_active_modal();
+        let pause_label = if is_completed {
+            if is_compact { "[✓]" } else { "[✓] Done" }
+        } else if is_paused {
+            if is_compact { "[r]" } else { "[r] Resume" }
+        } else if is_resuming {
+            if is_compact {
+                "[...]"
+            } else {
+                "[...] Preparing"
+            }
+        } else if is_pausing {
+            if is_compact { "[...]" } else { "[...] Pausing" }
+        } else if is_cancelling {
+            if is_compact {
+                "[...]"
+            } else {
+                "[...] Cancelling"
+            }
+        } else if is_compact {
+            "[p]"
+        } else {
+            "[p] Pause"
+        };
+        let show_cancel = !is_completed && !is_resuming && !is_pausing && !is_cancelling;
         let cancel_label = if is_compact { "[x]" } else { "[x] Cancel" };
 
         let mut left_title_spans = Vec::new();
@@ -901,9 +900,37 @@ impl App {
             self.theme.teal.add_modifier(Modifier::BOLD)
         };
         if basic {
-            left_title_spans.push(Span::styled(" [DL] ", prefix_style));
+            left_title_spans.push(Span::styled(
+                if is_completed {
+                    " [DONE] "
+                } else if is_paused {
+                    " [PAUSED] "
+                } else if is_resuming {
+                    " [WAIT] "
+                } else if is_pausing {
+                    " [PAUSING] "
+                } else if is_cancelling {
+                    " [CANCEL] "
+                } else {
+                    " [DL] "
+                },
+                prefix_style,
+            ));
+        } else if is_completed {
+            left_title_spans.push(Span::styled(" ✓ Download Complete ", prefix_style));
+        } else if is_paused {
+            left_title_spans.push(Span::styled(" ⏸ Download Paused ", prefix_style));
+        } else if is_resuming {
+            left_title_spans.push(Span::styled(" ◷ Preparing Download ", prefix_style));
+        } else if is_pausing {
+            left_title_spans.push(Span::styled(" ◷ Pausing Download ", prefix_style));
+        } else if is_cancelling {
+            left_title_spans.push(Span::styled(" ◷ Cancelling Download ", prefix_style));
         } else {
-            left_title_spans.push(Span::styled(" ⬇ Downloading ", prefix_style));
+            const DOWNLOAD_FRAMES: [&str; 4] = ["◴", "◷", "◶", "◵"];
+            let frame =
+                DOWNLOAD_FRAMES[(self.state.tick_count as usize / 2) % DOWNLOAD_FRAMES.len()];
+            left_title_spans.push(Span::styled(format!(" {frame} Downloading "), prefix_style));
         }
 
         if self.state.download_queue_total > 0 {
@@ -925,15 +952,28 @@ impl App {
         }
 
         let left_title = Line::from(left_title_spans);
-        let right_title = Line::from(vec![Span::styled(
-            format!(" {cancel_label} "),
-            if modal_active {
-                self.theme.muted
-            } else {
-                self.theme.error.add_modifier(Modifier::BOLD)
-            },
-        )])
-        .alignment(Alignment::Right);
+        let pause_style = if modal_active {
+            self.theme.muted
+        } else if is_paused || is_completed {
+            self.theme.success.add_modifier(Modifier::BOLD)
+        } else if is_resuming || is_pausing || is_cancelling {
+            self.theme.muted
+        } else {
+            self.theme.accent.add_modifier(Modifier::BOLD)
+        };
+        let mut right_title_spans = vec![Span::styled(format!(" {pause_label} "), pause_style)];
+        if show_cancel {
+            right_title_spans.push(Span::raw(" "));
+            right_title_spans.push(Span::styled(
+                format!(" {cancel_label} "),
+                if modal_active {
+                    self.theme.muted
+                } else {
+                    self.theme.error.add_modifier(Modifier::BOLD)
+                },
+            ));
+        }
+        let right_title = Line::from(right_title_spans).alignment(Alignment::Right);
 
         let block = Block::default()
             .borders(Borders::ALL)
@@ -1030,14 +1070,32 @@ impl App {
                 },
             ));
         } else {
-            row_spans.push(Span::styled(
-                "━".repeat(filled_cells),
-                if modal_active {
-                    self.theme.muted
+            let filled_style = if modal_active {
+                self.theme.muted
+            } else {
+                self.theme.teal.add_modifier(Modifier::BOLD)
+            };
+            if filled_cells > 0 && unfilled_cells > 0 {
+                row_spans.push(Span::styled(
+                    "━".repeat(filled_cells.saturating_sub(1)),
+                    filled_style,
+                ));
+                let marker = if (self.state.tick_count / 2) % 2 == 0 {
+                    "◆"
                 } else {
-                    self.theme.teal.add_modifier(Modifier::BOLD)
-                },
-            ));
+                    "◇"
+                };
+                row_spans.push(Span::styled(
+                    marker,
+                    if modal_active {
+                        self.theme.muted
+                    } else {
+                        self.theme.lavender
+                    },
+                ));
+            } else {
+                row_spans.push(Span::styled("━".repeat(filled_cells), filled_style));
+            }
             row_spans.push(Span::styled(
                 "─".repeat(unfilled_cells),
                 if modal_active {
@@ -1058,55 +1116,41 @@ impl App {
 
         let status_budget = available_for_rest.saturating_sub(bar_width + 2);
         if status_budget >= 6 {
-            let truncated_status = crate::tui::text::truncate_width(status_str, status_budget);
-            if truncated_status.contains(" | ") {
-                let parts: Vec<&str> = truncated_status.split(" | ").collect();
+            if status_str.contains(" | ") {
                 let mut size_part = None;
                 let mut speed_part = None;
                 let mut eta_part = None;
                 let mut extra_parts = Vec::new();
 
-                for part in parts {
-                    let p = part.trim();
-                    if p.starts_with("ETA") {
-                        eta_part = Some(p);
-                    } else if p.contains("/s") {
-                        speed_part = Some(p);
-                    } else if p.ends_with("B")
-                        || p.ends_with("MB")
-                        || p.ends_with("GB")
-                        || p.ends_with("MiB")
-                        || p.ends_with("GiB")
-                        || p.ends_with("KB")
-                        || p.ends_with("KiB")
+                for part in status_str.split(" | ") {
+                    let part = part.trim();
+                    if part.starts_with("ETA") {
+                        eta_part = Some(part);
+                    } else if part.contains("/s") {
+                        speed_part = Some(part);
+                    } else if part.ends_with("B")
+                        || part.ends_with("MB")
+                        || part.ends_with("GB")
+                        || part.ends_with("MiB")
+                        || part.ends_with("GiB")
+                        || part.ends_with("KB")
+                        || part.ends_with("KiB")
                     {
                         if size_part.is_none() {
-                            size_part = Some(p);
+                            size_part = Some(part);
                         } else {
-                            extra_parts.push(p);
+                            extra_parts.push(part);
                         }
                     } else {
-                        extra_parts.push(p);
+                        extra_parts.push(part);
                     }
                 }
 
-                if let Some(size) = size_part {
-                    row_spans.push(Span::styled(
-                        size.to_string(),
-                        if modal_active {
-                            self.theme.muted
-                        } else {
-                            self.theme.text
-                        },
-                    ));
-                }
-
-                if speed_part.is_some() || eta_part.is_some() {
-                    if size_part.is_some() {
-                        row_spans.push(Span::raw("    "));
-                    }
+                let compact = status_budget < 34;
+                let mut metrics: Vec<(String, ratatui::style::Style)> = Vec::new();
+                if compact {
                     if let Some(speed) = speed_part {
-                        row_spans.push(Span::styled(
+                        metrics.push((
                             speed.to_string(),
                             if modal_active {
                                 self.theme.muted
@@ -1116,25 +1160,61 @@ impl App {
                         ));
                     }
                     if let Some(eta) = eta_part {
-                        if speed_part.is_some() {
-                            row_spans.push(Span::styled(
-                                " ~ ",
-                                if modal_active {
-                                    self.theme.muted
-                                } else {
-                                    self.theme.surface1
-                                },
-                            ));
-                        }
-                        let eta_clean = eta.strip_prefix("ETA").unwrap_or(eta).trim();
-                        let eta_display =
-                            if eta_clean.ends_with("left") || eta_clean.ends_with("remaining") {
-                                eta_clean.to_string()
+                        let clean = eta.strip_prefix("ETA").unwrap_or(eta).trim();
+                        let display = if clean.ends_with("left") || clean.ends_with("remaining") {
+                            clean.to_string()
+                        } else {
+                            format!("{clean} left")
+                        };
+                        metrics.push((
+                            display,
+                            if modal_active {
+                                self.theme.muted
                             } else {
-                                format!("{eta_clean} left")
-                            };
-                        row_spans.push(Span::styled(
-                            eta_display,
+                                self.theme.rating
+                            },
+                        ));
+                    }
+                    if let Some(size) = size_part {
+                        metrics.push((
+                            size.to_string(),
+                            if modal_active {
+                                self.theme.muted
+                            } else {
+                                self.theme.text
+                            },
+                        ));
+                    }
+                } else {
+                    if let Some(size) = size_part {
+                        metrics.push((
+                            size.to_string(),
+                            if modal_active {
+                                self.theme.muted
+                            } else {
+                                self.theme.text
+                            },
+                        ));
+                    }
+                    if let Some(speed) = speed_part {
+                        metrics.push((
+                            speed.to_string(),
+                            if modal_active {
+                                self.theme.muted
+                            } else {
+                                self.theme.teal.add_modifier(Modifier::BOLD)
+                            },
+                        ));
+                    }
+                    if let Some(eta) = eta_part {
+                        let clean = eta.strip_prefix("ETA").unwrap_or(eta).trim();
+                        let display = if clean.ends_with("left") || clean.ends_with("remaining") {
+                            clean.to_string()
+                        } else {
+                            format!("{clean} left")
+                        };
+                        metrics.push((
+                            display,
                             if modal_active {
                                 self.theme.muted
                             } else {
@@ -1143,10 +1223,8 @@ impl App {
                         ));
                     }
                 }
-
                 for extra in extra_parts {
-                    row_spans.push(Span::raw("   "));
-                    row_spans.push(Span::styled(
+                    metrics.push((
                         extra.to_string(),
                         if modal_active {
                             self.theme.muted
@@ -1155,9 +1233,23 @@ impl App {
                         },
                     ));
                 }
+
+                let mut used = 0usize;
+                for (label, style) in metrics {
+                    let separator = if used == 0 { "" } else { "  " };
+                    let required = separator.len() + label.chars().count();
+                    if used + required > status_budget {
+                        continue;
+                    }
+                    if !separator.is_empty() {
+                        row_spans.push(Span::raw(separator));
+                    }
+                    used += required;
+                    row_spans.push(Span::styled(label, style));
+                }
             } else {
                 row_spans.push(Span::styled(
-                    truncated_status,
+                    crate::tui::text::truncate_width(status_str, status_budget),
                     if modal_active {
                         self.theme.muted
                     } else {
@@ -1166,7 +1258,61 @@ impl App {
                 ));
             }
         }
-        frame.render_widget(Paragraph::new(Line::from(row_spans)), inner_area);
+
+        let title = self
+            .state
+            .download_title
+            .as_deref()
+            .unwrap_or("Preparing media...");
+        let title_line = Line::from(vec![
+            Span::styled(
+                if basic { "FILE  " } else { "▰  " },
+                if modal_active {
+                    self.theme.muted
+                } else {
+                    self.theme.lavender.add_modifier(Modifier::BOLD)
+                },
+            ),
+            Span::styled(
+                crate::tui::text::truncate_width(
+                    title,
+                    inner_area.width.saturating_sub(7) as usize,
+                ),
+                if modal_active {
+                    self.theme.muted
+                } else {
+                    self.theme.text.add_modifier(Modifier::BOLD)
+                },
+            ),
+        ]);
+        let destination = crate::service::resolve_download_dir(self.state.download_dir.as_deref())
+            .display()
+            .to_string();
+        let destination_line = Line::from(vec![
+            Span::styled(
+                if basic { "SAVE TO  " } else { "↳ SAVE TO  " },
+                if modal_active {
+                    self.theme.muted
+                } else {
+                    self.theme.subtext1.add_modifier(Modifier::BOLD)
+                },
+            ),
+            Span::styled(
+                crate::tui::text::truncate_width(
+                    &destination,
+                    inner_area.width.saturating_sub(if basic { 9 } else { 11 }) as usize,
+                ),
+                if modal_active {
+                    self.theme.muted
+                } else {
+                    self.theme.subtext1
+                },
+            ),
+        ]);
+        frame.render_widget(
+            Paragraph::new(vec![title_line, Line::from(row_spans), destination_line]),
+            inner_area,
+        );
     }
 
     fn draw_theme_picker(&mut self, frame: &mut Frame, area: Rect) {
@@ -1785,7 +1931,8 @@ mod tests {
         }
 
         assert!(rendered.contains("Downloading"));
-        assert!(!rendered.contains("Ek Deewane Ki Deewaniyat"));
+        assert!(rendered.contains("Ek Deewane Ki Deewaniyat"));
+        assert!(rendered.contains("[p] Pause"));
         assert!(rendered.contains("[x] Cancel"));
         assert!(rendered.contains("93.2%"));
         assert!(rendered.contains("778.6 MB"));
@@ -1810,6 +1957,7 @@ mod tests {
 
         assert!(basic_rendered.contains("[DL]"));
         assert!(basic_rendered.contains("===="));
+        assert!(basic_rendered.contains("[p] Pause"));
         assert!(basic_rendered.contains("[x] Cancel"));
 
         let narrow_backend = TestBackend::new(45, 24);
@@ -1818,6 +1966,105 @@ mod tests {
             app.draw(f);
         });
         assert!(res.is_ok());
+    }
+
+    #[test]
+    fn network_monitor_keeps_metrics_visible_with_long_adapter_names() {
+        // The clock bar reserves one row, so 50×15 is the minimum full
+        // terminal size that leaves the 50×14 content viewport available.
+        let backend = TestBackend::new(50, 15);
+        let mut terminal = Terminal::new(backend).unwrap();
+        let mut app = App::new();
+        app.state.show_network_monitor = true;
+        app.state.network_snapshot = crate::tui::network::NetworkSnapshot {
+            adapter: "A very long wireless network adapter name that would otherwise wrap".into(),
+            received_bytes_per_sec: 1024 * 1024,
+            sent_bytes_per_sec: 512 * 1024,
+            latency_ms: Some(24),
+            connected: true,
+            available: true,
+            checked: true,
+        };
+
+        terminal.draw(|frame| app.draw(frame)).unwrap();
+
+        let mut rendered = String::new();
+        for y in 0..14 {
+            for x in 0..50 {
+                rendered.push_str(terminal.backend().buffer().cell((x, y)).unwrap().symbol());
+            }
+            rendered.push('\n');
+        }
+        assert!(rendered.contains("TCP LATENCY"));
+        assert!(rendered.contains("DOWNLOAD"));
+        assert!(rendered.contains("UPLOAD"));
+        assert!(rendered.contains("2s updates"));
+        assert!(rendered.contains("N / Esc to close"));
+    }
+
+    #[test]
+    fn test_download_panel_stays_visible_while_resuming() {
+        let backend = TestBackend::new(100, 24);
+        let mut terminal = Terminal::new(backend).unwrap();
+        let mut app = App::new();
+        app.state.download_status = Some("Resuming...".to_string());
+        app.state.download_title = Some("Test Movie".to_string());
+
+        terminal
+            .draw(|frame| {
+                app.draw(frame);
+            })
+            .unwrap();
+
+        let mut rendered = String::new();
+        for y in 0..24 {
+            for x in 0..100 {
+                rendered.push_str(terminal.backend().buffer().cell((x, y)).unwrap().symbol());
+            }
+            rendered.push('\n');
+        }
+
+        assert!(rendered.contains("Resuming..."));
+        assert!(rendered.contains("Preparing"));
+        assert!(rendered.contains("Test Movie"));
+
+        // Use ASCII-safe rendering for this cross-platform state assertion.
+        // macOS terminals can report a different display width for the pause glyph.
+        app.state.basic_terminal = true;
+        app.state.download_status = Some("Paused".to_string());
+        app.state.download_progress = Some(42.0);
+        app.state.download_queue_total = 3;
+        app.state.download_queue.push_back((1, 2));
+        app.state.download_queue.push_back((1, 3));
+        terminal.draw(|frame| app.draw(frame)).unwrap();
+
+        let mut paused_rendered = String::new();
+        for y in 0..24 {
+            for x in 0..100 {
+                paused_rendered
+                    .push_str(terminal.backend().buffer().cell((x, y)).unwrap().symbol());
+            }
+            paused_rendered.push('\n');
+        }
+        assert!(paused_rendered.contains("[PAUSED]"));
+        assert!(paused_rendered.contains("[r] Resume"));
+        assert!(paused_rendered.contains("S01E01 (1/3)"));
+
+        app.state.download_status = Some("Completed".to_string());
+        app.state.download_progress = Some(100.0);
+        terminal.draw(|frame| app.draw(frame)).unwrap();
+
+        let mut completed_rendered = String::new();
+        for y in 0..24 {
+            for x in 0..100 {
+                completed_rendered
+                    .push_str(terminal.backend().buffer().cell((x, y)).unwrap().symbol());
+            }
+            completed_rendered.push('\n');
+        }
+        assert!(completed_rendered.contains("[DONE]"));
+        assert!(completed_rendered.contains("[✓] Done"));
+        assert!(!completed_rendered.contains("[x] Cancel"));
     }
 
     #[test]
@@ -1919,7 +2166,8 @@ mod tests {
         assert!(basic_rendered.contains("Installing binary"));
         assert!(!basic_rendered.contains("[!]"));
 
-        let min_backend = TestBackend::new(50, 14);
+        // One row is reserved for the persistent clock bar.
+        let min_backend = TestBackend::new(50, 15);
         let mut min_terminal = Terminal::new(min_backend).unwrap();
         app.state.basic_terminal = false;
         app.state.update_progress_msg =
@@ -1930,7 +2178,7 @@ mod tests {
             })
             .unwrap();
         let mut min_rendered = String::new();
-        for y in 0..14 {
+        for y in 0..15 {
             for x in 0..50 {
                 let cell = min_terminal.backend().buffer().cell((x, y)).unwrap();
                 min_rendered.push_str(cell.symbol());
@@ -1940,5 +2188,63 @@ mod tests {
         assert!(min_rendered.contains("Updating: v"));
         assert!(min_rendered.contains("Downloading release"));
         assert!(!min_rendered.contains("Please wait"));
+    }
+
+    #[test]
+    fn compact_download_panel_prioritizes_speed_and_eta() {
+        let backend = TestBackend::new(60, 8);
+        let mut terminal = Terminal::new(backend).unwrap();
+        let mut app = App::new();
+        app.state.download_progress = Some(47.5);
+        app.state.download_title = Some("Compact Layout Regression".to_string());
+        app.state.download_status = Some("512 MB | 3.2 MB/s | ETA 02:10".to_string());
+
+        terminal
+            .draw(|frame| {
+                app.draw_download_gauge(frame, Some(frame.area()));
+            })
+            .unwrap();
+
+        let rendered = terminal
+            .backend()
+            .buffer()
+            .content()
+            .iter()
+            .map(|cell| cell.symbol())
+            .collect::<String>();
+        assert!(rendered.contains("3.2 MB/s"));
+        assert!(rendered.contains("02:10 left"));
+    }
+
+    #[test]
+    fn download_gauge_renders_safely_across_compact_terminal_sizes() {
+        for (width, height) in [(16, 4), (20, 5), (32, 6), (45, 8), (60, 8), (100, 12)] {
+            let backend = TestBackend::new(width, height);
+            let mut terminal = Terminal::new(backend).unwrap();
+            let mut app = App::new();
+            app.state.download_progress = Some(47.5);
+            app.state.download_title = Some("Compact Layout Regression".to_string());
+            app.state.download_status = Some("512 MB | 3.2 MB/s | ETA 02:10".to_string());
+
+            terminal
+                .draw(|frame| {
+                    app.draw_download_gauge(frame, Some(frame.area()));
+                })
+                .unwrap();
+
+            if width >= 32 && height >= 6 {
+                let rendered = terminal
+                    .backend()
+                    .buffer()
+                    .content()
+                    .iter()
+                    .map(|cell| cell.symbol())
+                    .collect::<String>();
+                assert!(
+                    rendered.contains("47.5%"),
+                    "progress percentage missing at {width}x{height}"
+                );
+            }
+        }
     }
 }

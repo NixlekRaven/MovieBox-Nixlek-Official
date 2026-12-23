@@ -1441,9 +1441,10 @@ dependencies = [
 
 [[package]]
 name = "moviebox-nixlek"
-version = "0.1.38"
+version = "0.1.39"
 dependencies = [
  "base64 0.23.1",
+ "chrono",
  "crossterm",
  "dirs",
  "flate2",

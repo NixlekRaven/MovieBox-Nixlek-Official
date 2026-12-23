@@ -97,13 +97,43 @@ impl App {
         }
 
         if let KeyCode::Char('x') | KeyCode::Char('X') = key.code
-            && self.state.download_progress.is_some()
+            && (self.state.download_progress.is_some()
+                || self.state.download_status.as_deref() == Some("Paused"))
+            && !matches!(
+                self.state.download_status.as_deref(),
+                Some("Pausing..." | "Resuming..." | "Cancelling..." | "Completed")
+            )
             && self.state.input_mode != InputMode::Editing
             && !self.state.tv_input_active
             && !self.state.addon_input_active
             && !self.state.has_active_modal()
         {
             self.action_sender.send(Action::CancelDownload).ok();
+            return None;
+        }
+
+        if let KeyCode::Char('r') | KeyCode::Char('R') = key.code
+            && self.state.download_status.as_deref() == Some("Paused")
+            && self.state.input_mode != InputMode::Editing
+            && !self.state.tv_input_active
+            && !self.state.addon_input_active
+            && !self.state.has_active_modal()
+        {
+            self.action_sender.send(Action::ResumeDownload).ok();
+            return None;
+        }
+
+        if let KeyCode::Char('p') | KeyCode::Char('P') = key.code
+            && self.state.download_progress.is_some()
+            && self.state.download_status.as_deref() != Some("Pausing...")
+            && self.state.download_status.as_deref() != Some("Cancelling...")
+            && self.state.download_status.as_deref() != Some("Completed")
+            && self.state.input_mode != InputMode::Editing
+            && !self.state.tv_input_active
+            && !self.state.addon_input_active
+            && !self.state.has_active_modal()
+        {
+            self.action_sender.send(Action::PauseDownload).ok();
             return None;
         }
 
@@ -469,6 +499,9 @@ impl App {
                 match key.code {
                     KeyCode::Esc => {
                         self.state.settings_download_dir_input = None;
+                        if self.state.pending_download_after_path.take().is_some() {
+                            self.state.show_settings_popup = false;
+                        }
                     }
                     KeyCode::Enter => {
                         self.action_sender.send(Action::SettingsActivateRow).ok();
@@ -484,6 +517,7 @@ impl App {
                 KeyCode::Esc | KeyCode::Char('q') | KeyCode::Char('Q') => {
                     self.state.show_settings_popup = false;
                     self.state.settings_download_dir_input = None;
+                    self.state.pending_download_after_path = None;
                     self.persist_config();
                 }
                 KeyCode::Tab => {
@@ -538,6 +572,16 @@ impl App {
             self.state.suggest_index = None;
             self.state.set_status_default("");
             self.state.last_search_edit = std::time::Instant::now();
+            return None;
+        }
+
+        if self.state.input_mode == InputMode::Normal
+            && !self.state.has_active_modal()
+            && !self.state.tv_input_active
+            && !self.state.addon_input_active
+            && matches!(key.code, KeyCode::Char('n') | KeyCode::Char('N'))
+        {
+            self.action_sender.send(Action::ToggleNetworkMonitor).ok();
             return None;
         }
 
@@ -1202,10 +1246,14 @@ impl App {
                                     self.state.details_pane
                                 {
                                     if !self.state.available_seasons.is_empty() {
-                                        self.action_sender.send(Action::DownloadSeason).ok();
+                                        self.action_sender
+                                            .send(Action::PromptDownloadPath(true))
+                                            .ok();
                                     }
                                 } else {
-                                    self.action_sender.send(Action::DownloadEpisode).ok();
+                                    self.action_sender
+                                        .send(Action::PromptDownloadPath(false))
+                                        .ok();
                                 }
                             }
                         }
@@ -1661,7 +1709,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn test_details_download_key_triggers_download_directly() {
+    async fn test_details_download_key_prompts_for_destination_first() {
         let mut app = App::new();
         app.state.active_screen = Screen::Details;
         app.state.details_pane = crate::tui::state::DetailsPane::Streams;
@@ -1669,7 +1717,7 @@ mod tests {
             .await;
         assert!(matches!(
             app.action_receiver.try_recv().ok(),
-            Some(Action::DownloadEpisode)
+            Some(Action::PromptDownloadPath(false))
         ));
 
         app.state.details_pane = crate::tui::state::DetailsPane::Seasons;
@@ -1681,7 +1729,7 @@ mod tests {
             .await;
         assert!(matches!(
             app.action_receiver.try_recv().ok(),
-            Some(Action::DownloadSeason)
+            Some(Action::PromptDownloadPath(true))
         ));
     }
     #[tokio::test]
@@ -1698,6 +1746,45 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn network_monitor_shortcut_is_available_from_details() {
+        let mut app = App::new();
+        app.state.active_screen = Screen::Details;
+
+        app.handle_key(KeyEvent::new(KeyCode::Char('n'), KeyModifiers::empty()))
+            .await;
+
+        assert!(matches!(
+            app.action_receiver.try_recv().ok(),
+            Some(Action::ToggleNetworkMonitor)
+        ));
+    }
+
+    #[tokio::test]
+    async fn network_monitor_shortcut_does_not_intercept_search_input() {
+        let mut app = App::new();
+        app.state.input_mode = InputMode::Editing;
+
+        app.handle_key(KeyEvent::new(KeyCode::Char('n'), KeyModifiers::empty()))
+            .await;
+
+        assert_eq!(app.state.search_query.as_str(), "n");
+        assert!(app.action_receiver.try_recv().is_err());
+    }
+
+    #[tokio::test]
+    async fn network_monitor_shortcut_does_not_override_settings_popup() {
+        let mut app = App::new();
+        app.state.show_settings_popup = true;
+
+        app.handle_key(KeyEvent::new(KeyCode::Char('n'), KeyModifiers::empty()))
+            .await;
+
+        assert!(app.state.show_settings_popup);
+        assert!(!app.state.show_network_monitor);
+        assert!(app.action_receiver.try_recv().is_err());
+    }
+
+    #[tokio::test]
     async fn test_popups_dismiss_on_q() {
         let mut app = App::new();
         app.state.show_provider_popup = true;
@@ -1711,5 +1798,28 @@ mod tests {
         app.handle_key(KeyEvent::new(KeyCode::Char('q'), KeyModifiers::empty()))
             .await;
         assert!(!app.state.show_settings_popup);
+    }
+    #[tokio::test]
+    async fn download_shortcuts_do_not_intercept_tv_or_addon_text_inputs() {
+        let mut app = App::new();
+        app.state.input_mode = InputMode::Normal;
+        app.state.download_progress = Some(50.0);
+        app.state.download_status = Some("Paused".to_string());
+        app.state.tv_config_popup = true;
+        app.state.tv_input_active = true;
+
+        app.handle_key(KeyEvent::new(KeyCode::Char('r'), KeyModifiers::empty()))
+            .await;
+        assert!(app.action_receiver.try_recv().is_err());
+
+        app.state.tv_input_active = false;
+        app.state.tv_config_popup = false;
+        app.state.addon_manager_popup = true;
+        app.state.addon_input_active = true;
+        app.state.download_status = Some("Downloading".to_string());
+
+        app.handle_key(KeyEvent::new(KeyCode::Char('p'), KeyModifiers::empty()))
+            .await;
+        assert!(app.action_receiver.try_recv().is_err());
     }
 }

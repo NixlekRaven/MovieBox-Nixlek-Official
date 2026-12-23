@@ -103,7 +103,7 @@ impl CircleFtpClient {
             .get("image")
             .or(json.get("imageSm"))
             .and_then(|v| v.as_str())
-            .map(|s| format!("{UPLOADS_URL}{}", s));
+            .and_then(poster_url);
 
         let mut seasons = Vec::new();
         if media_type == MediaType::Series {
@@ -318,6 +318,54 @@ impl CircleFtpClient {
         }
 
         Ok(releases)
+    }
+}
+
+pub(super) fn poster_url(image: &str) -> Option<String> {
+    let image = image.trim();
+    if image.is_empty() {
+        return None;
+    }
+
+    let url = if let Ok(url) = reqwest::Url::parse(image) {
+        url
+    } else {
+        let base = if image.starts_with("/uploads/") || image.starts_with("uploads/") {
+            reqwest::Url::parse(BASE_URL).ok()?
+        } else {
+            reqwest::Url::parse(UPLOADS_URL).ok()?
+        };
+        base.join(image.trim_start_matches('/')).ok()?
+    };
+
+    matches!(url.scheme(), "http" | "https").then(|| url.to_string())
+}
+
+#[cfg(test)]
+mod poster_url_tests {
+    use super::poster_url;
+
+    #[test]
+    fn normalizes_relative_and_absolute_poster_urls() {
+        assert_eq!(
+            poster_url("poster.jpg").as_deref(),
+            Some("http://new.circleftp.net:5000/uploads/poster.jpg")
+        );
+        assert_eq!(
+            poster_url("/uploads/poster.jpg").as_deref(),
+            Some("http://new.circleftp.net:5000/uploads/poster.jpg")
+        );
+        assert_eq!(
+            poster_url("https://cdn.example/poster.webp").as_deref(),
+            Some("https://cdn.example/poster.webp")
+        );
+    }
+
+    #[test]
+    fn rejects_empty_and_non_http_poster_urls() {
+        assert_eq!(poster_url("  "), None);
+        assert_eq!(poster_url("javascript:alert(1)"), None);
+        assert_eq!(poster_url("file:///tmp/poster.jpg"), None);
     }
 }
 

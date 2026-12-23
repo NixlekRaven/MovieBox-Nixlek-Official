@@ -283,6 +283,7 @@ pub struct AppState {
     pub download_title: Option<String>,
     pub cancel_download: std::sync::Arc<std::sync::atomic::AtomicBool>,
     pub download_dir: Option<std::path::PathBuf>,
+    pub pending_download_after_path: Option<bool>,
 
     pub download_queue: std::collections::VecDeque<(usize, usize)>,
     pub download_queue_total: usize,
@@ -462,6 +463,7 @@ impl Default for AppState {
             download_title: None,
             cancel_download: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
             download_dir: None,
+            pending_download_after_path: None,
             download_queue: std::collections::VecDeque::new(),
             download_queue_total: 0,
             language_chosen: false,
@@ -1069,7 +1071,7 @@ impl AppState {
         self.streaming_enabled
     }
     pub fn expand_download_path(raw: &str) -> Option<std::path::PathBuf> {
-        let clean = raw.trim_matches(|c| c == '\'' || c == '"').trim();
+        let clean = raw.trim().trim_matches(|c| c == '\'' || c == '"').trim();
         if clean.is_empty()
             || clean.eq_ignore_ascii_case("default")
             || clean.eq_ignore_ascii_case("reset")
@@ -1358,6 +1360,37 @@ mod tests {
     }
 
     #[test]
+    fn download_path_input_handles_quotes_and_spaces() {
+        let temp = tempfile::tempdir().unwrap();
+        let raw = format!("  \"{}\"  ", temp.path().display());
+        assert_eq!(
+            AppState::expand_download_path(&raw),
+            Some(temp.path().to_path_buf())
+        );
+    }
+
+    #[test]
+    fn download_path_input_rejects_empty_and_reset_tokens() {
+        for value in ["", "  ", "default", "RESET", "<path>", "dir"] {
+            assert_eq!(
+                AppState::expand_download_path(value),
+                None,
+                "expected {value:?} to request the default or be rejected"
+            );
+        }
+    }
+
+    #[test]
+    fn download_path_input_expands_home_directory() {
+        if let Some(home) = dirs::home_dir() {
+            assert_eq!(
+                AppState::expand_download_path("~/MovieBox Downloads"),
+                Some(home.join("MovieBox Downloads"))
+            );
+        }
+    }
+
+    #[test]
     fn columns_follow_width_tiers() {
         assert_eq!(result_columns_for(60), 1);
         assert_eq!(result_columns_for(80), 1);
@@ -1369,6 +1402,39 @@ mod tests {
         assert_eq!(result_columns_for(279), 4);
         assert_eq!(result_columns_for(280), 5);
         assert_eq!(result_columns_for(320), 5);
+    }
+
+    #[test]
+    fn result_columns_switch_only_at_documented_width_boundaries() {
+        for (width, expected) in [
+            (0, 1),
+            (109, 1),
+            (110, 2),
+            (159, 2),
+            (160, 3),
+            (219, 3),
+            (220, 4),
+            (279, 4),
+            (280, 5),
+        ] {
+            assert_eq!(
+                result_columns_for(width),
+                expected,
+                "unexpected result column count at width {width}"
+            );
+        }
+    }
+
+    #[test]
+    fn result_metrics_remain_valid_for_degenerate_viewports() {
+        let state = AppState::default();
+        for (height, width) in [(0, 0), (1, 1), (3, 8)] {
+            let metrics = state.result_metrics(height, width);
+            assert!(metrics.columns >= 1);
+            assert!(metrics.col_width >= 1);
+            assert!(metrics.row_height >= 1);
+            assert!(metrics.visible_items >= 1);
+        }
     }
 
     #[test]

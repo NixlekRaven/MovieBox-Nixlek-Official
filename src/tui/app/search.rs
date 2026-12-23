@@ -7,6 +7,14 @@ use crate::tui::{
     state::{InputMode, Screen, SearchResult},
 };
 
+pub(super) fn poster_cache_key(provider: ProviderKind, id: &str) -> String {
+    format!("{}::{id}", provider.cache_key())
+}
+
+fn browse_metrics_key(provider: ProviderKind, id: &str) -> String {
+    format!("{}::{id}", provider.cache_key())
+}
+
 fn compare_browse_values(
     left: Option<f64>,
     right: Option<f64>,
@@ -536,18 +544,37 @@ impl App {
             let cover_url = item.poster_url.clone();
             let metrics = metrics_map.get(&id).copied().unwrap_or_default();
 
-            if let Some(existing) = self.state.search_results.iter_mut().find(|r| r.id == id) {
-                let stored_metrics = self.state.browse_metrics.entry(id.clone()).or_default();
+            if let Some(existing) = self
+                .state
+                .search_results
+                .iter_mut()
+                .find(|r| r.id == id && r.provider == item.id.provider)
+            {
+                let metrics_key = browse_metrics_key(item.id.provider, &id);
+                let stored_metrics = self.state.browse_metrics.entry(metrics_key).or_default();
                 stored_metrics.trending = stored_metrics.trending.or(metrics.trending);
                 stored_metrics.rating = stored_metrics.rating.or(metrics.rating);
                 stored_metrics.recent_rating =
                     stored_metrics.recent_rating.or(metrics.recent_rating);
                 stored_metrics.popularity = stored_metrics.popularity.or(metrics.popularity);
-                if existing.title.is_empty() {
+
+                // Homepage pages can enrich an item after its first appearance.
+                // Merge each missing field independently so an absent early poster
+                // does not remain absent just because the title was already known.
+                if existing.title.trim().is_empty() {
                     existing.title = clean_title.to_string();
                     existing.stype = stype;
+                }
+                if existing.release_year.trim().is_empty() && !release_year.trim().is_empty() {
                     existing.release_year = release_year;
-                    existing.cover_url = cover_url;
+                }
+                if existing
+                    .cover_url
+                    .as_deref()
+                    .is_none_or(|url| url.trim().is_empty())
+                    && let Some(url) = cover_url.filter(|url| !url.trim().is_empty())
+                {
+                    existing.cover_url = Some(url);
                 }
                 continue;
             }
@@ -559,23 +586,26 @@ impl App {
                 || raw_lower.contains("[english]");
 
             if is_dub
-                && self
-                    .state
-                    .search_results
-                    .iter()
-                    .any(|r| r.title == clean_title && r.stype == stype)
+                && self.state.search_results.iter().any(|r| {
+                    r.provider == item.id.provider && r.title == clean_title && r.stype == stype
+                })
             {
                 continue;
             }
 
             if self.state.search_results.iter().any(|r| {
-                r.title == clean_title && r.release_year == release_year && r.stype == stype
+                r.provider == item.id.provider
+                    && r.title == clean_title
+                    && r.release_year == release_year
+                    && r.stype == stype
             }) {
                 continue;
             }
 
             if !id.is_empty() {
-                self.state.browse_metrics.insert(id.clone(), metrics);
+                self.state
+                    .browse_metrics
+                    .insert(browse_metrics_key(item.id.provider, &id), metrics);
                 self.state.search_results.push(SearchResult {
                     id,
                     title: clean_title.to_string(),
@@ -602,10 +632,10 @@ impl App {
         let metrics = &state.browse_metrics;
         state.search_results.sort_by(|left, right| {
             let left_value = metrics
-                .get(&left.id)
+                .get(&browse_metrics_key(left.provider, &left.id))
                 .and_then(|values| values.value(metric));
             let right_value = metrics
-                .get(&right.id)
+                .get(&browse_metrics_key(right.provider, &right.id))
                 .and_then(|values| values.value(metric));
             let metric_order = compare_browse_values(left_value, right_value, descending);
             if left_value.is_none() && right_value.is_none() {
@@ -650,10 +680,13 @@ impl App {
 
         let mut to_fetch = Vec::new();
         for (id, cover_url, provider) in results {
-            if self.state.search_posters.contains(&id) || self.state.failed_poster_recently(&id) {
+            let poster_key = poster_cache_key(provider, &id);
+            if self.state.search_posters.contains(&poster_key)
+                || self.state.failed_poster_recently(&poster_key)
+            {
                 continue;
             }
-            if !self.state.in_flight_posters.insert(id.clone()) {
+            if !self.state.in_flight_posters.insert(poster_key) {
                 continue;
             }
             to_fetch.push((id, cover_url, provider));
@@ -678,60 +711,94 @@ impl App {
 
                 tokio::spawn(async move {
                     let _permit = permit;
+                    let cache_key = poster_cache_key(provider, &id);
                     if cancel.load(std::sync::atomic::Ordering::Relaxed) {
+                        tx.send(Action::SearchPosterCancelled(cache_key)).ok();
                         return;
                     }
-                    let id_clone = id.clone();
                     if let Ok(Some(bytes)) = tokio::task::spawn_blocking({
-                        let id_c = id_clone.clone();
-                        move || crate::cache::get_namespaced_image_cache("posters", &id_c)
+                        let key = cache_key.clone();
+                        move || {
+                            crate::cache::get_namespaced_image_cache(
+                                crate::cache::POSTER_IMAGE_CACHE_NAMESPACE,
+                                &key,
+                            )
+                        }
                     })
                     .await
                     {
                         if let Some(img) = crate::service::decode_poster(bytes).await {
-                            tx.send(Action::SearchPosterLoaded(id_clone, Some(img)))
+                            tx.send(Action::SearchPosterLoaded(cache_key.clone(), Some(img)))
                                 .ok();
                             return;
                         }
                     }
 
-                    let mut resolved_url = cover_url;
-                    if resolved_url.is_none() {
-                        if let Ok(details) = service.details_typed(provider, &id).await {
-                            resolved_url = details.cover_url().map(|s| s.to_string());
-                        }
-                    }
-
-                    if let Some(url) = resolved_url {
-                        if !url.is_empty() {
-                            if let Some(bytes) = service.fetch_poster_bytes(&url).await {
-                                if cancel.load(std::sync::atomic::Ordering::Relaxed) {
-                                    return;
-                                }
-                                let bytes_clone = bytes.clone();
-                                let id_c = id.clone();
-                                let _ = tokio::task::spawn_blocking(move || {
-                                    crate::cache::set_namespaced_image_cache(
-                                        "posters",
-                                        &id_c,
-                                        &bytes_clone,
-                                    );
-                                })
-                                .await;
-
-                                if cancel.load(std::sync::atomic::Ordering::Relaxed) {
-                                    return;
-                                }
-
-                                if let Some(img) = crate::service::decode_poster(bytes).await {
-                                    tx.send(Action::SearchPosterLoaded(id, Some(img))).ok();
-                                    return;
-                                }
+                    // Validate the search-result artwork before caching it. If the
+                    // URL is stale or returns non-image data, try the canonical detail
+                    // artwork rather than permanently recording a broken poster.
+                    if let Some(url) = cover_url.as_deref().filter(|url| !url.trim().is_empty())
+                        && !cancel.load(std::sync::atomic::Ordering::Relaxed)
+                        && let Some(bytes) = service.fetch_poster_bytes(url).await
+                        && !cancel.load(std::sync::atomic::Ordering::Relaxed)
+                    {
+                        if let Some(img) = crate::service::decode_poster(bytes.clone()).await {
+                            let key = cache_key.clone();
+                            let _ = tokio::task::spawn_blocking(move || {
+                                crate::cache::set_namespaced_image_cache(
+                                    crate::cache::POSTER_IMAGE_CACHE_NAMESPACE,
+                                    &key,
+                                    &bytes,
+                                );
+                            })
+                            .await;
+                            if cancel.load(std::sync::atomic::Ordering::Relaxed) {
+                                tx.send(Action::SearchPosterCancelled(cache_key)).ok();
+                                return;
                             }
+                            tx.send(Action::SearchPosterLoaded(cache_key.clone(), Some(img)))
+                                .ok();
+                            return;
                         }
+                        log::debug!(
+                            "provider returned unusable search poster data for {}",
+                            crate::logging::sanitize_url(url)
+                        );
                     }
 
-                    tx.send(Action::SearchPosterLoaded(id, None)).ok();
+                    if !cancel.load(std::sync::atomic::Ordering::Relaxed)
+                        && let Ok(details) = service.details_typed(provider, &id).await
+                        && let Some(fallback_url) =
+                            details.cover_url().filter(|url| !url.trim().is_empty())
+                        && cover_url.as_deref() != Some(fallback_url)
+                        && let Some(bytes) = service.fetch_poster_bytes(fallback_url).await
+                        && !cancel.load(std::sync::atomic::Ordering::Relaxed)
+                    {
+                        if let Some(img) = crate::service::decode_poster(bytes.clone()).await {
+                            let key = cache_key.clone();
+                            let _ = tokio::task::spawn_blocking(move || {
+                                crate::cache::set_namespaced_image_cache(
+                                    crate::cache::POSTER_IMAGE_CACHE_NAMESPACE,
+                                    &key,
+                                    &bytes,
+                                );
+                            })
+                            .await;
+                            if cancel.load(std::sync::atomic::Ordering::Relaxed) {
+                                tx.send(Action::SearchPosterCancelled(cache_key)).ok();
+                                return;
+                            }
+                            tx.send(Action::SearchPosterLoaded(cache_key.clone(), Some(img)))
+                                .ok();
+                            return;
+                        }
+                        log::debug!(
+                            "provider returned unusable detail poster data for {}",
+                            crate::logging::sanitize_url(fallback_url)
+                        );
+                    }
+
+                    tx.send(Action::SearchPosterLoaded(cache_key, None)).ok();
                 });
             }
         });
@@ -740,7 +807,141 @@ impl App {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn poster_cache_keys_are_provider_scoped() {
+        let id = "12345";
+        let moviebox = poster_cache_key(ProviderKind::MovieBox, id);
+        let fourk = poster_cache_key(ProviderKind::FourKHdHub, id);
+
+        assert_ne!(moviebox, fourk);
+        assert!(moviebox.ends_with("::12345"));
+        assert!(fourk.ends_with("::12345"));
+    }
+
+    #[test]
+    fn search_poster_cache_and_in_flight_state_are_provider_scoped() {
+        let mut app = super::App::new();
+        let id = "shared-provider-id";
+        let moviebox_key = poster_cache_key(ProviderKind::MovieBox, id);
+        let fourk_key = poster_cache_key(ProviderKind::FourKHdHub, id);
+
+        app.state.search_posters.put(
+            moviebox_key.clone(),
+            std::sync::Arc::new(image::DynamicImage::new_rgb8(2, 2)),
+        );
+        app.state.search_posters.put(
+            fourk_key.clone(),
+            std::sync::Arc::new(image::DynamicImage::new_rgb8(4, 4)),
+        );
+
+        assert_eq!(
+            app.state
+                .search_posters
+                .peek(&moviebox_key)
+                .unwrap()
+                .width(),
+            2
+        );
+        assert_eq!(
+            app.state.search_posters.peek(&fourk_key).unwrap().width(),
+            4
+        );
+        assert!(app.state.in_flight_posters.insert(moviebox_key));
+        assert!(app.state.in_flight_posters.insert(fourk_key));
+        assert_eq!(app.state.in_flight_posters.len(), 2);
+    }
+
     use super::*;
+
+    fn homepage_item(provider: ProviderKind, poster_url: Option<&str>) -> CatalogItem {
+        CatalogItem {
+            id: crate::providers::models::ProviderMediaId {
+                provider,
+                value: "shared-id".to_string(),
+            },
+            title: "Shared Title".to_string(),
+            media_type: crate::providers::models::MediaType::Movie,
+            year: Some("2026".to_string()),
+            poster_url: poster_url.map(str::to_string),
+            season_count: None,
+        }
+    }
+
+    #[test]
+    fn homepage_merge_fills_missing_poster_without_replacing_title() {
+        let mut app = App::new();
+        app.append_homepage_items(
+            vec![homepage_item(ProviderKind::MovieBox, None)],
+            Default::default(),
+        );
+        app.append_homepage_items(
+            vec![homepage_item(
+                ProviderKind::MovieBox,
+                Some("https://example.test/poster.jpg"),
+            )],
+            Default::default(),
+        );
+
+        assert_eq!(app.state.search_results.len(), 1);
+        assert_eq!(
+            app.state.search_results[0].cover_url.as_deref(),
+            Some("https://example.test/poster.jpg")
+        );
+        assert_eq!(app.state.search_results[0].title, "Shared Title");
+    }
+
+    #[test]
+    fn homepage_merge_keeps_same_id_and_title_separate_across_providers() {
+        let mut app = App::new();
+        let mut moviebox_metrics = std::collections::HashMap::new();
+        moviebox_metrics.insert(
+            "shared-id".to_string(),
+            crate::models::BrowseMetrics {
+                rating: Some(8.1),
+                ..Default::default()
+            },
+        );
+        let mut fourk_metrics = std::collections::HashMap::new();
+        fourk_metrics.insert(
+            "shared-id".to_string(),
+            crate::models::BrowseMetrics {
+                rating: Some(6.4),
+                ..Default::default()
+            },
+        );
+        app.append_homepage_items(
+            vec![homepage_item(ProviderKind::MovieBox, None)],
+            moviebox_metrics,
+        );
+        app.append_homepage_items(
+            vec![homepage_item(ProviderKind::FourKHdHub, None)],
+            fourk_metrics,
+        );
+
+        assert_eq!(app.state.search_results.len(), 2);
+        assert!(
+            app.state
+                .search_results
+                .iter()
+                .any(|item| item.provider == ProviderKind::MovieBox)
+        );
+        assert!(
+            app.state
+                .search_results
+                .iter()
+                .any(|item| item.provider == ProviderKind::FourKHdHub)
+        );
+        assert_eq!(
+            app.state.browse_metrics[&browse_metrics_key(ProviderKind::MovieBox, "shared-id")]
+                .rating,
+            Some(8.1)
+        );
+        assert_eq!(
+            app.state.browse_metrics[&browse_metrics_key(ProviderKind::FourKHdHub, "shared-id")]
+                .rating,
+            Some(6.4)
+        );
+    }
 
     #[tokio::test]
     async fn test_handle_search_command_config_in_streaming_mode_shows_guidance() {

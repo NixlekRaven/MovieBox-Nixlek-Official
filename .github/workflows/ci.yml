@@ -41,6 +41,13 @@ jobs:
         run: cargo test --locked
       - name: Smoke test
         run: .\target\release\moviebox-nixlek.exe --version
+      - name: Upload Windows executable
+        uses: actions/upload-artifact@v4
+        with:
+          name: MovieBox-NIXLEK-Windows-x64
+          path: target/release/moviebox-nixlek.exe
+          if-no-files-found: error
+          retention-days: 14
 
   macos:
     name: Build and test (macOS ${{ matrix.arch }})
@@ -74,6 +81,13 @@ jobs:
         run: cargo test --locked --target ${{ matrix.target }}
       - name: Smoke test
         run: ./target/${{ matrix.target }}/release/moviebox-nixlek --version
+      - name: Upload macOS executable
+        uses: actions/upload-artifact@v4
+        with:
+          name: MovieBox-NIXLEK-macOS-${{ matrix.arch }}
+          path: target/${{ matrix.target }}/release/moviebox-nixlek
+          if-no-files-found: error
+          retention-days: 14
 
   android-termux:
     name: Cross-build (Android / Termux ARM64)

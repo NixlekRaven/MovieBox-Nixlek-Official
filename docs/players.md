@@ -18,6 +18,12 @@ Players are detected in priority order and cached across runs:
 
 You can set a default player via `/settings` (Media Player), or override it with the `MOVIEBOX_PLAYER` environment variable.
 
+## Startup Intro
+
+Every launch begins with a **three-second animated NIXLEK intro rendered directly inside the terminal** on Windows, macOS, Linux, and Android / Termux. It uses a full-screen alternate terminal view with animated brand graphics, a moving accent, a boot-status sequence, and a progress animation before transitioning into the MovieBox interface.
+
+The intro is built into the application. **No VLC, MPV, video file, network connection, or external window is required.** It runs in headless Termux as well as desktop terminals. The terminal is restored before the main interface starts.
+
 ## Player Invocations
 
 ### mpv

@@ -21,9 +21,13 @@ Upon completion, temporary sidecars are verified and renamed atomically to the t
 
 ## Download Controls
 
-- Press **`d`** on any stream in the Details screen to start downloading immediately.
-- Press **`x`** or **`X`** during an active download to cancel or pause the transfer. Partial `.part` data is preserved on disk for resumption.
-- Downloads run cooperatively in the background so you can browse or search while transfers finish.
+- Press **`d`** on a stream in the Details screen to begin the download flow. Choose a destination folder when prompted; the app validates the path and creates the folder if needed. The default download location is used when no custom folder is configured. Destination folders are restricted to the configured download root; paths that escape it through `..` segments or existing symlinks are rejected before new folders are created.
+- Press **`p`** to pause an active transfer. The partial download is retained so it can be resumed.
+- Press **`r`** to resume a paused transfer. Interrupted season-queue episodes are returned to the front of the queue.
+- Press **`x`** to cancel the active or paused download. Cancellation preserves partial data on disk; it is distinct from pausing.
+- The Downloads panel reports progress, downloaded and remaining size, transfer speed, ETA, and queue state when available. In compact terminal widths, speed and ETA take priority so the most useful live metrics remain visible.
+- ETA values use compact day/hour/minute/second units and omit zero-value units (for example, `1h 12m 8s` or `42s`) so long transfers remain readable.
+- Downloads run in the background, so you can browse or search while transfers continue.
 
 ## Header Forwarding
 

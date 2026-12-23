@@ -1464,9 +1464,14 @@ mod tests {
         };
 
         let resolution = app.resolve_playback_player(&source);
+        let expected_player = if crate::player::has_graphical_display() {
+            crate::tui::state::PlayerKind::Mpv
+        } else {
+            crate::tui::state::PlayerKind::AndroidIntent
+        };
         assert_eq!(
             resolution,
-            super::PlaybackResolution::Available(crate::tui::state::PlayerKind::AndroidIntent)
+            super::PlaybackResolution::Available(expected_player)
         );
 
         app.state.is_resolving_playback = true;

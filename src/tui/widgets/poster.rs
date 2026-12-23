@@ -47,12 +47,41 @@ pub fn render_poster_placeholder(
 
     if is_in_flight {
         let dots = match (tick / 4) % 4 {
-            0 => "·",
-            1 => "··",
-            2 => "···",
-            _ => "····",
+            0 => {
+                if basic_terminal {
+                    "."
+                } else {
+                    "·"
+                }
+            }
+            1 => {
+                if basic_terminal {
+                    ".."
+                } else {
+                    "··"
+                }
+            }
+            2 => {
+                if basic_terminal {
+                    "..."
+                } else {
+                    "···"
+                }
+            }
+            _ => {
+                if basic_terminal {
+                    "...."
+                } else {
+                    "····"
+                }
+            }
         };
-        let p = Paragraph::new(dots)
+        let label = if inner.width >= 8 {
+            format!("LOADING{dots}")
+        } else {
+            dots.to_string()
+        };
+        let p = Paragraph::new(label)
             .style(if modal_active {
                 theme.muted
             } else {
@@ -83,6 +112,67 @@ pub fn render_poster_placeholder(
 mod tests {
     use super::*;
     use ratatui::{Terminal, backend::TestBackend};
+
+    #[test]
+    fn loading_placeholder_explains_what_is_happening() {
+        let backend = TestBackend::new(24, 10);
+        let mut terminal = Terminal::new(backend).unwrap();
+        let theme = Theme::default();
+
+        terminal
+            .draw(|frame| {
+                render_poster_placeholder(
+                    frame,
+                    Rect::new(0, 0, 16, 6),
+                    &theme,
+                    false,
+                    true,
+                    8,
+                    false,
+                );
+            })
+            .unwrap();
+
+        let rendered = terminal
+            .backend()
+            .buffer()
+            .content()
+            .iter()
+            .map(|cell| cell.symbol())
+            .collect::<String>();
+        assert!(rendered.contains("LOADING··"));
+    }
+
+    #[test]
+    fn loading_placeholder_uses_ascii_animation_on_basic_terminals() {
+        let backend = TestBackend::new(24, 10);
+        let mut terminal = Terminal::new(backend).unwrap();
+        let theme = Theme::default();
+
+        terminal
+            .draw(|frame| {
+                render_poster_placeholder(
+                    frame,
+                    Rect::new(0, 0, 16, 6),
+                    &theme,
+                    true,
+                    true,
+                    8,
+                    false,
+                );
+            })
+            .unwrap();
+
+        let rendered = terminal
+            .backend()
+            .buffer()
+            .content()
+            .iter()
+            .map(|cell| cell.symbol())
+            .collect::<String>();
+        assert!(rendered.contains("LOADING.."));
+        assert!(!rendered.contains('·'));
+    }
 
     #[test]
     fn test_render_poster_placeholder_dimensions() {

@@ -21,7 +21,19 @@ pub struct NetworkMonitor {
 
 impl NetworkMonitor {
     pub async fn sample(&mut self) -> NetworkSnapshot {
-        let (adapter, received, sent) = read_interface_counters().await.unwrap_or_default();
+        let Some((adapter, received, sent)) = read_interface_counters().await else {
+            // Do not turn a transient telemetry read failure into a fake zero
+            // counter baseline; that would create a huge rate spike on recovery.
+            self.previous = None;
+            let latency_ms = probe_latency().await;
+            return NetworkSnapshot {
+                latency_ms,
+                connected: latency_ms.is_some(),
+                available: false,
+                checked: true,
+                ..NetworkSnapshot::default()
+            };
+        };
         let now = Instant::now();
         let (rx_rate, tx_rate) = if let Some((old_rx, old_tx, old_at)) = self.previous {
             let elapsed = now.duration_since(old_at).as_secs_f64().max(0.001);
@@ -187,7 +199,9 @@ async fn probe_latency() -> Option<u128> {
 pub fn format_rate(bytes_per_sec: u64) -> String {
     const KB: u64 = 1024;
     const MB: u64 = KB * 1024;
-    if bytes_per_sec >= MB {
+    // Promote values that would round to 1024 KB/s instead of displaying
+    // the awkward boundary value "1024 KB/s".
+    if bytes_per_sec >= MB || bytes_per_sec >= MB - KB / 2 {
         format!("{:.1} MB/s", bytes_per_sec as f64 / MB as f64)
     } else if bytes_per_sec >= KB {
         format!("{:.0} KB/s", bytes_per_sec as f64 / KB as f64)
@@ -203,7 +217,11 @@ mod tests {
     #[test]
     fn formats_network_rates_with_readable_units() {
         assert_eq!(format_rate(512), "512 B/s");
+        assert_eq!(format_rate(1023), "1023 B/s");
+        assert_eq!(format_rate(1024), "1 KB/s");
         assert_eq!(format_rate(2048), "2 KB/s");
+        assert_eq!(format_rate(1_048_063), "1023 KB/s");
+        assert_eq!(format_rate(1_048_064), "1.0 MB/s");
         assert_eq!(format_rate(1_572_864), "1.5 MB/s");
     }
 }

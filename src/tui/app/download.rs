@@ -2,6 +2,11 @@ use super::App;
 use crate::providers::models::ProviderKind;
 use crate::tui::{action::Action, overlay::NotificationKind, state::Screen};
 
+fn clean_download_title(provider: ProviderKind, raw_title: &str) -> String {
+    let title = crate::providers::moviebox::title::clean_title_for_provider(provider, raw_title);
+    crate::download::safe_file_stem(title)
+}
+
 impl App {
     pub(super) fn start_resilient_download(
         &mut self,
@@ -10,7 +15,10 @@ impl App {
         headers: Vec<(String, String)>,
         max_height: Option<u64>,
     ) {
-        if self.state.download_progress.is_some() || self.state.active_screen != Screen::Details {
+        if self.state.download_progress.is_some()
+            || (self.state.active_screen != Screen::Details
+                && self.state.download_status.as_deref() != Some("Resuming..."))
+        {
             return;
         }
         let Some(link) = link else {
@@ -37,7 +45,12 @@ impl App {
             .as_ref()
             .map(|details| details.title.as_str())
             .unwrap_or(crate::download::DEFAULT_STREAM_NAME);
-        let clean_title = crate::providers::moviebox::clean_moviebox_title(raw_title);
+        let provider = self
+            .state
+            .selected_details
+            .as_ref()
+            .map(|details| details.id.provider)
+            .unwrap_or(self.state.active_provider);
         let is_series = self
             .state
             .selected_details
@@ -46,7 +59,7 @@ impl App {
             || !self.state.available_seasons.is_empty();
         let season = self.state.selected_season;
         let episode = self.state.selected_episode;
-        let safe_title = crate::download::safe_file_stem(clean_title);
+        let safe_title = clean_download_title(provider, raw_title);
 
         let extension = link
             .split('?')
@@ -189,7 +202,7 @@ impl App {
                 let result =
                     tokio::time::timeout(std::time::Duration::from_secs(30), sub_req.send()).await;
                 match result {
-                    Ok(Ok(response)) => {
+                    Ok(Ok(mut response)) => {
                         let status = response.status();
                         if !status.is_success() {
                             sender
@@ -199,24 +212,79 @@ impl App {
                                 )))
                                 .ok();
                         } else {
-                            match response.bytes().await {
-                                Ok(bytes) => {
-                                    if let Err(io_err) =
-                                        tokio::fs::write(subtitle_path, bytes).await
+                            const MAX_SUBTITLE_BYTES: usize = 20 * 1024 * 1024;
+                            if response
+                                .content_length()
+                                .is_some_and(|length| length > MAX_SUBTITLE_BYTES as u64)
+                            {
+                                sender
+                                    .send(Action::SetStatus(
+                                        "Warning: Subtitle file exceeds the 20 MiB limit."
+                                            .to_string(),
+                                    ))
+                                    .ok();
+                            } else {
+                                let mut bytes = Vec::new();
+                                let mut too_large = false;
+                                // Per-chunk timeouts alone allow a slow server to keep a
+                                // subtitle transfer alive forever by trickling data.
+                                let subtitle_deadline = tokio::time::Instant::now()
+                                    + std::time::Duration::from_secs(30);
+                                loop {
+                                    let chunk_deadline = (tokio::time::Instant::now()
+                                        + std::time::Duration::from_secs(8))
+                                    .min(subtitle_deadline);
+                                    match tokio::time::timeout_at(chunk_deadline, response.chunk())
+                                        .await
                                     {
-                                        sender
-                                            .send(Action::SetStatus(format!(
-                                                "Warning: Subtitle save failed ({}).",
-                                                io_err.kind()
-                                            )))
-                                            .ok();
+                                        Ok(Ok(Some(chunk))) => {
+                                            if bytes.len().saturating_add(chunk.len())
+                                                > MAX_SUBTITLE_BYTES
+                                            {
+                                                too_large = true;
+                                                break;
+                                            }
+                                            bytes.extend_from_slice(&chunk);
+                                        }
+                                        Ok(Ok(None)) => break,
+                                        Ok(Err(_)) => {
+                                            sender
+                                                .send(Action::SetStatus(
+                                                    "Warning: Subtitle read interrupted."
+                                                        .to_string(),
+                                                ))
+                                                .ok();
+                                            bytes.clear();
+                                            too_large = true;
+                                            break;
+                                        }
+                                        Err(_) => {
+                                            sender
+                                                .send(Action::SetStatus(
+                                                    "Warning: Subtitle download stalled."
+                                                        .to_string(),
+                                                ))
+                                                .ok();
+                                            bytes.clear();
+                                            too_large = true;
+                                            break;
+                                        }
                                     }
                                 }
-                                Err(_) => {
+                                if too_large {
                                     sender
                                         .send(Action::SetStatus(
-                                            "Warning: Subtitle read interrupted.".to_string(),
+                                            "Warning: Subtitle file exceeded the 20 MiB limit or could not be read.".to_string(),
                                         ))
+                                        .ok();
+                                } else if let Err(io_err) =
+                                    tokio::fs::write(subtitle_path, bytes).await
+                                {
+                                    sender
+                                        .send(Action::SetStatus(format!(
+                                            "Warning: Subtitle save failed ({}).",
+                                            io_err.kind()
+                                        )))
                                         .ok();
                                 }
                             }
@@ -285,10 +353,12 @@ impl App {
                     }
                 }
                 let format_spec = crate::player::ytdlp_format_selector(max_height);
+                // Keep yt-dlp's .part file resumable; --force-overwrites implies --no-continue.
                 cmd.arg("-f")
                     .arg(format_spec)
                     .arg("--newline")
                     .arg("--part")
+                    .arg("--continue")
                     .arg("--concurrent-fragments")
                     .arg("32")
                     .arg("--http-chunk-size")
@@ -301,7 +371,6 @@ impl App {
                     .arg("30")
                     .arg("-o")
                     .arg(&destination)
-                    .arg("--force-overwrites")
                     .arg(&link);
                 #[cfg(target_os = "windows")]
                 {
@@ -334,9 +403,12 @@ impl App {
                         while let Ok(Some(line)) = reader.next_line().await {
                             log::debug!("yt-dlp stderr: {line}");
                             let mut buf = stderr_collector.lock().await;
-                            if buf.len() < 20 {
-                                buf.push(line);
+                            // Keep the most recent diagnostics so a long-running
+                            // transfer's final ERROR line is not discarded.
+                            if buf.len() == 20 {
+                                buf.remove(0);
                             }
+                            buf.push(line);
                         }
                     });
                 }
@@ -470,19 +542,21 @@ impl App {
                             0.0
                         };
                         let speed = progress.bytes_per_second / 1024.0 / 1024.0;
+                        let remaining = total.saturating_sub(progress.downloaded);
                         let eta = if total > progress.downloaded && progress.bytes_per_second > 0.0
                         {
-                            (total - progress.downloaded) as f64 / progress.bytes_per_second
+                            remaining as f64 / progress.bytes_per_second
                         } else {
                             0.0
                         };
                         let status = if total > 0 {
                             format!(
-                                "{:.1}/{:.1} MB | {:.1} MB/s | ETA {:.0}s | {}x | attempt {}",
+                                "{:.1}/{:.1} MB | {:.1} MB remaining | {:.1} MB/s | ETA {} | {}x | attempt {}",
                                 progress.downloaded as f64 / 1024.0 / 1024.0,
                                 total as f64 / 1024.0 / 1024.0,
+                                remaining as f64 / 1024.0 / 1024.0,
                                 speed,
-                                eta,
+                                format_eta_seconds(eta),
                                 progress.workers,
                                 progress.attempt
                             )
@@ -545,6 +619,30 @@ impl App {
 }
 
 impl App {
+    fn finish_cancelled_download(&mut self, path: Option<String>) {
+        let display_name = path
+            .as_deref()
+            .and_then(|value| std::path::Path::new(value).file_name())
+            .map(|name| name.to_string_lossy().into_owned())
+            .or_else(|| self.state.download_title.clone())
+            .unwrap_or_else(|| "download".to_string());
+
+        self.state.download_progress = None;
+        self.state.download_status = None;
+        self.state.download_title = None;
+        self.state.download_queue.clear();
+        self.state.download_queue_total = 0;
+        self.state
+            .cancel_download
+            .store(false, std::sync::atomic::Ordering::SeqCst);
+        self.state.notify(
+            NotificationKind::Warning,
+            "Download cancelled",
+            format!("Cancelled {display_name}. Partial data was preserved."),
+        );
+        self.state.dirty = true;
+    }
+
     pub(super) async fn handle_download(&mut self, action: Action) -> Option<()> {
         match action {
             Action::DownloadStream(subtitle_url) => {
@@ -759,8 +857,13 @@ impl App {
                         .as_ref()
                         .map(|details| details.title.as_str())
                         .unwrap_or(crate::download::DEFAULT_STREAM_NAME);
-                    let clean_title = crate::providers::moviebox::clean_moviebox_title(raw_title);
-                    let safe_title = crate::download::safe_file_stem(clean_title);
+                    let provider = self
+                        .state
+                        .selected_details
+                        .as_ref()
+                        .map(|details| details.id.provider)
+                        .unwrap_or(self.state.active_provider);
+                    let safe_title = clean_download_title(provider, raw_title);
 
                     let base_dir =
                         crate::service::resolve_download_dir(self.state.download_dir.as_deref());
@@ -840,6 +943,10 @@ impl App {
                 });
             }
             Action::DownloadFailed(error) => {
+                if self.state.download_status.as_deref() == Some("Cancelling...") {
+                    self.finish_cancelled_download(None);
+                    return None;
+                }
                 self.state.download_progress = None;
                 self.state.download_status = None;
                 self.state.download_title = None;
@@ -860,17 +967,24 @@ impl App {
                 self.state.download_queue_total = 0;
             }
             Action::DownloadPaused(path) => {
-                self.state.download_progress = None;
-                self.state.download_status = None;
-                self.state.download_title = None;
+                if self.state.download_status.as_deref() == Some("Cancelling...") {
+                    self.finish_cancelled_download(Some(path));
+                    return None;
+                }
+                self.state.download_status = Some("Paused".to_string());
                 if self.state.download_queue_total > 0 {
+                    // ProcessDownloadQueue removes the active episode before fetching its
+                    // stream. Put it back so Resume can continue this episode before the rest.
+                    self.state
+                        .download_queue
+                        .push_front((self.state.selected_season, self.state.selected_episode));
                     let total = self.state.download_queue_total;
                     let remaining = self.state.download_queue.len();
-                    let completed = total.saturating_sub(remaining + 1);
+                    let completed = total.saturating_sub(remaining);
                     self.state.notify(
                         NotificationKind::Warning,
                         "Season Download Paused",
-                        format!("{completed}/{total} finished."),
+                        format!("{completed}/{total} finished. Press R to resume."),
                     );
                 } else {
                     let file_name = std::path::Path::new(&path)
@@ -880,11 +994,24 @@ impl App {
                     self.state.notify(
                         NotificationKind::Warning,
                         "Download Paused",
-                        format!("Paused {file_name}"),
+                        format!("Paused {file_name}. Press R to resume."),
                     );
                 }
-                self.state.download_queue.clear();
-                self.state.download_queue_total = 0;
+            }
+            Action::ResumeDownload => {
+                if self.state.download_status.as_deref() != Some("Paused") {
+                    return None;
+                }
+                self.state.download_status = Some("Resuming...".to_string());
+                self.state.download_progress = None;
+                self.state
+                    .cancel_download
+                    .store(false, std::sync::atomic::Ordering::SeqCst);
+                if self.state.download_queue_total > 0 {
+                    self.action_sender.send(Action::ProcessDownloadQueue).ok();
+                } else {
+                    self.action_sender.send(Action::DownloadEpisode).ok();
+                }
             }
             Action::ClearDownload => {
                 self.state.download_progress = None;
@@ -901,16 +1028,46 @@ impl App {
                     self.state.download_queue_total = 0;
                 }
             }
-            Action::CancelDownload => {
+            Action::PauseDownload => {
+                if self.state.download_progress.is_none()
+                    || matches!(
+                        self.state.download_status.as_deref(),
+                        Some(
+                            "Paused" | "Pausing..." | "Resuming..." | "Cancelling..." | "Completed"
+                        )
+                    )
+                {
+                    return None;
+                }
                 self.state
                     .cancel_download
                     .store(true, std::sync::atomic::Ordering::SeqCst);
-                self.state.download_status = Some("Cancelling...".to_string());
+                self.state.download_status = Some("Pausing...".to_string());
                 self.state.notify(
-                    NotificationKind::Warning,
-                    "Cancelling download",
-                    "Partial data will be preserved.",
+                    NotificationKind::Info,
+                    "Pausing download",
+                    "The current progress will be preserved for resume.",
                 );
+            }
+            Action::CancelDownload => {
+                if self.state.download_status.as_deref() == Some("Paused") {
+                    self.finish_cancelled_download(None);
+                } else if self.state.download_progress.is_some()
+                    && !matches!(
+                        self.state.download_status.as_deref(),
+                        Some("Pausing..." | "Resuming..." | "Cancelling..." | "Completed")
+                    )
+                {
+                    self.state
+                        .cancel_download
+                        .store(true, std::sync::atomic::Ordering::SeqCst);
+                    self.state.download_status = Some("Cancelling...".to_string());
+                    self.state.notify(
+                        NotificationKind::Warning,
+                        "Cancelling download",
+                        "Partial data will be preserved.",
+                    );
+                }
             }
             _ => return None,
         }
@@ -1038,18 +1195,45 @@ async fn prepare_target_dir(
     base_dir: &std::path::Path,
     target_dir: &std::path::Path,
 ) -> Result<(), String> {
+    tokio::fs::create_dir_all(base_dir)
+        .await
+        .map_err(|error| format!("Cannot create download root: {error}"))?;
+    let resolved_base = normalize_unc(
+        tokio::fs::canonicalize(base_dir)
+            .await
+            .map_err(|error| format!("Invalid download root: {error}"))?,
+    );
+
+    // Validate the nearest existing ancestor before creating anything. This prevents
+    // create_dir_all from writing through an existing symlink outside the download root.
+    let mut existing_ancestor = target_dir;
+    let resolved_ancestor = loop {
+        match tokio::fs::canonicalize(existing_ancestor).await {
+            Ok(path) => break normalize_unc(path),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                existing_ancestor = existing_ancestor.parent().ok_or_else(|| {
+                    "Invalid download destination path: no existing parent.".to_string()
+                })?;
+            }
+            Err(error) => {
+                return Err(format!("Invalid download destination path: {error}"));
+            }
+        }
+    };
+    if !resolved_ancestor.starts_with(&resolved_base) {
+        return Err(
+            "Download blocked: destination path is outside download directory.".to_string(),
+        );
+    }
+
     tokio::fs::create_dir_all(target_dir)
         .await
         .map_err(|error| format!("Cannot create download directory: {error}"))?;
-
-    let resolved_base = match tokio::fs::canonicalize(base_dir).await {
-        Ok(p) => normalize_unc(p),
-        Err(_) => normalize_unc(base_dir.to_path_buf()),
-    };
-    let resolved_dest = match tokio::fs::canonicalize(target_dir).await {
-        Ok(p) => normalize_unc(p),
-        Err(error) => return Err(format!("Invalid download destination path: {error}")),
-    };
+    let resolved_dest = normalize_unc(
+        tokio::fs::canonicalize(target_dir)
+            .await
+            .map_err(|error| format!("Invalid download destination path: {error}"))?,
+    );
     if !resolved_dest.starts_with(&resolved_base) {
         return Err(
             "Download blocked: destination path is outside download directory.".to_string(),
@@ -1087,6 +1271,73 @@ pub(crate) fn clean_ytdlp_error(raw: &str) -> String {
     crate::tui::text::truncate_width(stripped, 64).into_owned()
 }
 
+pub(super) fn format_eta_seconds(seconds: f64) -> String {
+    if !seconds.is_finite() || seconds <= 0.0 {
+        return "0s".to_string();
+    }
+
+    let mut remaining = seconds.ceil() as u64;
+    let days = remaining / 86_400;
+    remaining %= 86_400;
+    let hours = remaining / 3_600;
+    remaining %= 3_600;
+    let minutes = remaining / 60;
+    let secs = remaining % 60;
+
+    let mut parts = Vec::with_capacity(4);
+    if days > 0 {
+        parts.push(format!("{days}d"));
+    }
+    if hours > 0 {
+        parts.push(format!("{hours}h"));
+    }
+    if minutes > 0 {
+        parts.push(format!("{minutes}m"));
+    }
+    if secs > 0 {
+        parts.push(format!("{secs}s"));
+    }
+    if parts.is_empty() {
+        parts.push("0s".to_string());
+    }
+    parts.join(" ")
+}
+
+fn parse_eta_seconds(raw: &str) -> Option<f64> {
+    let value = raw.trim().trim_end_matches(['s', 'S']);
+    if value.contains(':') {
+        let parts = value
+            .split(':')
+            .map(str::parse::<u64>)
+            .collect::<Result<Vec<_>, _>>()
+            .ok()?;
+        let seconds = match parts.as_slice() {
+            [minutes, seconds] if *seconds < 60 => {
+                minutes.checked_mul(60)?.checked_add(*seconds)?
+            }
+            [hours, minutes, seconds] if *minutes < 60 && *seconds < 60 => hours
+                .checked_mul(3_600)?
+                .checked_add(minutes.checked_mul(60)?)?
+                .checked_add(*seconds)?,
+            [days, hours, minutes, seconds] if *hours < 24 && *minutes < 60 && *seconds < 60 => {
+                days.checked_mul(86_400)?
+                    .checked_add(hours.checked_mul(3_600)?)?
+                    .checked_add(minutes.checked_mul(60)?)?
+                    .checked_add(*seconds)?
+            }
+            _ => return None,
+        };
+        Some(seconds as f64)
+    } else {
+        let seconds = value.parse::<f64>().ok()?;
+        (seconds.is_finite() && seconds >= 0.0).then_some(seconds)
+    }
+}
+
+fn format_ytdlp_eta(raw: &str) -> Option<String> {
+    parse_eta_seconds(raw).map(format_eta_seconds)
+}
+
 pub(crate) fn parse_ytdlp_progress(line: &str) -> Option<(f64, String)> {
     if !line.contains("[download]") || line.contains("Destination:") {
         return None;
@@ -1099,6 +1350,11 @@ pub(crate) fn parse_ytdlp_progress(line: &str) -> Option<(f64, String)> {
 
     let pct_str = words.iter().find(|w| w.ends_with('%'))?;
     let pct: f64 = pct_str.trim_end_matches('%').parse().ok()?;
+    // External downloader output must not inject NaN, infinity, or out-of-range
+    // values into the TUI progress state and its rendering calculations.
+    if !pct.is_finite() || !(0.0..=100.0).contains(&pct) {
+        return None;
+    }
 
     if trimmed.contains(" in ") {
         let size = words
@@ -1114,7 +1370,9 @@ pub(crate) fn parse_ytdlp_progress(line: &str) -> Option<(f64, String)> {
             .copied()
             .unwrap_or("");
         if !size.is_empty() && !duration.is_empty() {
-            return Some((pct, format!("{size} in {duration}")));
+            let formatted_duration =
+                format_ytdlp_eta(duration).unwrap_or_else(|| duration.to_string());
+            return Some((pct, format!("{size} in {formatted_duration}")));
         }
     }
 
@@ -1161,7 +1419,8 @@ pub(crate) fn parse_ytdlp_progress(line: &str) -> Option<(f64, String)> {
         parts.push(speed.to_string());
     }
     if !eta.is_empty() {
-        parts.push(format!("ETA {eta}"));
+        let formatted = format_ytdlp_eta(eta).unwrap_or_else(|| eta.to_string());
+        parts.push(format!("ETA {formatted}"));
     }
 
     let status = if parts.is_empty() {
@@ -1242,6 +1501,31 @@ mod tests {
         );
     }
     #[test]
+    fn test_season_download_title_cleaning_is_provider_aware() {
+        assert_eq!(
+            super::clean_download_title(ProviderKind::MovieBox, "Film - Hindi Dub"),
+            "Film"
+        );
+        assert_eq!(
+            super::clean_download_title(ProviderKind::FourKHdHub, "Film - Hindi Dub"),
+            "Film - Hindi Dub"
+        );
+        assert_eq!(
+            super::clean_download_title(ProviderKind::BdixCircleFtp, "Director's Cut (Extended)"),
+            "Director's Cut (Extended)"
+        );
+    }
+
+    #[test]
+    fn eta_formatter_shows_only_required_units() {
+        assert_eq!(super::format_eta_seconds(42.0), "42s");
+        assert_eq!(super::format_eta_seconds(60.0), "1m");
+        assert_eq!(super::format_eta_seconds(3_728.0), "1h 2m 8s");
+        assert_eq!(super::format_eta_seconds(90_061.0), "1d 1h 1m 1s");
+        assert_eq!(super::format_eta_seconds(f64::INFINITY), "0s");
+    }
+
+    #[test]
     fn test_parse_ytdlp_progress_variants() {
         let line1 = "[download]   0.0% of ~   5.19MiB at      0.00B/s ETA Unknown (frag 0/1676)";
         let res1 = super::parse_ytdlp_progress(line1);
@@ -1258,20 +1542,32 @@ mod tests {
         assert!(res2.is_some());
         let (pct2, status2) = res2.unwrap();
         assert!((pct2 - 45.2).abs() < f64::EPSILON);
-        assert_eq!(status2, "1.45GiB | 12.3MiB/s | ETA 00:45");
+        assert_eq!(status2, "1.45GiB | 12.3MiB/s | ETA 45s");
 
         let line3 = "[download] 100% of 1.45GiB in 02:15";
         let res3 = super::parse_ytdlp_progress(line3);
         assert!(res3.is_some());
         let (pct3, status3) = res3.unwrap();
         assert!((pct3 - 100.0).abs() < f64::EPSILON);
-        assert_eq!(status3, "1.45GiB in 02:15");
+        assert_eq!(status3, "1.45GiB in 2m 15s");
 
         let line_non = "[generic] Extracting URL: https://example.com/index.mpd";
         assert!(super::parse_ytdlp_progress(line_non).is_none());
 
         let line_dest = "[download] Destination: /tmp/test.mp4";
         assert!(super::parse_ytdlp_progress(line_dest).is_none());
+
+        for malformed in [
+            "[download] NaN% of 1.0MiB at 1.0MiB/s ETA 00:01",
+            "[download] inf% of 1.0MiB at 1.0MiB/s ETA 00:01",
+            "[download] -1% of 1.0MiB at 1.0MiB/s ETA 00:01",
+            "[download] 100.1% of 1.0MiB at 1.0MiB/s ETA 00:01",
+        ] {
+            assert!(
+                super::parse_ytdlp_progress(malformed).is_none(),
+                "malformed progress must be ignored: {malformed}"
+            );
+        }
     }
 
     #[test]
@@ -1539,5 +1835,156 @@ mod tests {
         }
         assert!(fetched);
         assert!(!downloaded);
+    }
+
+    #[tokio::test]
+    async fn test_cancel_active_download_preserves_partial_and_clears_queue() {
+        let mut app = App::new();
+        app.state.download_progress = Some(42.0);
+        app.state.download_title = Some("Test Movie".to_string());
+        app.state.download_queue.push_back((1, 2));
+        app.state.download_queue_total = 2;
+
+        app.handle_download(Action::CancelDownload).await;
+        assert_eq!(app.state.download_status.as_deref(), Some("Cancelling..."));
+        assert!(
+            app.state
+                .cancel_download
+                .load(std::sync::atomic::Ordering::SeqCst)
+        );
+
+        app.handle_download(Action::DownloadPaused("/tmp/Test Movie.mp4".to_string()))
+            .await;
+        assert!(app.state.download_progress.is_none());
+        assert!(app.state.download_status.is_none());
+        assert!(app.state.download_title.is_none());
+        assert!(app.state.download_queue.is_empty());
+        assert_eq!(app.state.download_queue_total, 0);
+        assert_eq!(
+            app.state.notifications.back().unwrap().title,
+            "Download cancelled"
+        );
+    }
+
+    #[tokio::test]
+    async fn test_cancel_paused_download_clears_controls_without_deleting_partial() {
+        let mut app = App::new();
+        app.state.download_status = Some("Paused".to_string());
+        app.state.download_progress = Some(42.0);
+        app.state.download_title = Some("Test Movie".to_string());
+
+        app.handle_download(Action::CancelDownload).await;
+
+        assert!(app.state.download_progress.is_none());
+        assert!(app.state.download_status.is_none());
+        assert!(app.state.download_title.is_none());
+        assert!(
+            !app.state
+                .cancel_download
+                .load(std::sync::atomic::Ordering::SeqCst)
+        );
+        assert_eq!(
+            app.state.notifications.back().unwrap().title,
+            "Download cancelled"
+        );
+    }
+
+    #[tokio::test]
+    async fn test_paused_season_download_keeps_queue_and_resumes_current_episode() {
+        let mut app = App::new();
+        let download_root = tempfile::tempdir().unwrap();
+        let chosen_download_dir = download_root.path().join("Chosen Downloads");
+        app.state.download_dir = Some(chosen_download_dir.clone());
+        app.state.selected_season = 2;
+        app.state.selected_episode = 4;
+        app.state.download_progress = Some(42.0);
+        app.state.download_queue.push_back((2, 5));
+        app.state.download_queue_total = 3;
+        app.state
+            .cancel_download
+            .store(true, std::sync::atomic::Ordering::SeqCst);
+
+        app.handle_download(Action::DownloadPaused(
+            "/tmp/Breaking Bad - S02E04.mp4".to_string(),
+        ))
+        .await;
+
+        assert_eq!(
+            app.state.download_queue.front(),
+            Some(&(2, 4)),
+            "the interrupted episode must be retried first"
+        );
+        assert_eq!(app.state.download_queue.len(), 2);
+        assert_eq!(app.state.download_queue_total, 3);
+        assert_eq!(app.state.download_status.as_deref(), Some("Paused"));
+        assert_eq!(app.state.download_progress, Some(42.0));
+
+        app.handle_download(Action::ResumeDownload).await;
+
+        assert!(matches!(
+            app.action_receiver.try_recv().ok(),
+            Some(Action::ProcessDownloadQueue)
+        ));
+        assert_eq!(app.state.download_status.as_deref(), Some("Resuming..."));
+        assert_eq!(
+            app.state.download_dir.as_deref(),
+            Some(chosen_download_dir.as_path()),
+            "resuming a season must retain the folder explicitly chosen by the user"
+        );
+        assert!(
+            !app.state
+                .cancel_download
+                .load(std::sync::atomic::Ordering::SeqCst),
+            "resume must clear the pause cancellation signal before restarting"
+        );
+    }
+
+    #[tokio::test]
+    async fn test_prepare_target_dir_creates_nested_directory_inside_download_root() {
+        let temp = tempfile::tempdir().unwrap();
+        let base = temp.path().join("Downloads");
+        let target = base.join("Series").join("Example").join("Season 1");
+
+        super::prepare_target_dir(&base, &target).await.unwrap();
+
+        assert!(target.is_dir());
+        let canonical_base = tokio::fs::canonicalize(&base).await.unwrap();
+        let canonical_target = tokio::fs::canonicalize(&target).await.unwrap();
+        assert!(canonical_target.starts_with(canonical_base));
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn test_prepare_target_dir_rejects_symlink_escape_from_download_root() {
+        let temp = tempfile::tempdir().unwrap();
+        let base = temp.path().join("Downloads");
+        let outside = temp.path().join("Outside");
+        tokio::fs::create_dir_all(&base).await.unwrap();
+        tokio::fs::create_dir_all(&outside).await.unwrap();
+
+        std::os::unix::fs::symlink(&outside, base.join("Linked")).unwrap();
+        let target = base.join("Linked").join("Series");
+
+        let result = super::prepare_target_dir(&base, &target).await;
+
+        assert!(matches!(result, Err(message) if message.contains("outside download directory")));
+        assert!(
+            !outside.join("Series").exists(),
+            "validation must reject the symlink before creating folders outside the download root"
+        );
+    }
+
+    #[tokio::test]
+    async fn test_prepare_target_dir_rejects_parent_directory_escape() {
+        let temp = tempfile::tempdir().unwrap();
+        let base = temp.path().join("Downloads");
+        let outside = temp.path().join("Outside");
+        tokio::fs::create_dir_all(&base).await.unwrap();
+        let target = base.join("..").join("Outside").join("Series");
+
+        let result = super::prepare_target_dir(&base, &target).await;
+
+        assert!(matches!(result, Err(message) if message.contains("outside download directory")));
+        assert!(!outside.join("Series").exists());
     }
 }
