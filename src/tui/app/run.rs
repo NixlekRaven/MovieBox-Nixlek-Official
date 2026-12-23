@@ -1970,7 +1970,9 @@ mod tests {
 
     #[test]
     fn network_monitor_keeps_metrics_visible_with_long_adapter_names() {
-        let backend = TestBackend::new(50, 14);
+        // The clock bar reserves one row, so 50×15 is the minimum full
+        // terminal size that leaves the 50×14 content viewport available.
+        let backend = TestBackend::new(50, 15);
         let mut terminal = Terminal::new(backend).unwrap();
         let mut app = App::new();
         app.state.show_network_monitor = true;
@@ -2164,7 +2166,8 @@ mod tests {
         assert!(basic_rendered.contains("Installing binary"));
         assert!(!basic_rendered.contains("[!]"));
 
-        let min_backend = TestBackend::new(50, 14);
+        // One row is reserved for the persistent clock bar.
+        let min_backend = TestBackend::new(50, 15);
         let mut min_terminal = Terminal::new(min_backend).unwrap();
         app.state.basic_terminal = false;
         app.state.update_progress_msg =
@@ -2175,7 +2178,7 @@ mod tests {
             })
             .unwrap();
         let mut min_rendered = String::new();
-        for y in 0..14 {
+        for y in 0..15 {
             for x in 0..50 {
                 let cell = min_terminal.backend().buffer().cell((x, y)).unwrap();
                 min_rendered.push_str(cell.symbol());
