@@ -13,6 +13,32 @@
 
 </div>
 
+## ✨ What's New in v0.1.39
+<blockquote>
+<strong>Major update from v0.1.38</strong> — a refreshed interface, more capable downloads, improved artwork handling, and a more polished terminal experience.
+
+### Interface & experience
+- **New six-second NIXLEK intro:** animated brand sequence rendered inside the terminal, centred horizontally and vertically.
+- **Live date and time:** persistent local clock in the terminal's bottom bar, refreshed every second.
+- **Refined UI:** clearer provider identity, improved search and details layouts, responsive sizing, and more consistent keyboard/mouse navigation.
+- **Better posters:** improved provider-specific artwork parsing, poster loading, cache handling, and safe fallbacks when artwork is unavailable.
+
+### Downloads
+- **Choose a save location:** destination prompt and path validation before a download starts.
+- **Pause and resume:** retain partial data for resumable downloads.
+- **Cancel safely:** preserve partial progress when cancelling.
+- **Improved download panel:** progress, downloaded/remaining size, speed, queue state, and compact ETA formatting (for example, `1h 12m 8s` or `42s`).
+
+### Reliability & security
+- **Hardened updater:** safer download/redirect validation, bounded metadata and archive handling, checksum verification, and safer replacement/recovery behavior.
+- **Safer local caches:** size limits and durable replacement handling for typed data and poster images.
+- **More resilient transfers:** stricter resumed-download range validation and bounded subtitle transfers.
+- **Network-monitor improvements:** more reliable live network telemetry after interface-counter read failures.
+
+</blockquote>
+
+> **Release note:** This section describes the changes planned for **v0.1.39** compared with **v0.1.38**. The v0.1.39 release is not published yet.
+
 ## Features
 
 - **Streaming:** Movies, TV series, anime, Asian dramas, and community Stremio addons.
