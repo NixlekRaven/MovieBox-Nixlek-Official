@@ -152,8 +152,13 @@ mod tests {
             notes: "Bug fixes and improvements".to_string(),
             assets: vec![
                 ReleaseAsset {
-                    name: "MovieBox_macOS_Universal.tar.gz".to_string(),
-                    download_url: "https://github.com/NixlekRaven/MovieBox-Nixlek-Official/releases/download/v0.1.13/MovieBox_macOS_Universal.tar.gz".to_string(),
+                    name: "MovieBox-Nixlek_macOS_arm64.tar.gz".to_string(),
+                    download_url: "https://github.com/NixlekRaven/MovieBox-Nixlek-Official/releases/download/v0.1.13/MovieBox-Nixlek_macOS_arm64.tar.gz".to_string(),
+                    size: Some(15_000_000),
+                },
+                ReleaseAsset {
+                    name: "MovieBox-Nixlek_macOS_x64.tar.gz".to_string(),
+                    download_url: "https://github.com/NixlekRaven/MovieBox-Nixlek-Official/releases/download/v0.1.13/MovieBox-Nixlek_macOS_x64.tar.gz".to_string(),
                     size: Some(15_000_000),
                 },
                 ReleaseAsset {
@@ -191,7 +196,11 @@ mod tests {
 
         let mac_platform = TargetPlatform::detect("macos", "aarch64", false).unwrap();
         let mac_asset = release.find_compatible_asset(mac_platform).unwrap();
-        assert_eq!(mac_asset.name, "MovieBox_macOS_Universal.tar.gz");
+        assert_eq!(mac_asset.name, "MovieBox-Nixlek_macOS_arm64.tar.gz");
+
+        let mac_intel = TargetPlatform::detect("macos", "x86_64", false).unwrap();
+        let mac_intel_asset = release.find_compatible_asset(mac_intel).unwrap();
+        assert_eq!(mac_intel_asset.name, "MovieBox-Nixlek_macOS_x64.tar.gz");
 
         let linux_x64 = TargetPlatform::detect("linux", "x86_64", false).unwrap();
         let linux_x64_asset = release.find_compatible_asset(linux_x64).unwrap();
