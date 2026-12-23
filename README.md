@@ -106,10 +106,6 @@
 </details>
 
 > **Release note:** This is the consolidated change list for the work since **v0.1.38**, prepared for **v0.1.39**. Platform builds and automated checks are tracked separately from device-level manual verification. The v0.1.39 release is not published yet.
-
-</details>
-
-> **Release note:** This is the consolidated change list for the work since **v0.1.38**, prepared for **v0.1.39**. Platform builds and automated checks are tracked separately from device-level manual verification. The v0.1.39 release is not published yet.
 ## Features
 
 - **Streaming:** Movies, TV series, anime, Asian dramas, and community Stremio addons.
