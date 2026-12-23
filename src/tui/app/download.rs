@@ -551,12 +551,12 @@ impl App {
                         };
                         let status = if total > 0 {
                             format!(
-                                "{:.1}/{:.1} MB | {:.1} MB remaining | {:.1} MB/s | ETA {:.0}s | {}x | attempt {}",
+                                "{:.1}/{:.1} MB | {:.1} MB remaining | {:.1} MB/s | ETA {} | {}x | attempt {}",
                                 progress.downloaded as f64 / 1024.0 / 1024.0,
                                 total as f64 / 1024.0 / 1024.0,
                                 remaining as f64 / 1024.0 / 1024.0,
                                 speed,
-                                eta,
+                                format_eta_seconds(eta),
                                 progress.workers,
                                 progress.attempt
                             )
@@ -1271,6 +1271,74 @@ pub(crate) fn clean_ytdlp_error(raw: &str) -> String {
     crate::tui::text::truncate_width(stripped, 64).into_owned()
 }
 
+pub(super) fn format_eta_seconds(seconds: f64) -> String {
+    if !seconds.is_finite() || seconds <= 0.0 {
+        return "0s".to_string();
+    }
+
+    let mut remaining = seconds.ceil() as u64;
+    let days = remaining / 86_400;
+    remaining %= 86_400;
+    let hours = remaining / 3_600;
+    remaining %= 3_600;
+    let minutes = remaining / 60;
+    let secs = remaining % 60;
+
+    let mut parts = Vec::with_capacity(4);
+    if days > 0 {
+        parts.push(format!("{days}d"));
+    }
+    if hours > 0 {
+        parts.push(format!("{hours}h"));
+    }
+    if minutes > 0 {
+        parts.push(format!("{minutes}m"));
+    }
+    if secs > 0 {
+        parts.push(format!("{secs}s"));
+    }
+    if parts.is_empty() {
+        parts.push("0s".to_string());
+    }
+    parts.join(" ")
+}
+
+fn parse_eta_seconds(raw: &str) -> Option<f64> {
+    let value = raw.trim().trim_end_matches(['s', 'S']);
+    if value.contains(':') {
+        let parts = value
+            .split(':')
+            .map(str::parse::<u64>)
+            .collect::<Result<Vec<_>, _>>()
+            .ok()?;
+        let seconds = match parts.as_slice() {
+            [minutes, seconds] if *seconds < 60 => minutes.checked_mul(60)?.checked_add(*seconds)?,
+            [hours, minutes, seconds] if *minutes < 60 && *seconds < 60 => {
+                hours.checked_mul(3_600)?
+                    .checked_add(minutes.checked_mul(60)?)?
+                    .checked_add(*seconds)?
+            }
+            [days, hours, minutes, seconds]
+                if *hours < 24 && *minutes < 60 && *seconds < 60 =>
+            {
+                days.checked_mul(86_400)?
+                    .checked_add(hours.checked_mul(3_600)?)?
+                    .checked_add(minutes.checked_mul(60)?)?
+                    .checked_add(*seconds)?
+            }
+            _ => return None,
+        };
+        Some(seconds as f64)
+    } else {
+        let seconds = value.parse::<f64>().ok()?;
+        (seconds.is_finite() && seconds >= 0.0).then_some(seconds)
+    }
+}
+
+fn format_ytdlp_eta(raw: &str) -> Option<String> {
+    parse_eta_seconds(raw).map(format_eta_seconds)
+}
+
 pub(crate) fn parse_ytdlp_progress(line: &str) -> Option<(f64, String)> {
     if !line.contains("[download]") || line.contains("Destination:") {
         return None;
@@ -1303,7 +1371,8 @@ pub(crate) fn parse_ytdlp_progress(line: &str) -> Option<(f64, String)> {
             .copied()
             .unwrap_or("");
         if !size.is_empty() && !duration.is_empty() {
-            return Some((pct, format!("{size} in {duration}")));
+            let formatted_duration = format_ytdlp_eta(duration).unwrap_or_else(|| duration.to_string());
+            return Some((pct, format!("{size} in {formatted_duration}")));
         }
     }
 
@@ -1350,7 +1419,8 @@ pub(crate) fn parse_ytdlp_progress(line: &str) -> Option<(f64, String)> {
         parts.push(speed.to_string());
     }
     if !eta.is_empty() {
-        parts.push(format!("ETA {eta}"));
+        let formatted = format_ytdlp_eta(eta).unwrap_or_else(|| eta.to_string());
+        parts.push(format!("ETA {formatted}"));
     }
 
     let status = if parts.is_empty() {
@@ -1447,6 +1517,15 @@ mod tests {
     }
 
     #[test]
+    fn eta_formatter_shows_only_required_units() {
+        assert_eq!(super::format_eta_seconds(42.0), "42s");
+        assert_eq!(super::format_eta_seconds(60.0), "1m");
+        assert_eq!(super::format_eta_seconds(3_728.0), "1h 2m 8s");
+        assert_eq!(super::format_eta_seconds(90_061.0), "1d 1h 1m 1s");
+        assert_eq!(super::format_eta_seconds(f64::INFINITY), "0s");
+    }
+
+    #[test]
     fn test_parse_ytdlp_progress_variants() {
         let line1 = "[download]   0.0% of ~   5.19MiB at      0.00B/s ETA Unknown (frag 0/1676)";
         let res1 = super::parse_ytdlp_progress(line1);
@@ -1463,14 +1542,14 @@ mod tests {
         assert!(res2.is_some());
         let (pct2, status2) = res2.unwrap();
         assert!((pct2 - 45.2).abs() < f64::EPSILON);
-        assert_eq!(status2, "1.45GiB | 12.3MiB/s | ETA 00:45");
+        assert_eq!(status2, "1.45GiB | 12.3MiB/s | ETA 45s");
 
         let line3 = "[download] 100% of 1.45GiB in 02:15";
         let res3 = super::parse_ytdlp_progress(line3);
         assert!(res3.is_some());
         let (pct3, status3) = res3.unwrap();
         assert!((pct3 - 100.0).abs() < f64::EPSILON);
-        assert_eq!(status3, "1.45GiB in 02:15");
+        assert_eq!(status3, "1.45GiB in 2m 15s");
 
         let line_non = "[generic] Extracting URL: https://example.com/index.mpd";
         assert!(super::parse_ytdlp_progress(line_non).is_none());
