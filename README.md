@@ -14,10 +14,13 @@
 </div>
 
 ## ✨ What's New in v0.1.39
-<blockquote>
-<strong>What's changed since v0.1.38</strong> — this update brings a broad terminal-UI refresh, improved provider/search/poster handling, a more complete download manager, a redesigned startup experience, and substantial reliability and security hardening.
 
-### 🎨 Interface, navigation & startup
+<blockquote>
+
+<!-- GitHub supports these collapsible category panels natively. -->
+<details>
+<summary><strong>🎨 Interface, navigation & startup</strong></summary>
+
 - **New six-second NIXLEK startup intro:** a built-in, animated brand sequence with a boot-status progression, rendered directly in the terminal on every supported platform.
 - **Centred intro layout:** the animation is positioned horizontally and vertically using the current terminal dimensions and adapts to the available viewport.
 - **No external intro video:** the startup animation does not require VLC, MPV, a video file, a network connection, or a separate window.
@@ -30,7 +33,12 @@
 - **Better keyboard and mouse interaction:** more consistent controls across screens, clickable download actions, and safer handling of active text-entry fields and popups.
 - **More useful help and controls documentation:** updated shortcuts include pause, resume, and the Network Monitor.
 
-### 🔎 Search, catalogue & provider improvements
+
+</details>
+
+<details>
+<summary><strong>🔎 Search, catalogue & provider improvements</strong></summary>
+
 - **Provider-aware result identity:** results with matching IDs or titles from different providers remain separate instead of overwriting or incorrectly deduplicating one another.
 - **Smarter result enrichment:** later homepage pages can fill missing posters and release years without replacing already-known titles or useful metadata.
 - **Provider-scoped browse metrics:** rating, trending, and popularity data are kept separate for each provider.
@@ -42,7 +50,12 @@
 - **Safer poster downloads:** interrupted or truncated image responses are rejected rather than decoded or cached as if they were complete.
 - **Provider-aware title cleanup:** MovieBox-specific tags are cleaned only for MovieBox results; other providers retain legitimate title suffixes and director's/extended-cut parentheses in details and download filenames.
 
-### ⬇️ Downloads & subtitles
+
+</details>
+
+<details>
+<summary><strong>⬇️ Downloads & subtitles</strong></summary>
+
 - **Choose the destination before downloading:** the download flow prompts for a save folder before starting an episode or season download.
 - **Destination validation:** paths support home-directory expansion and spaces, are checked before use, and invalid folders can be corrected without silently starting a download.
 - **Safer destination boundaries:** paths that escape the configured download root through parent segments or existing symlinks are rejected.
@@ -61,7 +74,12 @@
 - **Bounded resume metadata:** oversized or corrupt resume sidecars are discarded rather than read without a size limit.
 - **Bounded subtitle transfers:** subtitle downloads have a 20 MiB maximum, an 8-second per-read timeout, and a 30-second overall deadline; empty or interrupted responses are rejected.
 
-### 🌐 Network monitor & automatic updates
+
+</details>
+
+<details>
+<summary><strong>🌐 Network monitor & automatic updates</strong></summary>
+
 - **Live Network Monitor:** open it with `n`; view connection status, TCP latency, local adapter information, and live upload/download traffic where supported.
 - **More reliable telemetry:** a failed interface-counter read resets the sampling baseline instead of producing a misleading bandwidth spike when readings recover.
 - **Faster update checks:** automatic update checks run on application startup when enabled, rather than waiting for an hourly check window.
@@ -73,7 +91,12 @@
 - **Safer Windows updater helper:** installation paths are escaped for batch execution and the helper is launched from a fixed working directory.
 - **More robust version comparison:** semantic versions and supported numeric `custom-build-N` tags are compared correctly; malformed version strings are not treated as newer releases.
 
-### 🧰 Cache, reliability & platform improvements
+
+</details>
+
+<details>
+<summary><strong>🧰 Cache, reliability & platform improvements</strong></summary>
+
 - **Provider-isolated poster caches:** identical content IDs from different providers no longer share or overwrite each other's artwork.
 - **Cache size limits:** typed cache files are capped at 64 MiB and poster image cache files at 5 MiB, with limits enforced during reads as well as from file metadata.
 - **Durable cache replacement:** cache writes use synced temporary files and preserve/restore the previous file if replacement fails.
@@ -89,6 +112,10 @@
 > **Release note:** This is the consolidated change list for the work since **v0.1.38**, prepared for **v0.1.39**. Platform builds and automated checks are tracked separately from device-level manual verification. The v0.1.39 release is not published yet.
 
 
+
+</details>
+
+> **Release note:** This is the consolidated change list for the work since **v0.1.38**, prepared for **v0.1.39**. Platform builds and automated checks are tracked separately from device-level manual verification. The v0.1.39 release is not published yet.
 ## Features
 
 - **Streaming:** Movies, TV series, anime, Asian dramas, and community Stremio addons.
