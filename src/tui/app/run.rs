@@ -611,21 +611,25 @@ impl App {
         }
 
         let now = chrono::Local::now();
-        let stamp = if area.width >= 21 {
-            now.format("%Y-%m-%d %H:%M:%S").to_string()
-        } else if area.width >= 14 {
-            now.format("%m-%d %H:%M:%S").to_string()
+        let (stamp, show_icon) = if area.width >= 22 {
+            (now.format("%Y-%m-%d %H:%M:%S").to_string(), true)
+        } else if area.width >= 17 {
+            (now.format("%m-%d %H:%M:%S").to_string(), true)
+        } else if area.width >= 11 {
+            (now.format("%H:%M:%S").to_string(), true)
         } else {
-            now.format("%H:%M:%S").to_string()
+            (now.format("%H:%M:%S").to_string(), false)
         };
         use ratatui::layout::Alignment;
         use ratatui::text::{Line, Span};
         use ratatui::widgets::Paragraph;
 
-        let line = Line::from(vec![
-            Span::styled(" ◷ ", self.theme.lavender),
-            Span::styled(stamp, self.theme.subtext1),
-        ]);
+        let mut spans = Vec::with_capacity(2);
+        if show_icon {
+            spans.push(Span::styled(" ◷ ", self.theme.lavender));
+        }
+        spans.push(Span::styled(stamp, self.theme.subtext1));
+        let line = Line::from(spans);
         frame.render_widget(
             Paragraph::new(line).alignment(Alignment::Right),
             area,
