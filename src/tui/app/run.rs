@@ -531,16 +531,28 @@ impl App {
 
     pub fn draw(&mut self, frame: &mut Frame) {
         let area = frame.area();
+        let clock_area = Rect {
+            x: area.x,
+            y: area.y + area.height.saturating_sub(1),
+            width: area.width,
+            height: u16::from(area.height > 0),
+        };
+        let content_area = Rect {
+            height: area.height.saturating_sub(1),
+            ..area
+        };
 
-        if self.draw_resize_badge(frame, area) {
+        if self.draw_resize_badge(frame, content_area) {
+            self.draw_clock_bar(frame, clock_area);
             return;
         }
 
-        if self.draw_too_small_gate(frame, area) {
+        if self.draw_too_small_gate(frame, content_area) {
+            self.draw_clock_bar(frame, clock_area);
             return;
         }
 
-        let mut main_area = frame.area();
+        let mut main_area = content_area;
         let mut download_area = None;
 
         let download_status = self.state.download_status.as_deref();
@@ -589,6 +601,34 @@ impl App {
                     self.state.download_status.as_deref(),
                     Some("Paused" | "Resuming..." | "Pausing...")
                 ),
+        );
+        self.draw_clock_bar(frame, clock_area);
+    }
+
+    fn draw_clock_bar(&self, frame: &mut Frame, area: Rect) {
+        if area.height == 0 || area.width < 8 {
+            return;
+        }
+
+        let now = chrono::Local::now();
+        let stamp = if area.width >= 21 {
+            now.format("%Y-%m-%d %H:%M:%S").to_string()
+        } else if area.width >= 14 {
+            now.format("%m-%d %H:%M:%S").to_string()
+        } else {
+            now.format("%H:%M:%S").to_string()
+        };
+        use ratatui::layout::Alignment;
+        use ratatui::text::{Line, Span};
+        use ratatui::widgets::Paragraph;
+
+        let line = Line::from(vec![
+            Span::styled(" ◷ ", self.theme.lavender),
+            Span::styled(stamp, self.theme.subtext1),
+        ]);
+        frame.render_widget(
+            Paragraph::new(line).alignment(Alignment::Right),
+            area,
         );
     }
 
