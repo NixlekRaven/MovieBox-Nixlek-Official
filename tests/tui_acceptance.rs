@@ -1038,7 +1038,8 @@ async fn test_ctrl_p_scoped_strictly_to_streaming_mode() {
 }
 #[tokio::test]
 async fn test_tui_layout_truncation_and_bounds() {
-    let sizes = [(50, 14), (60, 18), (80, 24), (120, 30)];
+    // The clock bar consumes one row; 15 rows leaves the 14-row minimum content area.
+    let sizes = [(50, 15), (60, 18), (80, 24), (120, 30)];
     let mut app = App::new();
 
     for (w, h) in sizes {
