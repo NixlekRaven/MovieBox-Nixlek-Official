@@ -83,7 +83,11 @@ pub async fn download_file_with_progress(
                         let message = match total_bytes.filter(|total| *total > 0) {
                             Some(total) => format!(
                                 "Downloading {label}: {}% ({downloaded}/{total} bytes)",
-                                downloaded.saturating_mul(100).checked_div(total).unwrap_or(0).min(100)
+                                downloaded
+                                    .saturating_mul(100)
+                                    .checked_div(total)
+                                    .unwrap_or(0)
+                                    .min(100)
                             ),
                             None => format!("Downloading {label}: {downloaded} bytes"),
                         };
