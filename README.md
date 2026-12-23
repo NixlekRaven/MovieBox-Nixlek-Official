@@ -15,29 +15,79 @@
 
 ## ✨ What's New in v0.1.39
 <blockquote>
-<strong>Major update from v0.1.38</strong> — a refreshed interface, more capable downloads, improved artwork handling, and a more polished terminal experience.
+<strong>What's changed since v0.1.38</strong> — this update brings a broad terminal-UI refresh, improved provider/search/poster handling, a more complete download manager, a redesigned startup experience, and substantial reliability and security hardening.
 
-### Interface & experience
-- **New six-second NIXLEK intro:** animated brand sequence rendered inside the terminal, centred horizontally and vertically.
-- **Live date and time:** persistent local clock in the terminal's bottom bar, refreshed every second.
-- **Refined UI:** clearer provider identity, improved search and details layouts, responsive sizing, and more consistent keyboard/mouse navigation.
-- **Better posters:** improved provider-specific artwork parsing, poster loading, cache handling, and safe fallbacks when artwork is unavailable.
+### 🎨 Interface, navigation & startup
+- **New six-second NIXLEK startup intro:** a built-in, animated brand sequence with a boot-status progression, rendered directly in the terminal on every supported platform.
+- **Centred intro layout:** the animation is positioned horizontally and vertically using the current terminal dimensions and adapts to the available viewport.
+- **No external intro video:** the startup animation does not require VLC, MPV, a video file, a network connection, or a separate window.
+- **Full-terminal presentation:** the app uses the terminal alternate screen and renders across the available terminal viewport; the host terminal window remains under the user's control.
+- **Persistent live clock:** local date and time stay visible in the bottom bar and refresh every second.
+- **Responsive home/catalogue layout:** result columns adapt to terminal width, with layout handling for narrow, resized, and very small terminals.
+- **Refined home, search and details screens:** clearer information hierarchy, improved spacing, responsive panes, and better synopsis placement.
+- **Provider-specific visual identity:** distinct provider accents and glyphs for MovieBox, 4KHDHub, BDIX CircleFTP, BDIX DhakaFlix, Stremio Add-ons, and DramaChi, with readable ASCII alternatives for basic terminals.
+- **Improved poster placeholders:** animated loading states show that artwork is being fetched; fallback placeholders use the title's initials and provider identity when artwork is unavailable.
+- **Better keyboard and mouse interaction:** more consistent controls across screens, clickable download actions, and safer handling of active text-entry fields and popups.
+- **More useful help and controls documentation:** updated shortcuts include pause, resume, and the Network Monitor.
 
-### Downloads
-- **Choose a save location:** destination prompt and path validation before a download starts.
-- **Pause and resume:** retain partial data for resumable downloads.
-- **Cancel safely:** preserve partial progress when cancelling.
-- **Improved download panel:** progress, downloaded/remaining size, speed, queue state, and compact ETA formatting (for example, `1h 12m 8s` or `42s`).
+### 🔎 Search, catalogue & provider improvements
+- **Provider-aware result identity:** results with matching IDs or titles from different providers remain separate instead of overwriting or incorrectly deduplicating one another.
+- **Smarter result enrichment:** later homepage pages can fill missing posters and release years without replacing already-known titles or useful metadata.
+- **Provider-scoped browse metrics:** rating, trending, and popularity data are kept separate for each provider.
+- **Improved search previews:** matching preview metadata can supply missing synopsis/details without mixing results from different providers.
+- **More reliable artwork discovery:** search posters are validated before being cached; when a search poster is missing or unusable, the app can try the canonical artwork from the details response.
+- **4KHDHub poster parsing:** lazy-loaded image attributes and `srcset` candidates are checked in order; empty, placeholder, data, and unsafe URLs are skipped in favour of valid artwork.
+- **BDIX CircleFTP poster URLs:** relative and absolute poster paths are normalized, while empty and non-HTTP(S) URLs are rejected.
+- **BDIX DhakaFlix artwork lookup:** details can retrieve poster images from the provider's folder-items endpoint, recognizing common image formats while ignoring video files.
+- **Safer poster downloads:** interrupted or truncated image responses are rejected rather than decoded or cached as if they were complete.
+- **Provider-aware title cleanup:** MovieBox-specific tags are cleaned only for MovieBox results; other providers retain legitimate title suffixes and director's/extended-cut parentheses in details and download filenames.
 
-### Reliability & security
-- **Hardened updater:** safer download/redirect validation, bounded metadata and archive handling, checksum verification, and safer replacement/recovery behavior.
-- **Safer local caches:** size limits and durable replacement handling for typed data and poster images.
-- **More resilient transfers:** stricter resumed-download range validation and bounded subtitle transfers.
-- **Network-monitor improvements:** more reliable live network telemetry after interface-counter read failures.
+### ⬇️ Downloads & subtitles
+- **Choose the destination before downloading:** the download flow prompts for a save folder before starting an episode or season download.
+- **Destination validation:** paths support home-directory expansion and spaces, are checked before use, and invalid folders can be corrected without silently starting a download.
+- **Safer destination boundaries:** paths that escape the configured download root through parent segments or existing symlinks are rejected.
+- **Pause and resume controls:** press `p` to pause and `r` to resume; partial data is retained for resumable transfers.
+- **Season-queue recovery:** an interrupted episode is returned to the front of the queue when resuming, rather than being lost behind later episodes.
+- **Separate cancel behaviour:** press `x` to cancel; partial download data is preserved, and cancellation is distinct from pausing.
+- **Mouse download controls:** the download panel provides pause/resume and cancel hit areas, with guards against clicks during state transitions.
+- **More informative progress panel:** displays progress, downloaded and remaining size, transfer speed, ETA, and queue state when available.
+- **Compact ETA formatting:** days, hours, minutes, and seconds use only the necessary `d`, `h`, `m`, and `s` units (for example, `1d 2h 8m`, `1h 12m 8s`, or `42s`).
+- **Better compact-terminal priorities:** speed and ETA remain prioritised when the terminal is too narrow to show every metric.
+- **Safer replacement of existing downloads:** a completed file is backed up while a replacement is installed and restored if installation fails.
+- **Stricter download validation:** resumed and segmented transfers validate the full HTTP Content-Range values and reject impossible, truncated, inverted, or over-wide ranges.
+- **Chunk-size protection:** regular and segmented downloads reject chunks that exceed the remaining expected size before writing invalid data.
+- **More dependable segmented progress:** progress batches are retained when the receiver is temporarily back-pressured, and valid partial data is flushed and synced before a transfer error is returned.
+- **Safer filenames:** Windows reserved device names—including extended device-name variants—are handled when generating download filenames.
+- **Bounded resume metadata:** oversized or corrupt resume sidecars are discarded rather than read without a size limit.
+- **Bounded subtitle transfers:** subtitle downloads have a 20 MiB maximum, an 8-second per-read timeout, and a 30-second overall deadline; empty or interrupted responses are rejected.
+
+### 🌐 Network monitor & automatic updates
+- **Live Network Monitor:** open it with `n`; view connection status, TCP latency, local adapter information, and live upload/download traffic where supported.
+- **More reliable telemetry:** a failed interface-counter read resets the sampling baseline instead of producing a misleading bandwidth spike when readings recover.
+- **Faster update checks:** automatic update checks run on application startup when enabled, rather than waiting for an hourly check window.
+- **Hardened update source validation:** updater requests are restricted to trusted GitHub release hosts; redirect destinations are checked before following them and redirect chains are limited.
+- **Bounded update downloads:** release metadata, checksum manifests, archives, extracted binaries, and diagnostic error responses have explicit size limits.
+- **Checksum verification:** downloaded release assets are verified against their SHA-256 checksums before installation.
+- **Safer archive extraction:** archive paths are checked against traversal, only the expected binary is extracted, and extracted file size is capped.
+- **Safer self-update replacement:** staging, backup, rollback, and recovery handling protect the existing executable; a pre-existing recovery backup is never silently overwritten.
+- **Safer Windows updater helper:** installation paths are escaped for batch execution and the helper is launched from a fixed working directory.
+- **More robust version comparison:** semantic versions and supported numeric `custom-build-N` tags are compared correctly; malformed version strings are not treated as newer releases.
+
+### 🧰 Cache, reliability & platform improvements
+- **Provider-isolated poster caches:** identical content IDs from different providers no longer share or overwrite each other's artwork.
+- **Cache size limits:** typed cache files are capped at 64 MiB and poster image cache files at 5 MiB, with limits enforced during reads as well as from file metadata.
+- **Durable cache replacement:** cache writes use synced temporary files and preserve/restore the previous file if replacement fails.
+- **Safer cache cleanup:** oversized, expired, or unreadable cache entries are discarded instead of causing unbounded reads or invalid image decoding.
+- **Improved playback preflight:** 4KHDHub error responses are read only up to a small prefix, avoiding accidental buffering of a full media response when a mirror ignores range requests.
+- **Terminal recovery:** the terminal restoration/panic-recovery path is installed before the startup intro so the terminal can be restored if startup fails.
+- **Termux installer reliability:** the Android/Termux installer uses the GitHub latest-release redirect rather than relying on the Releases API endpoint that can return rate-limit/403 errors.
+- **Cross-platform release builds:** CI builds and checks Windows x64, macOS Intel, macOS Apple Silicon, and Android/Termux ARM64; Windows and both macOS architecture executables are uploaded as workflow artifacts for testing.
+- **Expanded regression coverage:** new tests cover provider-scoped result/poster identity, artwork URL parsing and fallbacks, responsive layouts, download path validation and controls, transfer limits/range validation, cache replacement, updater security, and intro/clock/ETA behaviour.
 
 </blockquote>
 
-> **Release note:** This section describes the changes planned for **v0.1.39** compared with **v0.1.38**. The v0.1.39 release is not published yet.
+> **Release note:** This is the consolidated change list for the work since **v0.1.38**, prepared for **v0.1.39**. Platform builds and automated checks are tracked separately from device-level manual verification. The v0.1.39 release is not published yet.
+
 
 ## Features
 
