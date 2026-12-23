@@ -15,7 +15,7 @@
 
 ## ✨ What's New in v0.1.39
 
-<blockquote>
+**What's changed since v0.1.38** — this update brings a broad terminal-UI refresh, improved provider/search/poster handling, a more complete download manager, a redesigned startup experience, and substantial reliability and security hardening.
 
 <!-- GitHub supports these collapsible category panels natively. -->
 <details>
