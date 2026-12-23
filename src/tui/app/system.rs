@@ -26,6 +26,14 @@ impl App {
                         && self.state.input_mode == crate::tui::state::InputMode::Editing
                         && self.state.tick_count % 4 == 0);
                 self.state.tick_count = self.state.tick_count.wrapping_add(1);
+                let current_second = std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .unwrap_or_default()
+                    .as_secs();
+                if current_second != self.last_clock_second {
+                    self.last_clock_second = current_second;
+                    needs_redraw = true;
+                }
                 if !self.state.notifications.is_empty() {
                     needs_redraw = true;
                     self.state.expire_notifications();
