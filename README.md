@@ -33,7 +33,6 @@
 - **Better keyboard and mouse interaction:** more consistent controls across screens, clickable download actions, and safer handling of active text-entry fields and popups.
 - **More useful help and controls documentation:** updated shortcuts include pause, resume, and the Network Monitor.
 
-
 </details>
 
 <details>
@@ -49,7 +48,6 @@
 - **BDIX DhakaFlix artwork lookup:** details can retrieve poster images from the provider's folder-items endpoint, recognizing common image formats while ignoring video files.
 - **Safer poster downloads:** interrupted or truncated image responses are rejected rather than decoded or cached as if they were complete.
 - **Provider-aware title cleanup:** MovieBox-specific tags are cleaned only for MovieBox results; other providers retain legitimate title suffixes and director's/extended-cut parentheses in details and download filenames.
-
 
 </details>
 
@@ -74,7 +72,6 @@
 - **Bounded resume metadata:** oversized or corrupt resume sidecars are discarded rather than read without a size limit.
 - **Bounded subtitle transfers:** subtitle downloads have a 20 MiB maximum, an 8-second per-read timeout, and a 30-second overall deadline; empty or interrupted responses are rejected.
 
-
 </details>
 
 <details>
@@ -91,7 +88,6 @@
 - **Safer Windows updater helper:** installation paths are escaped for batch execution and the helper is launched from a fixed working directory.
 - **More robust version comparison:** semantic versions and supported numeric `custom-build-N` tags are compared correctly; malformed version strings are not treated as newer releases.
 
-
 </details>
 
 <details>
@@ -107,11 +103,9 @@
 - **Cross-platform release builds:** CI builds and checks Windows x64, macOS Intel, macOS Apple Silicon, and Android/Termux ARM64; Windows and both macOS architecture executables are uploaded as workflow artifacts for testing.
 - **Expanded regression coverage:** new tests cover provider-scoped result/poster identity, artwork URL parsing and fallbacks, responsive layouts, download path validation and controls, transfer limits/range validation, cache replacement, updater security, and intro/clock/ETA behaviour.
 
-</blockquote>
+</details>
 
 > **Release note:** This is the consolidated change list for the work since **v0.1.38**, prepared for **v0.1.39**. Platform builds and automated checks are tracked separately from device-level manual verification. The v0.1.39 release is not published yet.
-
-
 
 </details>
 
