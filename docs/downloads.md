@@ -26,6 +26,7 @@ Upon completion, temporary sidecars are verified and renamed atomically to the t
 - Press **`r`** to resume a paused transfer. Interrupted season-queue episodes are returned to the front of the queue.
 - Press **`x`** to cancel the active or paused download. Cancellation preserves partial data on disk; it is distinct from pausing.
 - The Downloads panel reports progress, downloaded and remaining size, transfer speed, ETA, and queue state when available. In compact terminal widths, speed and ETA take priority so the most useful live metrics remain visible.
+- ETA values use compact day/hour/minute/second units and omit zero-value units (for example, `1h 12m 8s` or `42s`) so long transfers remain readable.
 - Downloads run in the background, so you can browse or search while transfers continue.
 
 ## Header Forwarding
