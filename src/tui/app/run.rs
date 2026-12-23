@@ -630,10 +630,7 @@ impl App {
         }
         spans.push(Span::styled(stamp, self.theme.subtext1));
         let line = Line::from(spans);
-        frame.render_widget(
-            Paragraph::new(line).alignment(Alignment::Right),
-            area,
-        );
+        frame.render_widget(Paragraph::new(line).alignment(Alignment::Right), area);
     }
 
     fn draw_network_monitor(&self, frame: &mut Frame, area: Rect) {
