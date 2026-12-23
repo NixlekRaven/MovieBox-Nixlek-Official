@@ -11,7 +11,7 @@ use crossterm::{
 };
 use unicode_width::UnicodeWidthChar;
 
-const INTRO_FRAMES: u32 = 30;
+const INTRO_FRAMES: u32 = 60;
 const INTRO_FRAME_DELAY: Duration = Duration::from_millis(100);
 
 fn border_line(width: usize, top: bool) -> String {
@@ -46,7 +46,7 @@ fn centered(line: &str, width: usize) -> String {
     )
 }
 
-/// Runs the three-second NIXLEK animation inside the current terminal.
+/// Runs the six-second NIXLEK animation centered in the current terminal.
 pub fn play() -> bool {
     let mut stdout = io::stdout();
     let (terminal_width, terminal_height) = terminal::size().unwrap_or((80, 24));
@@ -102,7 +102,7 @@ pub fn play() -> bool {
             }
         };
         let spinner = ["◒", "◐", "◓", "◑"][frame as usize % 4];
-        let status = match frame / 6 {
+        let status = match frame / 12 {
             0 => "IGNITING THE NIXLEK EXPERIENCE",
             1 => "CALIBRATING THE CINEMATIC INTERFACE",
             2 => "SYNCHRONIZING PROVIDER SYSTEMS",
@@ -195,9 +195,9 @@ mod tests {
     use unicode_width::UnicodeWidthStr;
 
     #[test]
-    fn intro_is_a_three_second_full_terminal_animation() {
-        assert_eq!(INTRO_FRAMES, 30);
-        assert_eq!(INTRO_FRAME_DELAY * INTRO_FRAMES, Duration::from_secs(3));
+    fn intro_is_a_six_second_centered_full_terminal_animation() {
+        assert_eq!(INTRO_FRAMES, 60);
+        assert_eq!(INTRO_FRAME_DELAY * INTRO_FRAMES, Duration::from_secs(6));
     }
 
     #[test]
