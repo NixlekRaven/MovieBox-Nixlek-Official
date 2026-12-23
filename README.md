@@ -102,6 +102,17 @@
 - **Network Monitor:** Local adapter traffic and connection latency on supported platforms.
 - **Privacy:** No telemetry or analytics.
 
+
+## In-terminal updates
+
+- Open **Settings → Storage Info → Check for Updates** to check the latest stable GitHub release from inside MovieBox-Nixlek.
+- The checker compares the installed build version with the latest release tag and shows the release notes when a newer version is available.
+- Choose **Update Now** (press `U`) to download the matching package for the current operating system and architecture. The terminal displays live download progress.
+- The updater verifies the downloaded archive against the release's `SHA256SUMS`, extracts only the expected application binary, safely stages the replacement, and restarts MovieBox-Nixlek after a successful update.
+- Press `O` in the update prompt to open the GitHub release page, or `Esc` to dismiss it.
+- **Automatic Updates** can be enabled or disabled under **Settings → General**. When enabled, the app checks on startup and may install an available update when it is safe to do so.
+- Package-managed or protected installations (such as Homebrew, Scoop, Termux, Flatpak, Snap, or read-only install locations) show the appropriate manual upgrade instructions instead of replacing files managed by another installer.
+
 ## Requirements
 
 ### Windows
