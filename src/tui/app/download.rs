@@ -1312,15 +1312,14 @@ fn parse_eta_seconds(raw: &str) -> Option<f64> {
             .collect::<Result<Vec<_>, _>>()
             .ok()?;
         let seconds = match parts.as_slice() {
-            [minutes, seconds] if *seconds < 60 => minutes.checked_mul(60)?.checked_add(*seconds)?,
-            [hours, minutes, seconds] if *minutes < 60 && *seconds < 60 => {
-                hours.checked_mul(3_600)?
-                    .checked_add(minutes.checked_mul(60)?)?
-                    .checked_add(*seconds)?
+            [minutes, seconds] if *seconds < 60 => {
+                minutes.checked_mul(60)?.checked_add(*seconds)?
             }
-            [days, hours, minutes, seconds]
-                if *hours < 24 && *minutes < 60 && *seconds < 60 =>
-            {
+            [hours, minutes, seconds] if *minutes < 60 && *seconds < 60 => hours
+                .checked_mul(3_600)?
+                .checked_add(minutes.checked_mul(60)?)?
+                .checked_add(*seconds)?,
+            [days, hours, minutes, seconds] if *hours < 24 && *minutes < 60 && *seconds < 60 => {
                 days.checked_mul(86_400)?
                     .checked_add(hours.checked_mul(3_600)?)?
                     .checked_add(minutes.checked_mul(60)?)?
@@ -1371,7 +1370,8 @@ pub(crate) fn parse_ytdlp_progress(line: &str) -> Option<(f64, String)> {
             .copied()
             .unwrap_or("");
         if !size.is_empty() && !duration.is_empty() {
-            let formatted_duration = format_ytdlp_eta(duration).unwrap_or_else(|| duration.to_string());
+            let formatted_duration =
+                format_ytdlp_eta(duration).unwrap_or_else(|| duration.to_string());
             return Some((pct, format!("{size} in {formatted_duration}")));
         }
     }
