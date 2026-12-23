@@ -177,6 +177,7 @@ pub struct App {
     action_sender: mpsc::UnboundedSender<Action>,
     action_receiver: mpsc::UnboundedReceiver<Action>,
     request_tasks: RequestTaskHandles,
+    last_clock_second: u64,
 }
 
 impl Default for App {
@@ -280,6 +281,7 @@ impl App {
             action_sender,
             action_receiver,
             request_tasks: RequestTaskHandles::default(),
+            last_clock_second: 0,
         };
         if app.state.is_tv_mode {
             app.load_tv_playlists_from_config();
