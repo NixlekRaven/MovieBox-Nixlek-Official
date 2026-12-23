@@ -9,6 +9,15 @@ const MAX_ARCHIVE_BYTES: u64 = 256 * 1024 * 1024;
 const MAX_CHECKSUMS_BYTES: usize = 1024 * 1024;
 
 pub async fn download_file(url: &str, destination: &Path) -> Result<(), String> {
+    download_file_with_progress(url, destination, None, "update archive").await
+}
+
+pub async fn download_file_with_progress(
+    url: &str,
+    destination: &Path,
+    progress_sender: Option<&tokio::sync::mpsc::UnboundedSender<String>>,
+    label: &str,
+) -> Result<(), String> {
     if !is_allowed_updater_url(url) {
         return Err("refusing updater download from an untrusted URL".to_string());
     }
@@ -61,6 +70,7 @@ pub async fn download_file(url: &str, destination: &Path) -> Result<(), String> 
             Err(e) => return Err(format!("failed to create temp download file: {e}")),
         };
 
+        let total_bytes = resp.content_length();
         let mut stream = resp.bytes_stream();
         let mut downloaded = 0u64;
         let mut write_err = None;
@@ -69,6 +79,16 @@ pub async fn download_file(url: &str, destination: &Path) -> Result<(), String> 
             match chunk_res {
                 Ok(chunk) => {
                     downloaded = downloaded.saturating_add(chunk.len() as u64);
+                    if let Some(sender) = progress_sender {
+                        let message = match total_bytes.filter(|total| *total > 0) {
+                            Some(total) => format!(
+                                "Downloading {label}: {}% ({downloaded}/{total} bytes)",
+                                downloaded.saturating_mul(100).checked_div(total).unwrap_or(0).min(100)
+                            ),
+                            None => format!("Downloading {label}: {downloaded} bytes"),
+                        };
+                        let _ = sender.send(message);
+                    }
                     if downloaded > MAX_ARCHIVE_BYTES {
                         write_err = Some(format!(
                             "updater archive exceeds the {} MiB safety limit",
