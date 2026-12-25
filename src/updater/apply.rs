@@ -177,6 +177,7 @@ pub fn stale_update_artifacts(current_exe: &Path) -> Vec<PathBuf> {
         current_exe.with_file_name(STAGED_BINARY_FILENAME),
         current_exe.with_file_name(HELPER_SCRIPT_FILENAME),
         current_exe.with_extension("old"),
+        current_exe.with_extension("started"),
     ]
 }
 
@@ -184,6 +185,24 @@ pub fn cleanup_stale_update_artifacts(current_exe: &Path) {
     for path in stale_update_artifacts(current_exe) {
         let _ = std::fs::remove_file(path);
     }
+}
+
+/// Mark the first successful TUI draw after an update and release its backup.
+pub fn confirm_update_startup(current_exe: &Path) {
+    let backup_path = current_exe.with_extension("old");
+    if !backup_path.exists() {
+        return;
+    }
+
+    #[cfg(windows)]
+    {
+        let marker_path = current_exe.with_extension("started");
+        if std::fs::write(&marker_path, b"started").is_err() {
+            return;
+        }
+    }
+
+    let _ = std::fs::remove_file(backup_path);
 }
 
 fn replace_binary_with_backup(staged_path: &Path, current_exe: &Path) -> Result<(), String> {
@@ -285,7 +304,9 @@ fn powershell_single_quoted_path(path: &Path) -> String {
 
 fn render_helper_script(staged_path: &Path, current_exe: &Path, pid: u32) -> String {
     let backup_path = current_exe.with_extension("old");
+    let marker_path = current_exe.with_extension("started");
     let powershell_current_exe = powershell_single_quoted_path(current_exe);
+    let powershell_marker_path = powershell_single_quoted_path(&marker_path);
     let current_exe = batch_path(current_exe);
     let staged_path = batch_path(staged_path);
     let backup_path = batch_path(&backup_path);
@@ -336,13 +357,16 @@ fn render_helper_script(staged_path: &Path, current_exe: &Path, pid: u32) -> Str
         r#"    if exist "%~f0" del /f /q "%~f0""#.to_string(),
         "    exit /b 1".to_string(),
         ")".to_string(),
-        // Start the new app and keep the recovery copy until it has remained
-        // alive beyond its six-second intro and terminal initialization.
+        // Wait for the new app to complete its first successful TUI draw.
+        // If startup never reaches that point, terminate it and restore the backup.
+        format!(r#"if exist "{}" del /f /q "{}""#, marker_path, marker_path),
         format!(
-            r#"powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "try {{ $p = Start-Process -FilePath '{}' -PassThru -ErrorAction Stop; Start-Sleep -Seconds 8; if (Get-Process -Id $p.Id -ErrorAction SilentlyContinue) {{ exit 0 }} else {{ exit 1 }} }} catch {{ exit 1 }}""#,
-            powershell_current_exe
+            r#"powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "try {{ $p = Start-Process -FilePath '{}' -PassThru -ErrorAction Stop; $marker = '{}'; for ($i = 0; $i -lt 300; $i++) {{ if (Test-Path -LiteralPath $marker) {{ exit 0 }}; if (-not (Get-Process -Id $p.Id -ErrorAction SilentlyContinue)) {{ exit 1 }}; Start-Sleep -Milliseconds 100 }}; Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue; exit 1 }} catch {{ exit 1 }}""#,
+            powershell_current_exe,
+            powershell_marker_path
         ),
         "if errorlevel 1 goto rollback".to_string(),
+        format!(r#"if exist "{}" del /f /q "{}""#, marker_path, marker_path),
         format!(r#"if exist "{}" del /f /q "{}""#, backup_path, backup_path),
         r#"del "%~f0""#.to_string(),
         "exit /b 0".to_string(),
@@ -449,7 +473,7 @@ mod tests {
     fn stale_artifacts_cover_staging_and_helper() {
         let exe = Path::new("C:/App/moviebox-nixlek.exe");
         let paths = stale_update_artifacts(exe);
-        assert_eq!(paths.len(), 3);
+        assert_eq!(paths.len(), 4);
         assert!(
             paths[0]
                 .to_string_lossy()
@@ -461,6 +485,7 @@ mod tests {
                 .contains("moviebox_update_helper.bat")
         );
         assert_eq!(paths[2], exe.with_extension("old"));
+        assert_eq!(paths[3], exe.with_extension("started"));
     }
 
     #[test]
@@ -511,7 +536,8 @@ mod tests {
         let launch = script.find("Start-Process -FilePath 'C:\\App\\moviebox-nixlek.exe'").unwrap();
         let backup_delete = script.find("del /f /q \"C:\\App\\moviebox-nixlek.old\"").unwrap();
         assert!(backup_delete > launch, "backup must only be deleted after startup verification");
-        assert!(script[launch..].contains("Start-Sleep -Seconds 8"));
+        assert!(script[launch..].contains("Start-Sleep -Milliseconds 100"));
+        assert!(script[launch..].contains("Test-Path -LiteralPath $marker"));
         assert!(script[launch..].contains(":rollback"));
         assert!(script.contains("if errorlevel 1 goto rollback"));
         assert_eq!(*lines.last().expect("non-empty"), "del \"%~f0\"");
