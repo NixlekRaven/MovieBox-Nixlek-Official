@@ -686,7 +686,8 @@ mod tests {
         std::fs::write(&helper, render_helper_script(staged, current, u32::MAX)).unwrap();
         let status = Command::new("cmd.exe")
             .current_dir(dir)
-            .args(["/D", "/C", "call", HELPER_SCRIPT_FILENAME])
+            .args(["/D", "/C"])
+            .arg(&helper)
             .status()
             .expect("execute Windows updater helper");
         assert!(status.success(), "helper exited with {status:?}");
