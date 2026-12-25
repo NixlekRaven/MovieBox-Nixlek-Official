@@ -6,12 +6,16 @@
 
 [![Windows](https://img.shields.io/badge/platform-Windows%2010%2F11-0078D4?logo=windows)](#requirements)
 [![macOS](https://img.shields.io/badge/platform-macOS-000000?logo=apple)](#macos)
-[![Android](https://img.shields.io/badge/platform-Android%20Termux-3DDC84?logo=android&logoColor=white)](#android-termux)
+[![Android support paused](https://img.shields.io/badge/Android%20support-temporarily%20paused-red?logo=android&logoColor=white)](#android-termux)
 [![License](https://img.shields.io/badge/license-MIT%2FApache--2.0-blue.svg)](#license)
 
 **Windows, macOS, and Android Termux builds by Nixlek.**
 
 </div>
+
+> [!CAUTION]
+> ## ⚠️ Android / Termux support is temporarily paused
+> **Android support is currently unavailable while maintenance is underway.** Do not treat the legacy Termux installation steps below as a supported installation path. We will update this notice when Android support returns. Windows and macOS remain the supported platforms during this pause.
 
 ## ✨ What's New in v0.1.41
 
@@ -62,7 +66,10 @@
 - Terminal.app or iTerm2.
 - VLC Media Player: install with 'brew install --cask vlc' (Homebrew required), or download it from [VideoLAN](https://www.videolan.org/vlc/).
 
-### Android / Termux
+### ⚠️ Android / Termux — Temporarily Paused
+
+> [!WARNING]
+> Android / Termux support is temporarily paused. The requirements and legacy instructions below are retained for reference only and are not a supported installation or troubleshooting path during this pause.
 
 - Android 7.0 or later on a **64-bit ARM device (ARM64 / aarch64)**. 32-bit ARM and x86 Android devices are not supported by the prebuilt release.
 - Install Termux from the [official Termux GitHub project](https://github.com/termux/termux-app) or its F-Droid distribution. Avoid outdated or unofficial builds, and install Termux plugins from the same source as the main app.
@@ -83,7 +90,10 @@ irm https://raw.githubusercontent.com/NixlekRaven/MovieBox-Nixlek-Official/main/
 
 The installer downloads the latest Windows release, verifies its SHA-256 checksum, installs the executable under your user profile, and can add the install folder to your user PATH.
 
-### Android / Termux
+### ⚠️ Android / Termux (temporarily paused)
+
+> [!CAUTION]
+> **Do not use these legacy installation steps while Android support is paused.** They are kept here for existing users' reference only. No Android support or update compatibility is guaranteed until the pause is lifted.
 
 1. Install and open Termux from the official source noted above. Then update packages and install the required tools:
 
