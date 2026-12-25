@@ -51,9 +51,8 @@ fn purge_stale_subtitles() {
 }
 
 fn purge_stale_update_artifacts() {
-    // Reaching this point means the replacement executable has started, parsed
-    // its arguments, played the intro, and initialized the terminal. Only now
-    // is it safe to discard the previous executable's recovery copy.
+    // Remove any leftover updater files after a normal application shutdown.
+    // The recovery backup is normally released after the first successful TUI draw.
     if let Ok(current_exe) = std::env::current_exe() {
         moviebox_tui::updater::apply::cleanup_stale_update_artifacts(&current_exe);
     }
