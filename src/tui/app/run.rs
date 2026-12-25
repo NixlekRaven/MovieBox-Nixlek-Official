@@ -625,20 +625,15 @@ impl App {
         let left_width = clock_x.saturating_sub(area.x);
 
         if left_width >= 8 {
-            let isp_name = self
-                .state
-                .network_snapshot
-                .isp_name
-                .as_deref()
-                .unwrap_or(if self.state.network_snapshot.checked {
+            let isp_name = self.state.network_snapshot.isp_name.as_deref().unwrap_or(
+                if self.state.network_snapshot.checked {
                     "Unavailable"
                 } else {
                     "Checking..."
-                });
-            let label = crate::tui::text::truncate_width(
-                &format!(" ISP: {isp_name}"),
-                left_width as usize,
+                },
             );
+            let label =
+                crate::tui::text::truncate_width(&format!(" ISP: {isp_name}"), left_width as usize);
             let isp_area = Rect {
                 x: area.x,
                 y: area.y,
@@ -646,8 +641,7 @@ impl App {
                 height: area.height,
             };
             frame.render_widget(
-                Paragraph::new(Span::styled(label, self.theme.subtext1))
-                    .alignment(Alignment::Left),
+                Paragraph::new(Span::styled(label, self.theme.subtext1)).alignment(Alignment::Left),
                 isp_area,
             );
         }
