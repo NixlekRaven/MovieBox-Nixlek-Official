@@ -170,8 +170,14 @@ mod tests {
             mac_arm64.download_url,
             "https://github.com/NixlekRaven/MovieBox-Nixlek-Official/releases/download/v0.1.16/MovieBox-Nixlek_macOS_arm64.tar.gz"
         );
-        assert_eq!(TargetPlatform::MacosX64.expected_binary_name(), "moviebox-nixlek");
-        assert_eq!(TargetPlatform::MacosArm64.expected_binary_name(), "moviebox-nixlek");
+        assert_eq!(
+            TargetPlatform::MacosX64.expected_binary_name(),
+            "moviebox-nixlek"
+        );
+        assert_eq!(
+            TargetPlatform::MacosArm64.expected_binary_name(),
+            "moviebox-nixlek"
+        );
 
         let checksum = empty_assets_release
             .find_checksum_asset()
