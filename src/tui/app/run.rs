@@ -138,7 +138,7 @@ impl App {
             }
             if self.state.dirty || !update_startup_confirmed {
                 match terminal.draw(|frame| self.draw(frame)) {
-                    Ok(()) => {
+                    Ok(_) => {
                         if !update_startup_confirmed {
                             if let Ok(current_exe) = std::env::current_exe() {
                                 crate::updater::apply::confirm_update_startup(&current_exe);
