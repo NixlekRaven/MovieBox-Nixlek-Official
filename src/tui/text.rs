@@ -483,21 +483,9 @@ pub fn format_subtitle_label(name: &str) -> String {
 
 pub use crate::providers::models::{clean_stream_text, strip_emojis};
 
-pub const CTRL_S_STR: &str = if cfg!(target_os = "macos") {
-    "^S"
-} else {
-    "Ctrl+S"
-};
-pub const CTRL_T_STR: &str = if cfg!(target_os = "macos") {
-    "^T"
-} else {
-    "Ctrl+T"
-};
-pub const CTRL_P_STR: &str = if cfg!(target_os = "macos") {
-    "^P"
-} else {
-    "Ctrl+P"
-};
+pub const CTRL_S_STR: &str = "Ctrl+S";
+pub const CTRL_T_STR: &str = "Ctrl+T";
+pub const CTRL_P_STR: &str = "Ctrl+P";
 
 pub fn wrap_text(text: &str, max_width: usize) -> Vec<String> {
     if max_width == 0 {
