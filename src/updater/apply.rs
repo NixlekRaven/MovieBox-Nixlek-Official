@@ -285,6 +285,7 @@ fn powershell_single_quoted_path(path: &Path) -> String {
 
 fn render_helper_script(staged_path: &Path, current_exe: &Path, pid: u32) -> String {
     let backup_path = current_exe.with_extension("old");
+    let powershell_current_exe = powershell_single_quoted_path(current_exe);
     let current_exe = batch_path(current_exe);
     let staged_path = batch_path(staged_path);
     let backup_path = batch_path(&backup_path);
@@ -339,7 +340,7 @@ fn render_helper_script(staged_path: &Path, current_exe: &Path, pid: u32) -> Str
         // alive beyond its six-second intro and terminal initialization.
         format!(
             r#"powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "try {{ $p = Start-Process -FilePath '{}' -PassThru -ErrorAction Stop; Start-Sleep -Seconds 8; if (Get-Process -Id $p.Id -ErrorAction SilentlyContinue) {{ exit 0 }} else {{ exit 1 }} }} catch {{ exit 1 }}""#,
-            powershell_single_quoted_path(Path::new(&current_exe))
+            powershell_current_exe
         ),
         "if errorlevel 1 goto rollback".to_string(),
         format!(r#"if exist "{}" del /f /q "{}""#, backup_path, backup_path),
