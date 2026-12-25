@@ -797,6 +797,10 @@ impl App {
                     self.theme.muted,
                 )),
                 Line::from(Span::styled(
+                    "ISP lookup: ipwho.is · 10m refresh",
+                    self.theme.muted,
+                )),
+                Line::from(Span::styled(
                     "No speed tests · N / Esc to close",
                     self.theme.muted,
                 )),
