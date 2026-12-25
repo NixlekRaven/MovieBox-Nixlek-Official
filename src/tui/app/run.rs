@@ -760,7 +760,6 @@ impl App {
                     self.theme.text,
                 ),
             ]),
-            Line::from(""),
             Line::from(Span::styled(
                 "LIVE ACTIVITY",
                 self.theme
@@ -771,8 +770,8 @@ impl App {
         let chunks = Layout::default()
             .direction(Direction::Vertical)
             .constraints([
-                Constraint::Length(8),
-                Constraint::Length(3),
+                Constraint::Length(7),
+                Constraint::Length(2),
                 Constraint::Min(1),
             ])
             .split(inner);
