@@ -698,22 +698,26 @@ mod tests {
         let temp = tempfile::tempdir().unwrap();
         let current = temp.path().join("moviebox-nixlek.exe");
         let staged = temp.path().join(".moviebox_update_staged.exe");
-        let marker = temp.path().join("child-started.marker");
-        let marker_literal = format!("{:?}", marker.to_string_lossy());
+        let child_marker = temp.path().join("child-started.marker");
+        let startup_marker = current.with_extension("started");
+        let child_marker_literal = format!("{:?}", child_marker.to_string_lossy());
+        let startup_marker_literal = format!("{:?}", startup_marker.to_string_lossy());
         let fixture = compile_windows_fixture(
             temp.path(),
             "replacement-success",
-            &format!("fn main() {{ std::fs::write({marker_literal}, b\\"started\\").unwrap(); }}"),
+            &format!(
+                r#"fn main() {{ std::fs::write({child_marker_literal}, b"launched").unwrap(); std::fs::write({startup_marker_literal}, b"started").unwrap(); }}"#
+            ),
         );
         std::fs::write(&current, b"previous-version").unwrap();
         std::fs::copy(fixture, &staged).unwrap();
 
         run_windows_helper(temp.path(), &staged, &current);
 
-        assert_eq!(std::fs::read(&marker).unwrap(), b"started");
+        assert_eq!(std::fs::read(&child_marker).unwrap(), b"launched");
         assert!(current.exists());
         assert!(!current.with_extension("old").exists());
-        assert!(!current.with_extension("started").exists());
+        assert!(!startup_marker.exists());
     }
 
     #[cfg(windows)]
