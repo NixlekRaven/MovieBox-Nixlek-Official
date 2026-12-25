@@ -688,9 +688,9 @@ mod tests {
         let status = Command::new("cmd.exe")
             .current_dir(dir)
             .args(["/D", "/C"])
-            // cmd.exe parses the /C tail using its own quoting rules. Bypass
-            // Rust's Windows argument quoting so embedded quotes reach cmd intact.
-            .raw_arg(format!(r#" call "{}""#, helper.display()))
+            // cmd.exe strips the outer quote pair after /C; the inner pair
+            // keeps the complete batch path together, including spaces.
+            .raw_arg(format!("\"\"{}\"\"", helper.display()))
             .status()
             .expect("execute Windows updater helper");
         assert!(status.success(), "helper exited with {status:?}");
