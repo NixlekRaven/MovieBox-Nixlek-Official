@@ -632,8 +632,8 @@ impl App {
                     "Checking..."
                 },
             );
-            let label =
-                crate::tui::text::truncate_width(&format!(" ISP: {isp_name}"), left_width as usize);
+            let label_text = format!(" ISP: {isp_name}");
+            let label = crate::tui::text::truncate_width(&label_text, left_width as usize);
             let isp_area = Rect {
                 x: area.x,
                 y: area.y,
