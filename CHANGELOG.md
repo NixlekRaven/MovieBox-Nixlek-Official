@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.1.41] - 2026-12-25
+
+### Fixed
+- Fixed macOS self-updater asset selection for Apple Silicon (ARM64) and Intel (x86_64), matching the published release archive names.
+- Fixed macOS updater extraction to expect the actual `moviebox-nixlek` executable.
+- Added regression tests for macOS architecture detection, release asset matching, fallback asset URLs, and executable naming.
+
+### Tested
+- Passed cross-platform CI on Windows x64, macOS Intel, macOS Apple Silicon, and Android / Termux ARM64.
+
 ## [0.1.40] - 2026-12-25
 
 ### Added
