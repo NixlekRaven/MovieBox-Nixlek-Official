@@ -648,7 +648,6 @@ mod tests {
     fn failed_restart_can_restore_previous_binary() {
         let temp = tempfile::tempdir().unwrap();
         let current = temp.path().join("moviebox-nixlek");
-        let staged = temp.path().join(".moviebox_update_staged");
         let backup = current.with_extension("old");
         std::fs::write(&current, b"new-binary").unwrap();
         std::fs::write(&backup, b"old-binary").unwrap();
@@ -682,6 +681,8 @@ mod tests {
 
     #[cfg(windows)]
     fn run_windows_helper(dir: &Path, staged: &Path, current: &Path) {
+        use std::os::windows::process::CommandExt;
+
         let helper = current.with_file_name(HELPER_SCRIPT_FILENAME);
         std::fs::write(&helper, render_helper_script(staged, current, u32::MAX)).unwrap();
         let status = Command::new("cmd.exe")
