@@ -2025,6 +2025,7 @@ mod tests {
         app.state.show_network_monitor = true;
         app.state.network_snapshot = crate::tui::network::NetworkSnapshot {
             adapter: "A very long wireless network adapter name that would otherwise wrap".into(),
+            isp_name: None,
             received_bytes_per_sec: 1024 * 1024,
             sent_bytes_per_sec: 512 * 1024,
             latency_ms: Some(24),
