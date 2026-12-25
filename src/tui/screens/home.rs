@@ -20,10 +20,50 @@ use crate::tui::{
 use ratatui::{
     Frame,
     layout::{Alignment, Constraint, Direction, Layout, Margin, Rect},
-    style::{Modifier, Style},
+    style::{Color, Modifier, Style},
     text::{Line, Span},
     widgets::{Block, Borders, List, ListItem, ListState, Paragraph},
 };
+
+fn hue_color(hue: f32) -> Color {
+    let hue = hue.rem_euclid(360.0);
+    let chroma = 255.0_f32;
+    let x = chroma * (1.0 - ((hue / 60.0).rem_euclid(2.0) - 1.0).abs());
+    let (r, g, b) = match hue {
+        h if h < 60.0 => (chroma, x, 0.0),
+        h if h < 120.0 => (x, chroma, 0.0),
+        h if h < 180.0 => (0.0, chroma, x),
+        h if h < 240.0 => (0.0, x, chroma),
+        h if h < 300.0 => (x, 0.0, chroma),
+        _ => (chroma, 0.0, x),
+    };
+    Color::Rgb(r as u8, g as u8, b as u8)
+}
+
+fn developer_credit_line(theme: &Theme, modal_active: bool) -> Line<'static> {
+    let phase = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs()
+        .wrapping_mul(60) as f32;
+    let prefix_style = if modal_active {
+        theme.muted
+    } else {
+        theme.subtext1
+    }
+    .add_modifier(Modifier::BOLD);
+    let mut spans = vec![Span::styled("Developed by ", prefix_style)];
+    for (index, character) in "Nixlek".chars().enumerate() {
+        let color = hue_color(phase + index as f32 * 35.0);
+        spans.push(Span::styled(
+            character.to_string(),
+            Style::default()
+                .fg(color)
+                .add_modifier(Modifier::BOLD),
+        ));
+    }
+    Line::from(spans)
+}
 
 pub(super) fn provider_accent(
     provider: crate::providers::models::ProviderKind,
@@ -1652,15 +1692,8 @@ pub fn draw(frame: &mut Frame, area: Rect, state: &mut AppState, theme: &Theme) 
                 Constraint::Min(0),
             ])
             .split(vertical_chunks[rows.developer]);
-        let developer_credit = Paragraph::new("Developed by NIXLEK")
-            .alignment(Alignment::Center)
-            .style(if modal_active {
-                theme.muted
-            } else if !basic_terminal && (state.tick_count / 6) % 2 == 0 {
-                theme.accent.add_modifier(Modifier::BOLD)
-            } else {
-                theme.subtext1.add_modifier(Modifier::BOLD)
-            });
+        let developer_credit = Paragraph::new(developer_credit_line(theme, modal_active))
+            .alignment(Alignment::Center);
         frame.render_widget(developer_credit, developer_chunks[1]);
 
         let version = Paragraph::new(format!("v{}", env!("CARGO_PKG_VERSION")))
