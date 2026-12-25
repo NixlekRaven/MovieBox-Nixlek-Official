@@ -278,6 +278,11 @@ fn batch_path(path: &Path) -> String {
     path.to_string_lossy().replace('%', "%%")
 }
 
+fn powershell_single_quoted_path(path: &Path) -> String {
+    // PowerShell single-quoted strings escape apostrophes by doubling them.
+    batch_path(path).replace('\'', "''")
+}
+
 fn render_helper_script(staged_path: &Path, current_exe: &Path, pid: u32) -> String {
     let backup_path = current_exe.with_extension("old");
     let current_exe = batch_path(current_exe);
@@ -330,10 +335,14 @@ fn render_helper_script(staged_path: &Path, current_exe: &Path, pid: u32) -> Str
         r#"    if exist "%~f0" del /f /q "%~f0""#.to_string(),
         "    exit /b 1".to_string(),
         ")".to_string(),
-        // Keep the recovery copy until the new process reaches its startup
-        // cleanup. If process creation itself fails, restore the old binary.
-        format!(r#"start "" "{}""#, current_exe),
+        // Start the new app and keep the recovery copy until it has remained
+        // alive beyond its six-second intro and terminal initialization.
+        format!(
+            r#"powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "try {{ $p = Start-Process -FilePath '{}' -PassThru -ErrorAction Stop; Start-Sleep -Seconds 8; if (Get-Process -Id $p.Id -ErrorAction SilentlyContinue) {{ exit 0 }} else {{ exit 1 }} }} catch {{ exit 1 }}""#,
+            powershell_single_quoted_path(Path::new(&current_exe))
+        ),
         "if errorlevel 1 goto rollback".to_string(),
+        format!(r#"if exist "{}" del /f /q "{}""#, backup_path, backup_path),
         r#"del "%~f0""#.to_string(),
         "exit /b 0".to_string(),
         ":rollback".to_string(),
@@ -498,9 +507,10 @@ mod tests {
             r#"if exist "C:\App\moviebox-nixlek.old" move /y "C:\App\moviebox-nixlek.old" "C:\App\moviebox-nixlek.exe" >NUL"#
         ));
         assert!(!script.contains("del /f /q \"C:\\App\\update dir\\.moviebox_update_staged.exe\""));
-        let launch = script.find("start \"\" \"C:\\App\\moviebox-nixlek.exe\"").unwrap();
-        let backup_delete = script.find("del /f /q \"C:\\App\\moviebox-nixlek.old\"");
-        assert!(backup_delete.is_none(), "backup must survive until new app startup");
+        let launch = script.find("Start-Process -FilePath 'C:\\App\\moviebox-nixlek.exe'").unwrap();
+        let backup_delete = script.find("del /f /q \"C:\\App\\moviebox-nixlek.old\"").unwrap();
+        assert!(backup_delete > launch, "backup must only be deleted after startup verification");
+        assert!(script[launch..].contains("Start-Sleep -Seconds 8"));
         assert!(script[launch..].contains(":rollback"));
         assert!(script.contains("if errorlevel 1 goto rollback"));
         assert_eq!(*lines.last().expect("non-empty"), "del \"%~f0\"");
