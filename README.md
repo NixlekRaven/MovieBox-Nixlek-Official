@@ -9,7 +9,7 @@
 [![Android support paused](https://img.shields.io/badge/Android%20support-temporarily%20paused-red?logo=android&logoColor=white)](#android-termux)
 [![License](https://img.shields.io/badge/license-MIT%2FApache--2.0-blue.svg)](#license)
 
-**Windows, macOS, and Android Termux builds by Nixlek.**
+**Windows and macOS builds by Nixlek. Android / Termux support is temporarily paused.**
 
 </div>
 
