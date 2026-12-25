@@ -681,16 +681,13 @@ mod tests {
 
     #[cfg(windows)]
     fn run_windows_helper(dir: &Path, staged: &Path, current: &Path) {
-        use std::os::windows::process::CommandExt;
-
         let helper = current.with_file_name(HELPER_SCRIPT_FILENAME);
         std::fs::write(&helper, render_helper_script(staged, current, u32::MAX)).unwrap();
+        // Match the production launcher: run the fixed helper filename from
+        // its directory instead of passing an absolute path through cmd.exe.
         let status = Command::new("cmd.exe")
             .current_dir(dir)
-            .args(["/D", "/C"])
-            // cmd.exe strips the outer quote pair after /C; the inner pair
-            // keeps the complete batch path together, including spaces.
-            .raw_arg(format!("\"\"{}\"\"", helper.display()))
+            .args(["/C", "call moviebox_update_helper.bat"])
             .status()
             .expect("execute Windows updater helper");
         assert!(status.success(), "helper exited with {status:?}");
