@@ -13,31 +13,22 @@
 
 </div>
 
-## ✨ What's New in v0.1.40
+## ✨ What's New in v0.1.41
 
 <details>
-<summary><strong>View What's New in v0.1.40</strong></summary>
+<summary><strong>View What's New in v0.1.41</strong></summary>
 
-**A focused terminal polish update** with live ISP identification, refreshed date/time presentation, animated developer branding, and consistent macOS controls.
+**A critical updater compatibility fix** for macOS users.
 
-### 🌐 Live ISP identification
-- Displays the detected Internet Service Provider name in the terminal status bar.
-- Shows the ISP provider in the Network Monitor.
-- Refreshes the provider lookup every 10 minutes to avoid unnecessary requests.
-- Clearly identifies the lookup source in the Network Monitor.
+### 🍎 Fixed macOS automatic updates
+- Corrected update asset selection for **Apple Silicon (ARM64)** and **Intel (x86_64)** Macs.
+- Matched the updater to the actual macOS release archive names.
+- Corrected the executable name expected during archive extraction.
+- Added regression tests covering both macOS architectures and release asset matching.
 
-### 🕒 Updated date and time
-- Date now uses **DD-MM-YYYY** format.
-- Clock now uses **12-hour time** with **AM/PM**.
-
-### 🌈 Animated developer credit
-- The **Nixlek** part of “Developed by Nixlek” has a shifting RGB gradient.
-- The gradient changes continuously, approximately once per second.
-- “Developed by” remains static so the name receives the visual emphasis.
-
-### ⌨️ Consistent macOS controls
-- macOS navigation labels now use **Ctrl** instead of caret notation.
-- Shortcut labels are consistent across supported platforms.
+### 🧪 Cross-platform verification
+- Verified the updater fix through CI on macOS Intel and Apple Silicon.
+- Windows x64 and Android / Termux ARM64 CI jobs also passed.
 
 </details>
 
