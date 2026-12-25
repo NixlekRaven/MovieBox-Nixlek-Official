@@ -1004,12 +1004,40 @@ impl App {
                                 .update_target_exe
                                 .clone()
                                 .or_else(|| std::env::current_exe().ok());
-                            if let Some(exe_path) = exe_path {
-                                if let Err(e) = crate::updater::restart_process(&exe_path) {
-                                    log::error!("failed to restart process after update: {e}");
-                                }
+                            let restart_result = exe_path
+                                .as_deref()
+                                .ok_or_else(|| "could not resolve updated executable path".to_string())
+                                .and_then(crate::updater::restart_process);
+
+                            if let Err(restart_error) = restart_result {
+                                let recovery_result = exe_path
+                                    .as_deref()
+                                    .ok_or_else(|| "could not resolve executable for recovery".to_string())
+                                    .and_then(crate::updater::apply::rollback_after_failed_restart);
+
+                                let message = match recovery_result {
+                                    Ok(()) => format!(
+                                        "The update could not start ({restart_error}). The previous version has been restored; please try updating again later."
+                                    ),
+                                    Err(recovery_error) => format!(
+                                        "The update could not start ({restart_error}) and automatic recovery failed ({recovery_error}). Your recovery backup has been preserved."
+                                    ),
+                                };
+                                log::error!("{message}");
+                                let _ = crossterm::terminal::enable_raw_mode();
+                                let _ = crossterm::execute!(
+                                    std::io::stdout(),
+                                    crossterm::terminal::EnterAlternateScreen,
+                                    crossterm::event::EnableMouseCapture,
+                                    crossterm::cursor::Show
+                                );
+                                self.state.notify(NotificationKind::Error, "Update Restart Failed", message);
+                                self.state.dirty = true;
+                                return None;
                             }
                         }
+
+                        #[cfg(windows)]
                         std::process::exit(0);
                     }
                     Ok(crate::updater::SelfUpdateOutcome::RequiresManualUpgrade(msg)) => {
