@@ -136,7 +136,7 @@ impl App {
                 self.state.clear_terminal_before_draw = false;
                 self.state.dirty = true;
             }
-            if self.state.dirty {
+            if self.state.dirty || !update_startup_confirmed {
                 match terminal.draw(|frame| self.draw(frame)) {
                     Ok(()) => {
                         if !update_startup_confirmed {
