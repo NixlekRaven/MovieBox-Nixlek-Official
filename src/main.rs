@@ -51,11 +51,12 @@ fn purge_stale_subtitles() {
 }
 
 fn purge_stale_update_artifacts() {
-    tokio::task::spawn_blocking(|| {
-        if let Ok(current_exe) = std::env::current_exe() {
-            moviebox_tui::updater::apply::cleanup_stale_update_artifacts(&current_exe);
-        }
-    });
+    // Reaching this point means the replacement executable has started, parsed
+    // its arguments, played the intro, and initialized the terminal. Only now
+    // is it safe to discard the previous executable's recovery copy.
+    if let Ok(current_exe) = std::env::current_exe() {
+        moviebox_tui::updater::apply::cleanup_stale_update_artifacts(&current_exe);
+    }
 }
 
 impl Drop for TerminalGuard {
