@@ -81,13 +81,10 @@ impl NetworkMonitor {
 }
 
 async fn lookup_isp_name() -> Option<String> {
-    let response = tokio::time::timeout(
-        Duration::from_secs(4),
-        reqwest::get("https://ipwho.is/"),
-    )
-    .await
-    .ok()?
-    .ok()?;
+    let response = tokio::time::timeout(Duration::from_secs(4), reqwest::get("https://ipwho.is/"))
+        .await
+        .ok()?
+        .ok()?;
     if !response.status().is_success() {
         return None;
     }
@@ -272,10 +269,7 @@ mod tests {
     #[test]
     fn parses_isp_name_from_ip_lookup_response() {
         let body = br#"{"success":true,"connection":{"isp":"Example Fiber Ltd."}}"#;
-        assert_eq!(
-            parse_isp_name(body).as_deref(),
-            Some("Example Fiber Ltd.")
-        );
+        assert_eq!(parse_isp_name(body).as_deref(), Some("Example Fiber Ltd."));
     }
 
     #[test]
