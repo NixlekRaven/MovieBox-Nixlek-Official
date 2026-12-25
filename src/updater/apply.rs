@@ -659,4 +659,82 @@ mod tests {
         assert!(!backup.exists());
         assert!(!current.with_extension("failed").exists());
     }
+
+    #[cfg(windows)]
+    fn compile_windows_fixture(dir: &Path, name: &str, source: &str) -> PathBuf {
+        let source_path = dir.join(format!("{name}.rs"));
+        let executable_path = dir.join(format!("{name}.exe"));
+        std::fs::write(&source_path, source).unwrap();
+        let output = Command::new(std::env::var_os("RUSTC").unwrap_or_else(|| "rustc".into()))
+            .args(["--edition=2021"])
+            .arg(&source_path)
+            .arg("-o")
+            .arg(&executable_path)
+            .output()
+            .expect("launch rustc for updater fixture");
+        assert!(
+            output.status.success(),
+            "fixture compilation failed: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        executable_path
+    }
+
+    #[cfg(windows)]
+    fn run_windows_helper(dir: &Path, staged: &Path, current: &Path) {
+        let helper = current.with_file_name(HELPER_SCRIPT_FILENAME);
+        std::fs::write(&helper, render_helper_script(staged, current, u32::MAX)).unwrap();
+        let status = Command::new("cmd.exe")
+            .current_dir(dir)
+            .args(["/D", "/C", "call", HELPER_SCRIPT_FILENAME])
+            .status()
+            .expect("execute Windows updater helper");
+        assert!(status.success(), "helper exited with {status:?}");
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn windows_helper_waits_for_real_relaunch_then_removes_backup() {
+        let temp = tempfile::tempdir().unwrap();
+        let current = temp.path().join("moviebox-nixlek.exe");
+        let staged = temp.path().join(".moviebox_update_staged.exe");
+        let marker = temp.path().join("child-started.marker");
+        let marker_literal = format!("{:?}", marker.to_string_lossy());
+        let fixture = compile_windows_fixture(
+            temp.path(),
+            "replacement-success",
+            &format!("fn main() {{ std::fs::write({marker_literal}, b\\"started\\").unwrap(); }}"),
+        );
+        std::fs::write(&current, b"previous-version").unwrap();
+        std::fs::copy(fixture, &staged).unwrap();
+
+        run_windows_helper(temp.path(), &staged, &current);
+
+        assert_eq!(std::fs::read(&marker).unwrap(), b"started");
+        assert!(current.exists());
+        assert!(!current.with_extension("old").exists());
+        assert!(!current.with_extension("started").exists());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn windows_helper_restores_previous_binary_when_relaunch_fails() {
+        let temp = tempfile::tempdir().unwrap();
+        let current = temp.path().join("moviebox-nixlek.exe");
+        let staged = temp.path().join(".moviebox_update_staged.exe");
+        let fixture = compile_windows_fixture(
+            temp.path(),
+            "replacement-failure",
+            "fn main() { std::process::exit(17); }",
+        );
+        std::fs::write(&current, b"previous-version").unwrap();
+        std::fs::copy(fixture, &staged).unwrap();
+
+        run_windows_helper(temp.path(), &staged, &current);
+
+        assert_eq!(std::fs::read(&current).unwrap(), b"previous-version");
+        assert!(!current.with_extension("old").exists());
+        assert!(!current.with_extension("failed").exists());
+        assert!(!current.with_extension("started").exists());
+    }
 }
