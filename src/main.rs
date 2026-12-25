@@ -153,11 +153,14 @@ async fn main() -> std::io::Result<()> {
 
     moviebox_tui::cache::clean_old_cache_background();
     purge_stale_subtitles();
-    purge_stale_update_artifacts();
 
     let mut app = App::new();
     if let Err(err) = app.run(&mut terminal).await {
         log::error!("application error: {err}");
     }
+
+    // Keep the recovery executable throughout the app's lifetime. Reaching a
+    // normal shutdown is the confirmation that startup and the TUI both worked.
+    purge_stale_update_artifacts();
     Ok(())
 }
