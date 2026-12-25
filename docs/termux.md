@@ -1,5 +1,9 @@
 # Android / Termux
 
+> [!CAUTION]
+> ## ⚠️ Android / Termux support is temporarily paused
+> This guide is retained as legacy reference material only. Installation, updates, playback, and troubleshooting on Android are currently unsupported while maintenance is underway. Please wait for an explicit notice that support has resumed before relying on these instructions.
+
 MovieBox-Nixlek's Termux edition runs the existing keyboard-driven terminal interface on **64-bit ARM Android**. It is not the native APK; the separate touch-first Android app is a later project stage.
 
 ## Requirements
