@@ -264,7 +264,10 @@ fn replace_binary_with_backup(staged_path: &Path, current_exe: &Path) -> Result<
 pub fn rollback_after_failed_restart(current_exe: &Path) -> Result<(), String> {
     let backup_path = current_exe.with_extension("old");
     if !backup_path.exists() {
-        return Err(format!("update recovery backup is missing: {}", backup_path.display()));
+        return Err(format!(
+            "update recovery backup is missing: {}",
+            backup_path.display()
+        ));
     }
 
     let failed_path = current_exe.with_extension("failed");
@@ -533,9 +536,16 @@ mod tests {
             r#"if exist "C:\App\moviebox-nixlek.old" move /y "C:\App\moviebox-nixlek.old" "C:\App\moviebox-nixlek.exe" >NUL"#
         ));
         assert!(!script.contains("del /f /q \"C:\\App\\update dir\\.moviebox_update_staged.exe\""));
-        let launch = script.find("Start-Process -FilePath 'C:\\App\\moviebox-nixlek.exe'").unwrap();
-        let backup_delete = script.find("del /f /q \"C:\\App\\moviebox-nixlek.old\"").unwrap();
-        assert!(backup_delete > launch, "backup must only be deleted after startup verification");
+        let launch = script
+            .find("Start-Process -FilePath 'C:\\App\\moviebox-nixlek.exe'")
+            .unwrap();
+        let backup_delete = script
+            .find("del /f /q \"C:\\App\\moviebox-nixlek.old\"")
+            .unwrap();
+        assert!(
+            backup_delete > launch,
+            "backup must only be deleted after startup verification"
+        );
         assert!(script[launch..].contains("Start-Sleep -Milliseconds 100"));
         assert!(script[launch..].contains("Test-Path -LiteralPath $marker"));
         assert!(script[launch..].contains(":rollback"));
