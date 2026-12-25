@@ -1006,13 +1006,17 @@ impl App {
                                 .or_else(|| std::env::current_exe().ok());
                             let restart_result = exe_path
                                 .as_deref()
-                                .ok_or_else(|| "could not resolve updated executable path".to_string())
+                                .ok_or_else(|| {
+                                    "could not resolve updated executable path".to_string()
+                                })
                                 .and_then(crate::updater::restart_process);
 
                             if let Err(restart_error) = restart_result {
                                 let recovery_result = exe_path
                                     .as_deref()
-                                    .ok_or_else(|| "could not resolve executable for recovery".to_string())
+                                    .ok_or_else(|| {
+                                        "could not resolve executable for recovery".to_string()
+                                    })
                                     .and_then(crate::updater::apply::rollback_after_failed_restart);
 
                                 let message = match recovery_result {
@@ -1031,7 +1035,11 @@ impl App {
                                     crossterm::event::EnableMouseCapture,
                                     crossterm::cursor::Show
                                 );
-                                self.state.notify(NotificationKind::Error, "Update Restart Failed", message);
+                                self.state.notify(
+                                    NotificationKind::Error,
+                                    "Update Restart Failed",
+                                    message,
+                                );
                                 self.state.dirty = true;
                                 return None;
                             }
