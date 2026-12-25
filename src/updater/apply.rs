@@ -176,6 +176,7 @@ pub fn stale_update_artifacts(current_exe: &Path) -> Vec<PathBuf> {
     vec![
         current_exe.with_file_name(STAGED_BINARY_FILENAME),
         current_exe.with_file_name(HELPER_SCRIPT_FILENAME),
+        current_exe.with_extension("old"),
     ]
 }
 
@@ -235,10 +236,39 @@ fn replace_binary_with_backup(staged_path: &Path, current_exe: &Path) -> Result<
         }
     }
 
-    if backup_path.exists() {
-        let _ = std::fs::remove_file(&backup_path);
+    // Keep the previous executable until the replacement has successfully
+    // started. The new process removes this backup during its startup cleanup.
+    Ok(())
+}
+
+/// Restore the previous executable if the replacement process could not start.
+pub fn rollback_after_failed_restart(current_exe: &Path) -> Result<(), String> {
+    let backup_path = current_exe.with_extension("old");
+    if !backup_path.exists() {
+        return Err(format!("update recovery backup is missing: {}", backup_path.display()));
     }
 
+    let failed_path = current_exe.with_extension("failed");
+    if failed_path.exists() {
+        return Err(format!(
+            "failed-update file already exists at {}; refusing to overwrite it",
+            failed_path.display()
+        ));
+    }
+
+    if current_exe.exists() {
+        std::fs::rename(current_exe, &failed_path)
+            .map_err(|e| format!("could not preserve failed executable: {e}"))?;
+    }
+
+    if let Err(error) = std::fs::rename(&backup_path, current_exe) {
+        if failed_path.exists() {
+            let _ = std::fs::rename(&failed_path, current_exe);
+        }
+        return Err(format!("could not restore previous executable: {error}"));
+    }
+
+    let _ = std::fs::remove_file(failed_path);
     Ok(())
 }
 
@@ -300,12 +330,15 @@ fn render_helper_script(staged_path: &Path, current_exe: &Path, pid: u32) -> Str
         r#"    if exist "%~f0" del /f /q "%~f0""#.to_string(),
         "    exit /b 1".to_string(),
         ")".to_string(),
-        format!(
-            r#"if exist "{}" del /f /q "{}""#,
-            backup_path,
-            backup_path
-        ),
+        // Keep the recovery copy until the new process reaches its startup
+        // cleanup. If process creation itself fails, restore the old binary.
         format!(r#"start "" "{}""#, current_exe),
+        "if errorlevel 1 goto rollback".to_string(),
+        r#"del "%~f0""#.to_string(),
+        "exit /b 0".to_string(),
+        ":rollback".to_string(),
+        format!(r#"if exist "{}" del /f /q "{}""#, current_exe, current_exe),
+        format!(r#"if exist "{}" move /y "{}" "{}" >NUL"#, backup_path, backup_path, current_exe),
         r#"del "%~f0""#.to_string(),
     ]
     .join("\r\n")
@@ -435,7 +468,7 @@ mod tests {
     }
 
     #[test]
-    fn helper_script_waits_moves_and_cleans_up() {
+    fn helper_script_waits_moves_and_preserves_backup_until_restart() {
         let script = render_helper_script(
             Path::new("C:\\App\\update dir\\.moviebox_update_staged.exe"),
             Path::new("C:\\App\\moviebox-nixlek.exe"),
@@ -463,11 +496,12 @@ mod tests {
         assert!(script.contains(
             r#"if exist "C:\App\moviebox-nixlek.old" move /y "C:\App\moviebox-nixlek.old" "C:\App\moviebox-nixlek.exe" >NUL"#
         ));
-        assert!(script.contains(
-            r#"if exist "C:\App\moviebox-nixlek.old" del /f /q "C:\App\moviebox-nixlek.old""#
-        ));
         assert!(!script.contains("del /f /q \"C:\\App\\update dir\\.moviebox_update_staged.exe\""));
-        assert!(script.contains("start \"\" \"C:\\App\\moviebox-nixlek.exe\""));
+        let launch = script.find("start \"\" \"C:\\App\\moviebox-nixlek.exe\"").unwrap();
+        let backup_delete = script.find("del /f /q \"C:\\App\\moviebox-nixlek.old\"");
+        assert!(backup_delete.is_none(), "backup must survive until new app startup");
+        assert!(script[launch..].contains(":rollback"));
+        assert!(script.contains("if errorlevel 1 goto rollback"));
         assert_eq!(*lines.last().expect("non-empty"), "del \"%~f0\"");
     }
 
