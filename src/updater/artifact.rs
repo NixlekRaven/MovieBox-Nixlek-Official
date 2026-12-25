@@ -15,7 +15,8 @@ pub struct Release {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TargetPlatform {
-    MacosUniversal,
+    MacosX64,
+    MacosArm64,
     LinuxX64,
     LinuxArm64,
     WindowsX64,
@@ -45,7 +46,11 @@ impl TargetPlatform {
         }
 
         match os {
-            "macos" | "darwin" => Some(Self::MacosUniversal),
+            "macos" | "darwin" => match arch {
+                "x86_64" | "x86-64" | "x64" | "amd64" => Some(Self::MacosX64),
+                "aarch64" | "arm64" => Some(Self::MacosArm64),
+                _ => None,
+            },
             "linux" => match arch {
                 "x86_64" | "x86-64" | "x64" | "amd64" => Some(Self::LinuxX64),
                 "aarch64" | "arm64" => Some(Self::LinuxArm64),
@@ -62,7 +67,8 @@ impl TargetPlatform {
 
     pub fn expected_asset_name(self) -> &'static str {
         match self {
-            Self::MacosUniversal => "MovieBox_macOS_Universal.tar.gz",
+            Self::MacosX64 => "MovieBox-Nixlek_macOS_x64.tar.gz",
+            Self::MacosArm64 => "MovieBox-Nixlek_macOS_arm64.tar.gz",
             Self::LinuxX64 => "MovieBox_Linux_x64.tar.gz",
             Self::LinuxArm64 => "MovieBox_Linux_arm64.tar.gz",
             Self::WindowsX64 => "MovieBox-Nixlek_Windows_x64.zip",
@@ -75,6 +81,7 @@ impl TargetPlatform {
         match self {
             Self::WindowsX64 | Self::WindowsArm64 => "moviebox-nixlek.exe",
             Self::AndroidArm64 => "moviebox-nixlek",
+            Self::MacosX64 | Self::MacosArm64 => "moviebox-nixlek",
             _ => "moviebox-tui",
         }
     }
@@ -146,13 +153,30 @@ mod tests {
             "https://github.com/NixlekRaven/MovieBox-Nixlek-Official/releases/download/v0.1.16/MovieBox_Linux_x64.tar.gz"
         );
 
-        let mac_asset = empty_assets_release
-            .find_compatible_asset(TargetPlatform::MacosUniversal)
-            .expect("should generate synthetic asset");
-        assert_eq!(mac_asset.name, "MovieBox_macOS_Universal.tar.gz");
+        let mac_x64 = empty_assets_release
+            .find_compatible_asset(TargetPlatform::MacosX64)
+            .expect("should generate Intel macOS asset");
+        assert_eq!(mac_x64.name, "MovieBox-Nixlek_macOS_x64.tar.gz");
         assert_eq!(
-            mac_asset.download_url,
-            "https://github.com/NixlekRaven/MovieBox-Nixlek-Official/releases/download/v0.1.16/MovieBox_macOS_Universal.tar.gz"
+            mac_x64.download_url,
+            "https://github.com/NixlekRaven/MovieBox-Nixlek-Official/releases/download/v0.1.16/MovieBox-Nixlek_macOS_x64.tar.gz"
+        );
+
+        let mac_arm64 = empty_assets_release
+            .find_compatible_asset(TargetPlatform::MacosArm64)
+            .expect("should generate Apple Silicon macOS asset");
+        assert_eq!(mac_arm64.name, "MovieBox-Nixlek_macOS_arm64.tar.gz");
+        assert_eq!(
+            mac_arm64.download_url,
+            "https://github.com/NixlekRaven/MovieBox-Nixlek-Official/releases/download/v0.1.16/MovieBox-Nixlek_macOS_arm64.tar.gz"
+        );
+        assert_eq!(
+            TargetPlatform::MacosX64.expected_binary_name(),
+            "moviebox-nixlek"
+        );
+        assert_eq!(
+            TargetPlatform::MacosArm64.expected_binary_name(),
+            "moviebox-nixlek"
         );
 
         let checksum = empty_assets_release
