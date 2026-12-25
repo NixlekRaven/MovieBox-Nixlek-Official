@@ -687,7 +687,7 @@ mod tests {
         let status = Command::new("cmd.exe")
             .current_dir(dir)
             .args(["/D", "/C"])
-            .arg(&helper)
+            .arg(format!(r#"call "{}""#, helper.display()))
             .status()
             .expect("execute Windows updater helper");
         assert!(status.success(), "helper exited with {status:?}");
