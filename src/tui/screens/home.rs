@@ -57,9 +57,7 @@ fn developer_credit_line(theme: &Theme, modal_active: bool) -> Line<'static> {
         let color = hue_color(phase + index as f32 * 35.0);
         spans.push(Span::styled(
             character.to_string(),
-            Style::default()
-                .fg(color)
-                .add_modifier(Modifier::BOLD),
+            Style::default().fg(color).add_modifier(Modifier::BOLD),
         ));
     }
     Line::from(spans)
@@ -1692,8 +1690,8 @@ pub fn draw(frame: &mut Frame, area: Rect, state: &mut AppState, theme: &Theme) 
                 Constraint::Min(0),
             ])
             .split(vertical_chunks[rows.developer]);
-        let developer_credit = Paragraph::new(developer_credit_line(theme, modal_active))
-            .alignment(Alignment::Center);
+        let developer_credit =
+            Paragraph::new(developer_credit_line(theme, modal_active)).alignment(Alignment::Center);
         frame.render_widget(developer_credit, developer_chunks[1]);
 
         let version = Paragraph::new(format!("v{}", env!("CARGO_PKG_VERSION")))
