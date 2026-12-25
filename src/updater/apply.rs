@@ -302,7 +302,7 @@ fn batch_path(path: &Path) -> String {
 
 fn powershell_single_quoted_path(path: &Path) -> String {
     // PowerShell single-quoted strings escape apostrophes by doubling them.
-    batch_path(path).replace('\'', "''")
+    path.to_string_lossy().replace('\'', "''")
 }
 
 fn render_helper_script(staged_path: &Path, current_exe: &Path, pid: u32) -> String {
@@ -310,6 +310,7 @@ fn render_helper_script(staged_path: &Path, current_exe: &Path, pid: u32) -> Str
     let marker_path = current_exe.with_extension("started");
     let powershell_current_exe = powershell_single_quoted_path(current_exe);
     let powershell_marker_path = powershell_single_quoted_path(&marker_path);
+    let marker_path = batch_path(&marker_path);
     let current_exe = batch_path(current_exe);
     let staged_path = batch_path(staged_path);
     let backup_path = batch_path(&backup_path);
