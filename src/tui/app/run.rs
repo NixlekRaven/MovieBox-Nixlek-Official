@@ -611,26 +611,62 @@ impl App {
         }
 
         let now = chrono::Local::now();
-        let (stamp, show_icon) = if area.width >= 22 {
-            (now.format("%Y-%m-%d %H:%M:%S").to_string(), true)
-        } else if area.width >= 17 {
-            (now.format("%m-%d %H:%M:%S").to_string(), true)
-        } else if area.width >= 11 {
-            (now.format("%H:%M:%S").to_string(), true)
-        } else {
-            (now.format("%H:%M:%S").to_string(), false)
-        };
+        let stamp = now.format("%d-%m-%Y %I:%M:%S %p").to_string();
         use ratatui::layout::Alignment;
         use ratatui::text::{Line, Span};
         use ratatui::widgets::Paragraph;
+
+        let stamp_width = stamp.chars().count() as u16;
+        let show_icon = area.width >= stamp_width.saturating_add(3);
+        let clock_width = stamp_width
+            .saturating_add(if show_icon { 3 } else { 0 })
+            .min(area.width);
+        let clock_x = area.x + area.width.saturating_sub(clock_width);
+        let left_width = clock_x.saturating_sub(area.x);
+
+        if left_width >= 8 {
+            let isp_name = self
+                .state
+                .network_snapshot
+                .isp_name
+                .as_deref()
+                .unwrap_or(if self.state.network_snapshot.checked {
+                    "Unavailable"
+                } else {
+                    "Checking..."
+                });
+            let label = crate::tui::text::truncate_width(
+                &format!(" ISP: {isp_name}"),
+                left_width as usize,
+            );
+            let isp_area = Rect {
+                x: area.x,
+                y: area.y,
+                width: left_width,
+                height: area.height,
+            };
+            frame.render_widget(
+                Paragraph::new(Span::styled(label, self.theme.subtext1))
+                    .alignment(Alignment::Left),
+                isp_area,
+            );
+        }
 
         let mut spans = Vec::with_capacity(2);
         if show_icon {
             spans.push(Span::styled(" ◷ ", self.theme.lavender));
         }
         spans.push(Span::styled(stamp, self.theme.subtext1));
-        let line = Line::from(spans);
-        frame.render_widget(Paragraph::new(line).alignment(Alignment::Right), area);
+        let clock_area = Rect {
+            x: clock_x,
+            y: area.y,
+            width: clock_width,
+            height: area.height,
+        };
+        frame.render_widget(
+            Paragraph::new(Line::from(spans)).alignment(Alignment::Right),
+            clock_area,
+        );
     }
 
     fn draw_network_monitor(&self, frame: &mut Frame, area: Rect) {
@@ -642,7 +678,7 @@ impl App {
         use ratatui::widgets::{Block, Borders, Clear, Paragraph};
 
         let width = area.width.min(76).max(1);
-        let height = area.height.min(17).max(1);
+        let height = area.height.min(18).max(1);
         let popup = Rect {
             x: area.x + area.width.saturating_sub(width) / 2,
             y: area.y + area.height.saturating_sub(height) / 2,
@@ -690,6 +726,15 @@ impl App {
             adapter,
             inner.width.saturating_sub(" ADAPTER     ".len() as u16) as usize,
         );
+        let isp_name = net.isp_name.as_deref().unwrap_or(if net.checked {
+            "Unavailable"
+        } else {
+            "Checking..."
+        });
+        let isp_name = crate::tui::text::truncate_width(
+            isp_name,
+            inner.width.saturating_sub(" ISP PROVIDER ".len() as u16) as usize,
+        );
         let lines = vec![
             Line::from(vec![
                 Span::styled(" CONNECTION  ", self.theme.subtext1),
@@ -698,6 +743,10 @@ impl App {
             Line::from(vec![
                 Span::styled(" ADAPTER     ", self.theme.subtext1),
                 Span::styled(adapter, self.theme.text),
+            ]),
+            Line::from(vec![
+                Span::styled(" ISP PROVIDER ", self.theme.subtext1),
+                Span::styled(isp_name, self.theme.text),
             ]),
             Line::from(vec![
                 Span::styled(" TCP LATENCY ", self.theme.subtext1),
@@ -728,7 +777,7 @@ impl App {
         let chunks = Layout::default()
             .direction(Direction::Vertical)
             .constraints([
-                Constraint::Length(7),
+                Constraint::Length(8),
                 Constraint::Length(3),
                 Constraint::Min(1),
             ])
