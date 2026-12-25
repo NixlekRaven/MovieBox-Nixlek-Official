@@ -439,7 +439,7 @@ mod tests {
     fn stale_artifacts_cover_staging_and_helper() {
         let exe = Path::new("C:/App/moviebox-nixlek.exe");
         let paths = stale_update_artifacts(exe);
-        assert_eq!(paths.len(), 2);
+        assert_eq!(paths.len(), 3);
         assert!(
             paths[0]
                 .to_string_lossy()
@@ -450,6 +450,7 @@ mod tests {
                 .to_string_lossy()
                 .contains("moviebox_update_helper.bat")
         );
+        assert_eq!(paths[2], exe.with_extension("old"));
     }
 
     #[test]
@@ -577,5 +578,37 @@ mod tests {
 
         let old_path = temp.path().join("moviebox-nixlek.old");
         assert_eq!(resolve_executable_path(&old_path), real_exe);
+    }
+
+    #[test]
+    fn successful_replacement_keeps_backup_until_startup_confirmation() {
+        let temp = tempfile::tempdir().unwrap();
+        let current = temp.path().join("moviebox-nixlek");
+        let staged = temp.path().join(".moviebox_update_staged");
+        let backup = current.with_extension("old");
+        std::fs::write(&current, b"old-binary").unwrap();
+        std::fs::write(&staged, b"new-binary").unwrap();
+
+        replace_binary_with_backup(&staged, &current).unwrap();
+
+        assert_eq!(std::fs::read(&current).unwrap(), b"new-binary");
+        assert_eq!(std::fs::read(&backup).unwrap(), b"old-binary");
+        assert!(!staged.exists());
+    }
+
+    #[test]
+    fn failed_restart_can_restore_previous_binary() {
+        let temp = tempfile::tempdir().unwrap();
+        let current = temp.path().join("moviebox-nixlek");
+        let staged = temp.path().join(".moviebox_update_staged");
+        let backup = current.with_extension("old");
+        std::fs::write(&current, b"new-binary").unwrap();
+        std::fs::write(&backup, b"old-binary").unwrap();
+
+        rollback_after_failed_restart(&current).unwrap();
+
+        assert_eq!(std::fs::read(&current).unwrap(), b"old-binary");
+        assert!(!backup.exists());
+        assert!(!current.with_extension("failed").exists());
     }
 }
