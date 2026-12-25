@@ -1,5 +1,5 @@
-//! Lightweight local network telemetry for the terminal UI.
-//! Reads OS interface byte counters; it never runs an internet speed test.
+//! Lightweight network telemetry for the terminal UI.
+//! Reads local interface counters and periodically resolves the public connection's ISP name.
 
 use std::time::{Duration, Instant};
 
@@ -12,15 +12,34 @@ pub struct NetworkSnapshot {
     pub connected: bool,
     pub available: bool,
     pub checked: bool,
+    pub isp_name: Option<String>,
 }
 
 #[derive(Debug, Default)]
 pub struct NetworkMonitor {
     previous: Option<(u64, u64, Instant)>,
+    isp_name: Option<String>,
+    last_isp_check: Option<Instant>,
 }
 
 impl NetworkMonitor {
+    async fn refresh_isp_name(&mut self) {
+        const REFRESH_INTERVAL: Duration = Duration::from_secs(600);
+        if self
+            .last_isp_check
+            .is_some_and(|last| last.elapsed() < REFRESH_INTERVAL)
+        {
+            return;
+        }
+        self.last_isp_check = Some(Instant::now());
+        if let Some(name) = lookup_isp_name().await {
+            self.isp_name = Some(name);
+        }
+    }
+
     pub async fn sample(&mut self) -> NetworkSnapshot {
+        self.refresh_isp_name().await;
+        let isp_name = self.isp_name.clone();
         let Some((adapter, received, sent)) = read_interface_counters().await else {
             // Do not turn a transient telemetry read failure into a fake zero
             // counter baseline; that would create a huge rate spike on recovery.
@@ -31,6 +50,7 @@ impl NetworkMonitor {
                 connected: latency_ms.is_some(),
                 available: false,
                 checked: true,
+                isp_name,
                 ..NetworkSnapshot::default()
             };
         };
@@ -55,8 +75,40 @@ impl NetworkMonitor {
             connected: latency_ms.is_some(),
             available,
             checked: true,
+            isp_name,
         }
     }
+}
+
+async fn lookup_isp_name() -> Option<String> {
+    let response = tokio::time::timeout(Duration::from_secs(4), reqwest::get("https://ipwho.is/"))
+        .await
+        .ok()?
+        .ok()?;
+    if !response.status().is_success() {
+        return None;
+    }
+    let body = tokio::time::timeout(Duration::from_secs(4), response.bytes())
+        .await
+        .ok()?
+        .ok()?;
+    if body.len() > 64 * 1024 {
+        return None;
+    }
+    parse_isp_name(&body)
+}
+
+fn parse_isp_name(body: &[u8]) -> Option<String> {
+    let value: serde_json::Value = serde_json::from_slice(body).ok()?;
+    if value.get("success").and_then(serde_json::Value::as_bool) == Some(false) {
+        return None;
+    }
+    value
+        .pointer("/connection/isp")
+        .and_then(serde_json::Value::as_str)
+        .map(str::trim)
+        .filter(|name| !name.is_empty())
+        .map(str::to_owned)
 }
 
 #[cfg(target_os = "windows")]
@@ -212,7 +264,22 @@ pub fn format_rate(bytes_per_sec: u64) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::format_rate;
+    use super::{format_rate, parse_isp_name};
+
+    #[test]
+    fn parses_isp_name_from_ip_lookup_response() {
+        let body = br#"{"success":true,"connection":{"isp":"Example Fiber Ltd."}}"#;
+        assert_eq!(parse_isp_name(body).as_deref(), Some("Example Fiber Ltd."));
+    }
+
+    #[test]
+    fn rejects_missing_or_failed_isp_lookup_responses() {
+        assert_eq!(
+            parse_isp_name(br#"{"success":false,"message":"rate limited"}"#),
+            None
+        );
+        assert_eq!(parse_isp_name(br#"{"success":true}"#), None);
+    }
 
     #[test]
     fn formats_network_rates_with_readable_units() {

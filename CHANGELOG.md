@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.1.40] - 2026-12-25
+
+### Added
+- Added live ISP provider identification to the terminal status bar and Network Monitor, with periodic refresh.
+
+### Changed
+- Changed the date format to DD-MM-YYYY and the clock to 12-hour time with AM/PM.
+
+### Fixed
+- Fixed macOS shortcut labels to display `Ctrl` instead of caret notation.
+
 ## [0.1.39] - 2026-12-23
 
 ### Added
