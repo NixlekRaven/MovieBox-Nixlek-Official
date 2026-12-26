@@ -689,8 +689,9 @@ mod tests {
             .parent()
             .expect("updater helper must have a parent directory");
         std::fs::write(&helper, render_helper_script(staged, current, u32::MAX)).unwrap();
-        // Match the production launcher: run the fixed helper filename from
-        // its directory instead of passing an absolute path through cmd.exe.
+        // Match the production launcher while preserving cmd.exe's /C
+        // command tail as one raw argument. The helper filename is fixed and
+        // contains no spaces, so it does not need additional quoting.
         assert!(
             helper.is_file(),
             "updater helper was not created at {}",
@@ -698,12 +699,9 @@ mod tests {
         );
         use std::os::windows::process::CommandExt;
 
-        // cmd.exe treats every argument after /C as one command string.
-        // raw_arg preserves that command tail instead of letting Rust quote
-        // "call" and the batch filename as separate argv entries.
         let status = Command::new("cmd.exe")
             .current_dir(helper_dir)
-            .raw_arg(format!(" /D /S /C call \"{}\"", helper.display()))
+            .raw_arg(" /D /C call moviebox_update_helper.bat")
             .status()
             .expect("execute Windows updater helper");
         assert!(status.success(), "helper exited with {status:?}");
