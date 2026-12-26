@@ -1095,7 +1095,11 @@ mod tests {
             );
         }
 
-        assert!(moviebox_detector_json_to_releases(&details, 1, 1, "TestAgent").is_empty());
+        let episode_releases = moviebox_detector_json_to_releases(&details, 1, 1, "TestAgent");
+        assert_eq!(episode_releases.len(), 1);
+        assert_eq!(episode_releases[0].resource_id.as_deref(), Some("single"));
+        assert_eq!(episode_releases[0].season, Some(1));
+        assert_eq!(episode_releases[0].episode, Some(1));
         assert!(moviebox_detector_json_to_releases(&json!({}), 0, 0, "TestAgent").is_empty());
     }
 
