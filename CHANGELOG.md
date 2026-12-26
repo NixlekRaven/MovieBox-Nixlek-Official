@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.1.42] - 2026-12-26
+
+### Changed
+- Temporarily paused Android / Termux support. Android users cannot install or run MovieBox-Nixlek v0.1.42.
+- Removed Android / Termux release builds and downloadable installer artifacts while support is paused.
+- Updated the README and platform documentation to clearly communicate the temporary pause.
+
+### Removed
+- Removed the Termux installation script from the supported release workflow.
+
+
 ## [0.1.41] - 2026-12-25
 
 ### Fixed
