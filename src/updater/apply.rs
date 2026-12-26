@@ -688,7 +688,11 @@ mod tests {
         std::fs::write(&helper, render_helper_script(staged, current, u32::MAX)).unwrap();
         // Match the production launcher: run the fixed helper filename from
         // its directory instead of passing an absolute path through cmd.exe.
-        assert!(helper.is_file(), "updater helper was not created at {}", helper.display());
+        assert!(
+            helper.is_file(),
+            "updater helper was not created at {}",
+            helper.display()
+        );
         let status = Command::new("cmd.exe")
             .current_dir(dir)
             .args(["/D", "/C", "call", HELPER_SCRIPT_FILENAME])
