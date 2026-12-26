@@ -311,6 +311,13 @@ impl MovieBoxService {
         }
     }
     pub async fn fetch_poster_bytes(&self, url: &str) -> Option<Vec<u8>> {
+        if !crate::proxy::is_safe_proxy_url(url) {
+            log::warn!(
+                "blocked poster fetch to unsafe URL host: {}",
+                crate::logging::sanitize_url(url)
+            );
+            return None;
+        }
         const MAX_POSTER_BYTES: usize = 5 * 1024 * 1024;
         let mut response = self
             .http_client
