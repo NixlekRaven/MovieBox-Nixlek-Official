@@ -292,6 +292,7 @@ fn test_environment_detection() {
     );
 }
 
+#[cfg(unix)]
 #[test]
 fn test_binary_replacement_and_rollback_on_failure() {
     let temp = tempfile::tempdir().unwrap();

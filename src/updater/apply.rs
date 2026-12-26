@@ -176,6 +176,8 @@ pub fn stale_update_artifacts(current_exe: &Path) -> Vec<PathBuf> {
     vec![
         current_exe.with_file_name(STAGED_BINARY_FILENAME),
         current_exe.with_file_name(HELPER_SCRIPT_FILENAME),
+        current_exe.with_extension("old"),
+        current_exe.with_extension("started"),
     ]
 }
 
@@ -183,6 +185,24 @@ pub fn cleanup_stale_update_artifacts(current_exe: &Path) {
     for path in stale_update_artifacts(current_exe) {
         let _ = std::fs::remove_file(path);
     }
+}
+
+/// Mark the first successful TUI draw after an update and release its backup.
+pub fn confirm_update_startup(current_exe: &Path) {
+    let backup_path = current_exe.with_extension("old");
+    if !backup_path.exists() {
+        return;
+    }
+
+    #[cfg(windows)]
+    {
+        let marker_path = current_exe.with_extension("started");
+        if std::fs::write(&marker_path, b"started").is_err() {
+            return;
+        }
+    }
+
+    let _ = std::fs::remove_file(backup_path);
 }
 
 fn replace_binary_with_backup(staged_path: &Path, current_exe: &Path) -> Result<(), String> {
@@ -235,10 +255,42 @@ fn replace_binary_with_backup(staged_path: &Path, current_exe: &Path) -> Result<
         }
     }
 
-    if backup_path.exists() {
-        let _ = std::fs::remove_file(&backup_path);
+    // Keep the previous executable until the replacement has successfully
+    // started. The new process removes this backup during its startup cleanup.
+    Ok(())
+}
+
+/// Restore the previous executable if the replacement process could not start.
+pub fn rollback_after_failed_restart(current_exe: &Path) -> Result<(), String> {
+    let backup_path = current_exe.with_extension("old");
+    if !backup_path.exists() {
+        return Err(format!(
+            "update recovery backup is missing: {}",
+            backup_path.display()
+        ));
     }
 
+    let failed_path = current_exe.with_extension("failed");
+    if failed_path.exists() {
+        return Err(format!(
+            "failed-update file already exists at {}; refusing to overwrite it",
+            failed_path.display()
+        ));
+    }
+
+    if current_exe.exists() {
+        std::fs::rename(current_exe, &failed_path)
+            .map_err(|e| format!("could not preserve failed executable: {e}"))?;
+    }
+
+    if let Err(error) = std::fs::rename(&backup_path, current_exe) {
+        if failed_path.exists() {
+            let _ = std::fs::rename(&failed_path, current_exe);
+        }
+        return Err(format!("could not restore previous executable: {error}"));
+    }
+
+    let _ = std::fs::remove_file(failed_path);
     Ok(())
 }
 
@@ -248,8 +300,17 @@ fn batch_path(path: &Path) -> String {
     path.to_string_lossy().replace('%', "%%")
 }
 
+fn powershell_single_quoted_path(path: &Path) -> String {
+    // PowerShell single-quoted strings escape apostrophes by doubling them.
+    path.to_string_lossy().replace('\'', "''")
+}
+
 fn render_helper_script(staged_path: &Path, current_exe: &Path, pid: u32) -> String {
     let backup_path = current_exe.with_extension("old");
+    let marker_path = current_exe.with_extension("started");
+    let powershell_current_exe = powershell_single_quoted_path(current_exe);
+    let powershell_marker_path = powershell_single_quoted_path(&marker_path);
+    let marker_path = batch_path(&marker_path);
     let current_exe = batch_path(current_exe);
     let staged_path = batch_path(staged_path);
     let backup_path = batch_path(&backup_path);
@@ -300,12 +361,22 @@ fn render_helper_script(staged_path: &Path, current_exe: &Path, pid: u32) -> Str
         r#"    if exist "%~f0" del /f /q "%~f0""#.to_string(),
         "    exit /b 1".to_string(),
         ")".to_string(),
+        // Wait for the new app to complete its first successful TUI draw.
+        // If startup never reaches that point, terminate it and restore the backup.
+        format!(r#"if exist "{}" del /f /q "{}""#, marker_path, marker_path),
         format!(
-            r#"if exist "{}" del /f /q "{}""#,
-            backup_path,
-            backup_path
+            r#"powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "try {{ $p = Start-Process -FilePath '{}' -PassThru -ErrorAction Stop; $marker = '{}'; for ($i = 0; $i -lt 300; $i++) {{ if (Test-Path -LiteralPath $marker) {{ exit 0 }}; if (-not (Get-Process -Id $p.Id -ErrorAction SilentlyContinue)) {{ exit 1 }}; Start-Sleep -Milliseconds 100 }}; Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue; exit 1 }} catch {{ exit 1 }}""#,
+            powershell_current_exe,
+            powershell_marker_path
         ),
-        format!(r#"start "" "{}""#, current_exe),
+        "if errorlevel 1 goto rollback".to_string(),
+        format!(r#"if exist "{}" del /f /q "{}""#, marker_path, marker_path),
+        format!(r#"if exist "{}" del /f /q "{}""#, backup_path, backup_path),
+        r#"del "%~f0""#.to_string(),
+        "exit /b 0".to_string(),
+        ":rollback".to_string(),
+        format!(r#"if exist "{}" del /f /q "{}""#, current_exe, current_exe),
+        format!(r#"if exist "{}" move /y "{}" "{}" >NUL"#, backup_path, backup_path, current_exe),
         r#"del "%~f0""#.to_string(),
     ]
     .join("\r\n")
@@ -326,7 +397,10 @@ fn spawn_windows_helper(staged_path: &Path, current_exe: &Path) -> Result<(), St
     // Run a fixed filename from the helper directory rather than embedding
     // the full user-controlled installation path in cmd.exe's /C command.
     cmd.current_dir(helper_dir)
-        .args(["/C", "call moviebox_update_helper.bat"]);
+        // Keep the verb and filename as separate process arguments so the
+        // Windows command-line builder does not wrap the whole /C tail in
+        // quotes that cmd.exe can mistake for a batch-file path.
+        .args(["/D", "/C", "call", HELPER_SCRIPT_FILENAME]);
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
@@ -406,7 +480,7 @@ mod tests {
     fn stale_artifacts_cover_staging_and_helper() {
         let exe = Path::new("C:/App/moviebox-nixlek.exe");
         let paths = stale_update_artifacts(exe);
-        assert_eq!(paths.len(), 2);
+        assert_eq!(paths.len(), 4);
         assert!(
             paths[0]
                 .to_string_lossy()
@@ -417,6 +491,8 @@ mod tests {
                 .to_string_lossy()
                 .contains("moviebox_update_helper.bat")
         );
+        assert_eq!(paths[2], exe.with_extension("old"));
+        assert_eq!(paths[3], exe.with_extension("started"));
     }
 
     #[test]
@@ -435,7 +511,7 @@ mod tests {
     }
 
     #[test]
-    fn helper_script_waits_moves_and_cleans_up() {
+    fn helper_script_waits_moves_and_preserves_backup_until_restart() {
         let script = render_helper_script(
             Path::new("C:\\App\\update dir\\.moviebox_update_staged.exe"),
             Path::new("C:\\App\\moviebox-nixlek.exe"),
@@ -463,11 +539,21 @@ mod tests {
         assert!(script.contains(
             r#"if exist "C:\App\moviebox-nixlek.old" move /y "C:\App\moviebox-nixlek.old" "C:\App\moviebox-nixlek.exe" >NUL"#
         ));
-        assert!(script.contains(
-            r#"if exist "C:\App\moviebox-nixlek.old" del /f /q "C:\App\moviebox-nixlek.old""#
-        ));
         assert!(!script.contains("del /f /q \"C:\\App\\update dir\\.moviebox_update_staged.exe\""));
-        assert!(script.contains("start \"\" \"C:\\App\\moviebox-nixlek.exe\""));
+        let launch = script
+            .find("Start-Process -FilePath 'C:\\App\\moviebox-nixlek.exe'")
+            .unwrap();
+        let backup_delete = script
+            .find("del /f /q \"C:\\App\\moviebox-nixlek.old\"")
+            .unwrap();
+        assert!(
+            backup_delete > launch,
+            "backup must only be deleted after startup verification"
+        );
+        assert!(script[launch..].contains("Start-Sleep -Milliseconds 100"));
+        assert!(script[launch..].contains("Test-Path -LiteralPath $marker"));
+        assert!(script[launch..].contains(":rollback"));
+        assert!(script.contains("if errorlevel 1 goto rollback"));
         assert_eq!(*lines.last().expect("non-empty"), "del \"%~f0\"");
     }
 
@@ -543,5 +629,154 @@ mod tests {
 
         let old_path = temp.path().join("moviebox-nixlek.old");
         assert_eq!(resolve_executable_path(&old_path), real_exe);
+    }
+
+    #[test]
+    fn successful_replacement_keeps_backup_until_startup_confirmation() {
+        let temp = tempfile::tempdir().unwrap();
+        let current = temp.path().join("moviebox-nixlek");
+        let staged = temp.path().join(".moviebox_update_staged");
+        let backup = current.with_extension("old");
+        std::fs::write(&current, b"old-binary").unwrap();
+        std::fs::write(&staged, b"new-binary").unwrap();
+
+        replace_binary_with_backup(&staged, &current).unwrap();
+
+        assert_eq!(std::fs::read(&current).unwrap(), b"new-binary");
+        assert_eq!(std::fs::read(&backup).unwrap(), b"old-binary");
+        assert!(!staged.exists());
+    }
+
+    #[test]
+    fn failed_restart_can_restore_previous_binary() {
+        let temp = tempfile::tempdir().unwrap();
+        let current = temp.path().join("moviebox-nixlek");
+        let backup = current.with_extension("old");
+        std::fs::write(&current, b"new-binary").unwrap();
+        std::fs::write(&backup, b"old-binary").unwrap();
+
+        rollback_after_failed_restart(&current).unwrap();
+
+        assert_eq!(std::fs::read(&current).unwrap(), b"old-binary");
+        assert!(!backup.exists());
+        assert!(!current.with_extension("failed").exists());
+    }
+
+    #[cfg(windows)]
+    fn compile_windows_fixture(dir: &Path, name: &str, source: &str) -> PathBuf {
+        let source_path = dir.join(format!("{name}.rs"));
+        let executable_path = dir.join(format!("{name}.exe"));
+        std::fs::write(&source_path, source).unwrap();
+        let output = Command::new(std::env::var_os("RUSTC").unwrap_or_else(|| "rustc".into()))
+            .args(["--edition=2021"])
+            .arg(&source_path)
+            .arg("-o")
+            .arg(&executable_path)
+            .output()
+            .expect("launch rustc for updater fixture");
+        assert!(
+            output.status.success(),
+            "fixture compilation failed: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        executable_path
+    }
+
+    #[cfg(windows)]
+    fn run_windows_helper(staged: &Path, current: &Path) {
+        let helper = current.with_file_name(HELPER_SCRIPT_FILENAME);
+        let helper_dir = helper
+            .parent()
+            .expect("updater helper must have a parent directory");
+        std::fs::write(&helper, render_helper_script(staged, current, u32::MAX))
+            .expect("write Windows updater helper");
+
+        // Use cmd.exe's /C double-quote form without /S. With /S, cmd.exe
+        // strips the outer quote pair and can misparse the nested batch path
+        // on hosted Windows runners. Keep the helper directory as the cwd.
+        let comspec = std::env::var_os("ComSpec")
+            .expect("Windows runner must provide the ComSpec environment variable");
+        assert!(
+            helper.is_file(),
+            "updater helper missing: path={}, cwd={}, helper_dir={}, staged_exists={}, current_exists={}",
+            helper.display(),
+            std::env::current_dir().unwrap_or_default().display(),
+            helper_dir.display(),
+            staged.exists(),
+            current.exists()
+        );
+
+        use std::os::windows::process::CommandExt;
+        let command_tail = format!(" /D /C \"\"{}\"\"", helper.display());
+        let output = Command::new(comspec)
+            .current_dir(helper_dir)
+            .raw_arg(&command_tail)
+            .output()
+            .unwrap_or_else(|error| {
+                panic!(
+                    "could not start cmd.exe for helper {}: {error}",
+                    helper.display()
+                )
+            });
+
+        assert!(
+            output.status.success(),
+            "Windows updater helper failed: status={:?}, helper={}, cwd={}, stdout={}, stderr={}",
+            output.status,
+            helper.display(),
+            helper_dir.display(),
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
+        );
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn windows_helper_waits_for_real_relaunch_then_removes_backup() {
+        let temp = tempfile::tempdir().unwrap();
+        let current = temp.path().join("moviebox-nixlek.exe");
+        let staged = temp.path().join(".moviebox_update_staged.exe");
+        let child_marker = temp.path().join("child-started.marker");
+        let startup_marker = current.with_extension("started");
+        let child_marker_literal = format!("{:?}", child_marker.to_string_lossy());
+        let startup_marker_literal = format!("{:?}", startup_marker.to_string_lossy());
+        let fixture = compile_windows_fixture(
+            temp.path(),
+            "replacement-success",
+            &format!(
+                r#"fn main() {{ std::fs::write({child_marker_literal}, b"launched").unwrap(); std::fs::write({startup_marker_literal}, b"started").unwrap(); }}"#
+            ),
+        );
+        std::fs::write(&current, b"previous-version").unwrap();
+        std::fs::copy(fixture, &staged).unwrap();
+
+        run_windows_helper(&staged, &current);
+
+        assert_eq!(std::fs::read(&child_marker).unwrap(), b"launched");
+        assert!(current.exists());
+        assert!(!current.with_extension("old").exists());
+        assert!(!startup_marker.exists());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn windows_helper_restores_previous_binary_when_relaunch_fails() {
+        let temp = tempfile::tempdir().unwrap();
+        let current = temp.path().join("moviebox-nixlek.exe");
+        let staged = temp.path().join(".moviebox_update_staged.exe");
+        let fixture = compile_windows_fixture(
+            temp.path(),
+            "replacement-failure",
+            "fn main() { std::process::exit(17); }",
+        );
+        std::fs::write(&current, b"previous-version").unwrap();
+        std::fs::copy(fixture, &staged).unwrap();
+
+        run_windows_helper(&staged, &current);
+
+        assert_eq!(std::fs::read(&current).unwrap(), b"previous-version");
+        assert!(!current.with_extension("old").exists());
+        assert!(!current.with_extension("failed").exists());
+        assert!(!current.with_extension("started").exists());
     }
 }

@@ -104,6 +104,7 @@ impl App {
             self.state.available_players.insert(0, kind);
         }
         let mut last_window_title = String::new();
+        let mut update_startup_confirmed = false;
 
         loop {
             let want_beam =
@@ -135,9 +136,17 @@ impl App {
                 self.state.clear_terminal_before_draw = false;
                 self.state.dirty = true;
             }
-            if self.state.dirty {
-                if let Err(err) = terminal.draw(|frame| self.draw(frame)) {
-                    log::warn!("transient draw warning: {err}");
+            if self.state.dirty || !update_startup_confirmed {
+                match terminal.draw(|frame| self.draw(frame)) {
+                    Ok(_) => {
+                        if !update_startup_confirmed {
+                            if let Ok(current_exe) = std::env::current_exe() {
+                                crate::updater::apply::confirm_update_startup(&current_exe);
+                            }
+                            update_startup_confirmed = true;
+                        }
+                    }
+                    Err(err) => log::warn!("transient draw warning: {err}"),
                 }
                 self.state.dirty = false;
             }
