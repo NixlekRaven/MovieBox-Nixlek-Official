@@ -697,8 +697,8 @@ mod tests {
         // recurring "The batch file cannot be found" failure on hosted runners.
         let comspec = std::env::var_os("ComSpec")
             .expect("Windows runner must provide the ComSpec environment variable");
-        let helper = std::fs::canonicalize(&helper)
-            .expect("canonicalize generated Windows updater helper");
+        let helper =
+            std::fs::canonicalize(&helper).expect("canonicalize generated Windows updater helper");
         assert!(
             helper.is_file(),
             "updater helper missing: path={}, cwd={}, helper_dir={}, staged_exists={}, current_exists={}",
