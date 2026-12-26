@@ -615,7 +615,8 @@ mod tests {
         assert_eq!(candidates[0].2, "https://pixeldrain.dev/seekable.mkv");
         assert_eq!(candidates[1].2, "https://r2.dev/unseekable.mkv");
         assert_eq!(candidates[2].2, "https://workers.dev/quota.mkv");
-    } 
+    }
+
     #[tokio::test]
     async fn host_pool_fails_over_and_tracks_redirected_origin() {
         use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -627,7 +628,7 @@ mod tests {
                 let mut buf = [0u8; 512];
                 let _ = stream.read(&mut buf).await;
                 let _ = stream
-                    .write_all(b"HTTP/1.1 503 Service Unavailable\\r\\nContent-Length: 0\\r\\nConnection: close\\r\\n\\r\\n")
+                    .write_all(b"HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
                     .await;
             }
         });
@@ -642,7 +643,7 @@ mod tests {
                     r#"<html><body><a href="http://{target_addr}/inception-movie-509/" class="movie-card"><span class="movie-card-title">Inception</span><span class="movie-card-meta">2010</span></a></body></html>"#
                 );
                 let resp = format!(
-                    "HTTP/1.1 200 OK\\r\\nContent-Type: text/html\\r\\nContent-Length: {}\\r\\nConnection: close\\r\\n\\r\\n{}",
+                    "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
                     body.len(),
                     body
                 );
@@ -657,7 +658,7 @@ mod tests {
                 let mut buf = [0u8; 512];
                 let _ = stream.read(&mut buf).await;
                 let resp = format!(
-                    "HTTP/1.1 302 Found\\r\\nLocation: http://{target_addr}/?s=inception\\r\\nContent-Length: 0\\r\\nConnection: close\\r\\n\\r\\n"
+                    "HTTP/1.1 302 Found\r\nLocation: http://{target_addr}/?s=inception\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
                 );
                 let _ = stream.write_all(resp.as_bytes()).await;
             }
