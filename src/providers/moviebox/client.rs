@@ -1,10 +1,12 @@
-use crate::providers::moviebox::crypto::build_signed_headers;
+use crate::providers::moviebox::crypto::{
+    DEFAULT_VIEWER_ADDRESS, build_signed_headers_with_viewer,
+};
 use crate::providers::moviebox::session::{
     MovieBoxSession, clear_persisted_session, load_persisted_session, save_session,
 };
 use reqwest::Response;
 use serde_json::Value;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, RwLock};
 
 const HOST_POOL: &[&str] = &[
@@ -17,7 +19,15 @@ const HOST_POOL: &[&str] = &[
     "https://api.inmoviebox.com",
 ];
 
-const RETRY_STATUS_CODES: &[u16] = &[403, 406, 407, 429, 500, 502, 503, 504];
+const RETRY_STATUS_CODES: &[u16] = &[406, 407, 429, 500, 502, 503, 504];
+
+fn viewer_address_attempts(prefer_withheld: bool) -> [Option<&'static str>; 2] {
+    if prefer_withheld {
+        [Some(DEFAULT_VIEWER_ADDRESS), None]
+    } else {
+        [None, Some(DEFAULT_VIEWER_ADDRESS)]
+    }
+}
 
 #[derive(thiserror::Error, Debug)]
 pub enum ScraperError {
@@ -39,6 +49,7 @@ pub struct MovieBoxClient {
     session: Arc<RwLock<Option<MovieBoxSession>>>,
     init_lock: Arc<tokio::sync::Mutex<()>>,
     active_base_idx: Arc<AtomicUsize>,
+    prefer_withheld_viewer: Arc<AtomicBool>,
     user_agent: String,
     client_info: String,
     spoofed_ip: String,
@@ -53,6 +64,7 @@ impl Default for MovieBoxClient {
 impl MovieBoxClient {
     pub fn new() -> Self {
         let client = crate::net::http_client_builder()
+            .redirect(reqwest::redirect::Policy::none())
             .timeout(std::time::Duration::from_secs(12))
             .connect_timeout(std::time::Duration::from_secs(3))
             .tcp_keepalive(std::time::Duration::from_secs(30))
@@ -70,6 +82,7 @@ impl MovieBoxClient {
             session: Arc::new(RwLock::new(None)),
             init_lock: Arc::new(tokio::sync::Mutex::new(())),
             active_base_idx: Arc::new(AtomicUsize::new(0)),
+            prefer_withheld_viewer: Arc::new(AtomicBool::new(false)),
             user_agent,
             client_info,
             spoofed_ip,
@@ -159,7 +172,20 @@ impl MovieBoxClient {
     pub fn invalidate_session(&self) {
         let mut write_guard = self.session.write().unwrap_or_else(|e| e.into_inner());
         *write_guard = None;
+        drop(write_guard);
         clear_persisted_session();
+    }
+
+    fn invalidate_if_matches(&self, sent_token: &str) {
+        let mut write_guard = self.session.write().unwrap_or_else(|e| e.into_inner());
+        let still_current = write_guard.as_ref().is_some_and(|s| s.token == sent_token);
+        if still_current {
+            *write_guard = None;
+        }
+        drop(write_guard);
+        if still_current {
+            clear_persisted_session();
+        }
     }
 
     async fn absorb_x_user(&self, headers: &reqwest::header::HeaderMap) {
@@ -176,6 +202,12 @@ impl MovieBoxClient {
             return;
         };
         if !token.is_empty() {
+            {
+                let guard = self.session.read().unwrap_or_else(|e| e.into_inner());
+                if guard.as_ref().is_some_and(|s| s.token == token) {
+                    return;
+                }
+            }
             let uid = json
                 .get("uid")
                 .or_else(|| json.get("userId"))
@@ -186,7 +218,17 @@ impl MovieBoxClient {
                 });
             let session = MovieBoxSession::from_token_and_payload(token.to_string(), uid);
             let mut write_guard = self.session.write().unwrap_or_else(|e| e.into_inner());
+            let stale = match (&*write_guard, session.expires_at) {
+                (Some(current), Some(new_exp)) => {
+                    current.expires_at.is_some_and(|cur| new_exp < cur)
+                }
+                _ => false,
+            };
+            if stale {
+                return;
+            }
             *write_guard = Some(session.clone());
+            drop(write_guard);
             save_session(&session);
         }
     }
@@ -213,13 +255,7 @@ impl MovieBoxClient {
             .await
         {
             Err(ScraperError::ApiStatus(401 | 403)) => {
-                self.invalidate_session();
-                let fresh_token = self.ensure_session().await?;
-                self.request_hosts(method, path_and_query, body, Some(&fresh_token))
-                    .await
-            }
-            Err(ScraperError::HostsExhausted) => {
-                self.invalidate_session();
+                self.invalidate_if_matches(&token);
                 let fresh_token = self.ensure_session().await?;
                 self.request_hosts(method, path_and_query, body, Some(&fresh_token))
                     .await
@@ -235,8 +271,39 @@ impl MovieBoxClient {
         body: Option<&str>,
         auth_token: Option<&str>,
     ) -> Result<Value, ScraperError> {
+        let prefer_withheld = self.prefer_withheld_viewer.load(Ordering::Relaxed);
+        let mut last_error = None;
+        for viewer_address in viewer_address_attempts(prefer_withheld) {
+            match self
+                .request_hosts_with_viewer(method, path_and_query, body, auth_token, viewer_address)
+                .await
+            {
+                Ok(val) => {
+                    let used_withheld = viewer_address.is_some();
+                    if used_withheld != prefer_withheld {
+                        self.prefer_withheld_viewer
+                            .store(used_withheld, Ordering::Relaxed);
+                    }
+                    return Ok(val);
+                }
+                Err(error @ ScraperError::ApiStatus(403 | 406)) => last_error = Some(error),
+                Err(error) => return Err(error),
+            }
+        }
+        Err(last_error.unwrap_or(ScraperError::ApiStatus(403)))
+    }
+
+    async fn request_hosts_with_viewer(
+        &self,
+        method: &str,
+        path_and_query: &str,
+        body: Option<&str>,
+        auth_token: Option<&str>,
+        viewer_address: Option<&str>,
+    ) -> Result<Value, ScraperError> {
         let start_idx = self.active_base_idx.load(Ordering::Relaxed);
         let mut backoff_ms: u64 = 50;
+        let mut saw_not_acceptable = false;
 
         for i in 0..HOST_POOL.len() {
             if i > 0 {
@@ -247,7 +314,7 @@ impl MovieBoxClient {
             let base = HOST_POOL[idx];
             let url = format!("{}{}", base, path_and_query);
 
-            let headers = build_signed_headers(
+            let headers = build_signed_headers_with_viewer(
                 method,
                 &url,
                 body,
@@ -255,6 +322,7 @@ impl MovieBoxClient {
                 &self.user_agent,
                 &self.client_info,
                 &self.spoofed_ip,
+                viewer_address,
             );
 
             let mut builder = match method {
@@ -272,7 +340,18 @@ impl MovieBoxClient {
                     self.absorb_x_user(resp.headers()).await;
                     let status = resp.status().as_u16();
 
+                    if resp.status().is_redirection() {
+                        log::warn!(
+                            "moviebox host {idx} returned redirect {status}: {}",
+                            crate::logging::sanitize_url(&url)
+                        );
+                        self.active_base_idx
+                            .store((idx + 1) % HOST_POOL.len(), Ordering::Relaxed);
+                        continue;
+                    }
+
                     if RETRY_STATUS_CODES.contains(&status) {
+                        saw_not_acceptable |= status == 406;
                         log::warn!(
                             "moviebox host {idx} returned retryable status {status}: {}",
                             crate::logging::sanitize_url(&url)
@@ -295,6 +374,13 @@ impl MovieBoxClient {
 
                     match self.parse_response(resp).await {
                         Ok(val) => return Ok(val),
+                        Err(e @ ScraperError::ApiStatus(code)) => {
+                            log::warn!(
+                                "moviebox host {idx} returned terminal status {code}: {}",
+                                crate::logging::sanitize_url(&url)
+                            );
+                            return Err(e);
+                        }
                         Err(error) => {
                             log::warn!(
                                 "moviebox host {idx} parse failed: {error} [{}]",
@@ -316,8 +402,13 @@ impl MovieBoxClient {
             }
         }
 
-        log::error!("moviebox: all hosts exhausted for [redacted]");
-        Err(ScraperError::HostsExhausted)
+        if saw_not_acceptable {
+            log::warn!("moviebox: all hosts rejected the request with HTTP 406; retrying alternate viewer-header mode");
+            Err(ScraperError::ApiStatus(406))
+        } else {
+            log::error!("moviebox: all hosts exhausted for [redacted]");
+            Err(ScraperError::HostsExhausted)
+        }
     }
 
     async fn parse_response(&self, resp: Response) -> Result<Value, ScraperError> {
@@ -326,9 +417,12 @@ impl MovieBoxClient {
             return Err(ScraperError::ApiStatus(status.as_u16()));
         }
 
-        let raw_text = match resp.text().await {
+        let raw_text = match crate::net::read_capped_text(resp, 16 * 1024 * 1024).await {
             Ok(t) => t,
-            Err(e) => return Err(ScraperError::Reqwest(e)),
+            Err(e) => {
+                log::warn!("moviebox response read failed: {e}");
+                return Err(ScraperError::HostsExhausted);
+            }
         };
 
         let body_val: Value =
@@ -351,6 +445,12 @@ impl MovieBoxClient {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_viewer_attempts_try_stock_first_with_sticky_fallback() {
+        assert_eq!(viewer_address_attempts(false), [None, Some("0.0.0.0:443")]);
+        assert_eq!(viewer_address_attempts(true), [Some("0.0.0.0:443"), None]);
+    }
 
     #[tokio::test]
     async fn test_client_in_memory_session_reuse() {
