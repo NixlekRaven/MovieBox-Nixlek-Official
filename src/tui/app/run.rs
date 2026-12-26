@@ -244,6 +244,7 @@ impl App {
         }
 
         if matches!(picker.protocol_type(), ProtocolType::Halfblocks) {
+            log::info!("terminal image protocol unavailable; poster placeholders will be used");
             self.state.image_supported = false;
             self.state.image_picker = None;
             return;
@@ -252,6 +253,13 @@ impl App {
     }
 
     fn accept_picker(&mut self, picker: ratatui_image::picker::Picker) {
+        let font_size = picker.font_size();
+        log::info!(
+            "terminal image protocol enabled: {:?} (cell {}x{})",
+            picker.protocol_type(),
+            font_size.width,
+            font_size.height
+        );
         let cell_h = picker.font_size().height;
         if cell_h > 0 {
             self.state.poster_rows = (96_u16.div_ceil(cell_h)).max(3);
