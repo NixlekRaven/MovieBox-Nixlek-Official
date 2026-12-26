@@ -3,8 +3,17 @@ use crate::providers::models::{
     CatalogItem, MediaDetails, PlaybackSource, ProviderKind, Release, ResolutionIntent,
 };
 use reqwest::Url;
+use std::sync::{
+    Arc, Mutex, RwLock,
+    atomic::{AtomicUsize, Ordering},
+};
 
-const DEFAULT_BASE_URL: &str = "https://4khdhub.one/";
+const HOST_POOL: &[&str] = &[
+    "https://4khdhub.lol/",
+    "https://4khdhub.fans/",
+    "https://4khdhub.dad/",
+    "https://4khdhub.one/",
+];
 const BROWSER_UA: &str = crate::net::DEFAULT_BROWSER_USER_AGENT;
 
 #[derive(thiserror::Error, Debug)]
@@ -54,20 +63,38 @@ impl FourKHdHubError {
     }
 }
 
-type PageCache = std::sync::Arc<std::sync::Mutex<Option<(String, std::time::Instant, String)>>>;
+type PageCache = Arc<Mutex<Option<(String, std::time::Instant, String)>>>;
 
 #[derive(Clone)]
 pub struct FourKHdHubClient {
     client: reqwest::Client,
-    base_url: Url,
+    hosts: Arc<Vec<Url>>,
+    active_base_idx: Arc<AtomicUsize>,
+    canonical_base: Arc<RwLock<Option<Url>>>,
     page_cache: PageCache,
 }
 
 impl FourKHdHubClient {
     pub fn new() -> Result<Self, FourKHdHubError> {
-        let base = std::env::var("MOVIEBOX_FOURKHDHUB_URL")
-            .unwrap_or_else(|_| DEFAULT_BASE_URL.to_string());
-        Self::with_base_url(&base)
+        if let Ok(base) = std::env::var("MOVIEBOX_FOURKHDHUB_URL")
+            && !base.trim().is_empty()
+        {
+            return Self::with_base_url(base.trim());
+        }
+        let hosts: Vec<Url> = HOST_POOL
+            .iter()
+            .filter_map(|raw| Url::parse(raw).ok())
+            .collect();
+        if hosts.is_empty() {
+            return Err(FourKHdHubError::InvalidUrl("no valid 4KHDHub hosts".into()));
+        }
+        Ok(Self {
+            client: build_client(),
+            hosts: Arc::new(hosts),
+            active_base_idx: Arc::new(AtomicUsize::new(0)),
+            canonical_base: Arc::new(RwLock::new(None)),
+            page_cache: Arc::new(Mutex::new(None)),
+        })
     }
 
     pub fn with_base_url(base: &str) -> Result<Self, FourKHdHubError> {
@@ -78,27 +105,37 @@ impl FourKHdHubClient {
         }
         Ok(Self {
             client: build_client(),
-            base_url,
-            page_cache: std::sync::Arc::new(std::sync::Mutex::new(None)),
+            hosts: Arc::new(vec![base_url]),
+            active_base_idx: Arc::new(AtomicUsize::new(0)),
+            canonical_base: Arc::new(RwLock::new(None)),
+            page_cache: Arc::new(Mutex::new(None)),
         })
     }
 
-    pub async fn health_check(&self) -> Result<(), FourKHdHubError> {
-        let response = self.client.get(self.base_url.clone()).send().await?;
-        if !response.status().is_success() {
-            return Err(FourKHdHubError::Parse(format!(
-                "health check returned {}",
-                response.status()
-            )));
+    fn active_base_url(&self) -> Url {
+        if let Ok(guard) = self.canonical_base.read()
+            && let Some(canonical) = guard.as_ref()
+        {
+            return canonical.clone();
         }
-        Ok(())
+        let idx = self.active_base_idx.load(Ordering::Relaxed) % self.hosts.len();
+        self.hosts[idx].clone()
+    }
+
+    pub async fn health_check(&self) -> Result<(), FourKHdHubError> {
+        let mut url = self.active_base_url();
+        url.set_path("/");
+        url.set_query(None);
+        self.fetch_text(url).await.map(|_| ())
     }
 
     pub async fn search(&self, query: &str) -> Result<Vec<CatalogItem>, FourKHdHubError> {
-        let mut url = self.base_url.clone();
+        let mut url = self.active_base_url();
+        url.set_path("/");
+        url.set_query(None);
         url.query_pairs_mut().append_pair("s", query);
-        let html = self.fetch_text(url).await?;
-        parser::parse_search(&self.base_url, &html)
+        let (final_url, html) = self.fetch_text(url).await?;
+        parser::parse_search(&final_url, &html)
     }
 
     async fn fetch_cached_page(&self, id: &str) -> Result<String, FourKHdHubError> {
@@ -111,7 +148,7 @@ impl FourKHdHubClient {
         {
             return Ok(html.clone());
         }
-        let html = self.fetch_text(url).await?;
+        let (_, html) = self.fetch_text(url).await?;
         if let Ok(mut lock) = self.page_cache.lock() {
             *lock = Some((key, std::time::Instant::now(), html.clone()));
         }
@@ -143,7 +180,7 @@ impl FourKHdHubClient {
                 "release belongs to another provider".into(),
             ));
         }
-        let referer = self.base_url.as_str().trim_end_matches('/').to_string();
+        let referer = self.active_base_url().as_str().trim_end_matches('/').to_string();
         use futures::StreamExt;
         let mut resolve_tasks = futures::stream::FuturesUnordered::new();
         for mirror in &release.mirrors {
@@ -398,17 +435,89 @@ impl FourKHdHubClient {
             })?
     }
 
-    async fn fetch_text(&self, url: Url) -> Result<String, FourKHdHubError> {
-        let response = self.client.get(url).send().await?.error_for_status()?;
-        Ok(response.text().await?)
+    async fn fetch_text(&self, url: Url) -> Result<(Url, String), FourKHdHubError> {
+        let path_and_query = match url.query() {
+            Some(query) => format!("{}?{query}", url.path()),
+            None => url.path().to_string(),
+        };
+        let start_idx = self.active_base_idx.load(Ordering::Relaxed) % self.hosts.len();
+        let mut last_error: Option<FourKHdHubError> = None;
+
+        for i in 0..self.hosts.len() {
+            let idx = (start_idx + i) % self.hosts.len();
+            let base = if i == 0 { self.active_base_url() } else { self.hosts[idx].clone() };
+            let request_url = base
+                .join(path_and_query.trim_start_matches('/'))
+                .map_err(|_| FourKHdHubError::InvalidUrl(path_and_query.clone()))?;
+
+            match self.client.get(request_url).send().await {
+                Ok(response) if response.status().is_success() => {
+                    let final_url = response.url().clone();
+                    if final_url.scheme() == "https"
+                        && let Some(host) = final_url.host_str()
+                    {
+                        let origin_text = match final_url.port() {
+                            Some(port) => format!("https://{host}:{port}/"),
+                            None => format!("https://{host}/"),
+                        };
+                        if let Ok(origin) = Url::parse(&origin_text)
+                            && let Ok(mut guard) = self.canonical_base.write()
+                        {
+                            *guard = Some(origin);
+                        }
+                    }
+                    self.active_base_idx.store(idx, Ordering::Relaxed);
+                    let html = response.text().await?;
+                    return Ok((final_url, html));
+                }
+                Ok(response) => {
+                    let status = response.status();
+                    let retryable = matches!(status.as_u16(), 403 | 429) || status.is_server_error();
+                    if !retryable {
+                        return Err(FourKHdHubError::Network(
+                            response.error_for_status().expect_err("non-success response"),
+                        ));
+                    }
+                    log::warn!(
+                        "4KHDHub host {} returned {}: trying next configured host",
+                        crate::logging::sanitize_url(base.as_str()),
+                        status
+                    );
+                    if i == 0
+                        && let Ok(mut guard) = self.canonical_base.write()
+                    {
+                        *guard = None;
+                    }
+                    self.active_base_idx.store((idx + 1) % self.hosts.len(), Ordering::Relaxed);
+                    last_error = response.error_for_status().err().map(FourKHdHubError::Network);
+                }
+                Err(error) => {
+                    log::warn!(
+                        "4KHDHub host {} failed ({error}): trying next configured host",
+                        crate::logging::sanitize_url(base.as_str())
+                    );
+                    if i == 0
+                        && let Ok(mut guard) = self.canonical_base.write()
+                    {
+                        *guard = None;
+                    }
+                    self.active_base_idx.store((idx + 1) % self.hosts.len(), Ordering::Relaxed);
+                    last_error = Some(FourKHdHubError::Network(error));
+                }
+            }
+        }
+
+        Err(last_error.unwrap_or_else(|| FourKHdHubError::Parse("all 4KHDHub hosts failed".into())))
     }
 
     fn provider_url(&self, id: &str) -> Result<Url, FourKHdHubError> {
-        let url = self
-            .base_url
+        let base = self.active_base_url();
+        let url = base
             .join(id.trim_start_matches('/'))
             .map_err(|_| FourKHdHubError::InvalidUrl(id.to_string()))?;
-        if url.host_str() != self.base_url.host_str() {
+        let allowed = self.hosts.iter().any(|host| host.host_str() == url.host_str())
+            || base.host_str() == url.host_str();
+        if !allowed {
             return Err(FourKHdHubError::InvalidUrl(id.to_string()));
         }
         Ok(url)
