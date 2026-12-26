@@ -691,9 +691,9 @@ mod tests {
         std::fs::write(&helper, render_helper_script(staged, current, u32::MAX))
             .expect("write Windows updater helper");
 
-        // Invoke the batch file using cmd.exe's documented /S /C quoting form.
-        // Passing a bare filename after /C is not reliably resolved by cmd.exe
-        // on hosted Windows runners, even when current_dir points at the file.
+        // Use cmd.exe's /C double-quote form without /S. With /S, cmd.exe
+        // strips the outer quote pair and can misparse the nested batch path
+        // on hosted Windows runners. Keep the helper directory as the cwd.
         let comspec = std::env::var_os("ComSpec")
             .expect("Windows runner must provide the ComSpec environment variable");
         assert!(
@@ -707,8 +707,9 @@ mod tests {
         );
 
         use std::os::windows::process::CommandExt;
-        let command_tail = format!(" /D /S /C \"\"{}\"\"", helper.display());
+        let command_tail = format!(" /D /C \"\"{}\"\"", helper.display());
         let output = Command::new(comspec)
+            .current_dir(helper_dir)
             .raw_arg(&command_tail)
             .output()
             .unwrap_or_else(|error| {
