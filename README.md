@@ -22,7 +22,7 @@
 ### ⚠️ Android / Termux support temporarily paused
 - Android / Termux is not supported in v0.1.42.
 - Android users cannot install or run MovieBox-Nixlek during this pause.
-- Android / Termux CI builds, release archives, and installer downloads are disabled.
+- Android / Termux source builds, CI builds, release archives, and installer downloads are disabled.
 - This is a temporary pause, not a permanent discontinuation.
 
 ### Supported release platforms
