@@ -703,10 +703,7 @@ mod tests {
         // "call" and the batch filename as separate argv entries.
         let status = Command::new("cmd.exe")
             .current_dir(helper_dir)
-            .raw_arg(format!(
-                " /D /S /C call \"{}\"" ,
-                helper.display()
-            ))
+            .raw_arg(format!(" /D /S /C call \"{}\"", helper.display()))
             .status()
             .expect("execute Windows updater helper");
         assert!(status.success(), "helper exited with {status:?}");
