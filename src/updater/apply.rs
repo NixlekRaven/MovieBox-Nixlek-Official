@@ -696,9 +696,17 @@ mod tests {
             "updater helper was not created at {}",
             helper.display()
         );
+        use std::os::windows::process::CommandExt;
+
+        // cmd.exe treats every argument after /C as one command string.
+        // raw_arg preserves that command tail instead of letting Rust quote
+        // "call" and the batch filename as separate argv entries.
         let status = Command::new("cmd.exe")
             .current_dir(helper_dir)
-            .args(["/D", "/C", "call", HELPER_SCRIPT_FILENAME])
+            .raw_arg(format!(
+                " /D /S /C call \"{}\"" ,
+                helper.display()
+            ))
             .status()
             .expect("execute Windows updater helper");
         assert!(status.success(), "helper exited with {status:?}");
