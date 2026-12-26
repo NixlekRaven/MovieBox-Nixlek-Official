@@ -12,7 +12,13 @@
 
 </div>
 
-> ⚠️ **Android / Termux support is temporarily paused. MovieBox-Nixlek v0.1.42 does not support Android, and Android users cannot install or run this release. Android downloads and installation instructions are unavailable during the pause. This is a temporary suspension, not a permanent discontinuation.**
+> [!CAUTION]
+> ## ⚠️ ANDROID / TERMUX SUPPORT TEMPORARILY PAUSED
+> **MovieBox-Nixlek v0.1.42 is NOT available for Android.**
+>
+> Android users **cannot download, install, build, or run MovieBox-Nixlek** during this pause. Android / Termux release files and installation instructions have been disabled.
+>
+> This is a **temporary support pause**, not a permanent discontinuation. Please do not use older Android / Termux installation instructions with v0.1.42.
 
 ## ✨ What's New in v0.1.42
 
@@ -31,22 +37,6 @@
 
 </details>
 
-<details>
-<summary><strong>Previous release: v0.1.41</strong></summary>
-
-**A critical updater compatibility fix** for macOS users.
-
-### 🍎 Fixed macOS automatic updates
-- Corrected update asset selection for **Apple Silicon (ARM64)** and **Intel (x86_64)** Macs.
-- Matched the updater to the actual macOS release archive names.
-- Corrected the executable name expected during archive extraction.
-- Added regression tests covering both macOS architectures and release asset matching.
-
-### 🧪 Cross-platform verification
-- Verified the updater fix through CI on macOS Intel and Apple Silicon.
-- Windows x64 and Android / Termux ARM64 CI jobs also passed.
-
-</details>
 
 > **Release note:** For bugs or issues, kindly report via Git @NixlekRaven.
 
