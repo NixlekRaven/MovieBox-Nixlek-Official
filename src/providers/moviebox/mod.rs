@@ -243,7 +243,9 @@ impl MovieBoxClient {
         } else {
             format!(
                 "/wefeed-mobile-bff/subject-api/play-info/v2?subjectId={}&se={}&ep={}",
-                enc_id(subject_id), season, episode
+                enc_id(subject_id),
+                season,
+                episode
             )
         };
         self.get(&path).await
@@ -299,7 +301,8 @@ impl MovieBoxClient {
     pub async fn get_homepage(&self, tab_id: &str, page: usize) -> Result<Value, ScraperError> {
         let path = format!(
             "/wefeed-mobile-bff/tab-operating?page={}&tabId={}&version=",
-            page, enc_id(tab_id)
+            page,
+            enc_id(tab_id)
         );
         self.get(&path).await
     }
@@ -326,12 +329,20 @@ impl MovieBoxClient {
         let path = if season == 0 && episode == 0 {
             format!(
                 "/wefeed-mobile-bff/subject-api/resource?subjectId={}&page={}&perPage={}{}",
-                enc_id(subject_id), page, per_page, res_param
+                enc_id(subject_id),
+                page,
+                per_page,
+                res_param
             )
         } else {
             format!(
                 "/wefeed-mobile-bff/subject-api/resource?subjectId={}&se={}&ep={}&page={}&perPage={}{}",
-                enc_id(subject_id), season, episode, page, per_page, res_param
+                enc_id(subject_id),
+                season,
+                episode,
+                page,
+                per_page,
+                res_param
             )
         };
         self.get(&path).await
@@ -409,7 +420,8 @@ impl MovieBoxClient {
     ) -> Result<Value, ScraperError> {
         let path = format!(
             "/wefeed-mobile-bff/subject-api/get-ext-captions?subjectId={}&resourceId={}",
-            enc_id(subject_id), enc_id(resource_id)
+            enc_id(subject_id),
+            enc_id(resource_id)
         );
         self.get(&path).await
     }
@@ -485,12 +497,18 @@ pub fn resource_page_path(
     if season == 0 && episode == 0 {
         format!(
             "/wefeed-mobile-bff/subject-api/resource?subjectId={}&page={}&perPage=20{}",
-            enc_id(subject_id), page, res_param
+            enc_id(subject_id),
+            page,
+            res_param
         )
     } else {
         format!(
             "/wefeed-mobile-bff/subject-api/resource?subjectId={}&se={}&ep={}&page={}&perPage=20{}",
-            enc_id(subject_id), season, episode, page, res_param
+            enc_id(subject_id),
+            season,
+            episode,
+            page,
+            res_param
         )
     }
 }
