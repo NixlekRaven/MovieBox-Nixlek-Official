@@ -445,7 +445,11 @@ impl FourKHdHubClient {
 
         for i in 0..self.hosts.len() {
             let idx = (start_idx + i) % self.hosts.len();
-            let base = if i == 0 { self.active_base_url() } else { self.hosts[idx].clone() };
+            let base = if i == 0 {
+                self.active_base_url()
+            } else {
+                self.hosts[idx].clone()
+            };
             let request_url = base
                 .join(path_and_query.trim_start_matches('/'))
                 .map_err(|_| FourKHdHubError::InvalidUrl(path_and_query.clone()))?;
@@ -472,10 +476,13 @@ impl FourKHdHubClient {
                 }
                 Ok(response) => {
                     let status = response.status();
-                    let retryable = matches!(status.as_u16(), 403 | 429) || status.is_server_error();
+                    let retryable =
+                        matches!(status.as_u16(), 403 | 429) || status.is_server_error();
                     if !retryable {
                         return Err(FourKHdHubError::Network(
-                            response.error_for_status().expect_err("non-success response"),
+                            response
+                                .error_for_status()
+                                .expect_err("non-success response"),
                         ));
                     }
                     log::warn!(
@@ -488,8 +495,12 @@ impl FourKHdHubClient {
                     {
                         *guard = None;
                     }
-                    self.active_base_idx.store((idx + 1) % self.hosts.len(), Ordering::Relaxed);
-                    last_error = response.error_for_status().err().map(FourKHdHubError::Network);
+                    self.active_base_idx
+                        .store((idx + 1) % self.hosts.len(), Ordering::Relaxed);
+                    last_error = response
+                        .error_for_status()
+                        .err()
+                        .map(FourKHdHubError::Network);
                 }
                 Err(error) => {
                     log::warn!(
@@ -501,7 +512,8 @@ impl FourKHdHubClient {
                     {
                         *guard = None;
                     }
-                    self.active_base_idx.store((idx + 1) % self.hosts.len(), Ordering::Relaxed);
+                    self.active_base_idx
+                        .store((idx + 1) % self.hosts.len(), Ordering::Relaxed);
                     last_error = Some(FourKHdHubError::Network(error));
                 }
             }
@@ -515,7 +527,10 @@ impl FourKHdHubClient {
         let url = base
             .join(id.trim_start_matches('/'))
             .map_err(|_| FourKHdHubError::InvalidUrl(id.to_string()))?;
-        let allowed = self.hosts.iter().any(|host| host.host_str() == url.host_str())
+        let allowed = self
+            .hosts
+            .iter()
+            .any(|host| host.host_str() == url.host_str())
             || base.host_str() == url.host_str();
         if !allowed {
             return Err(FourKHdHubError::InvalidUrl(id.to_string()));
@@ -681,5 +696,4 @@ mod tests {
         assert_eq!(items[0].id.value, "/inception-movie-509/");
         assert_eq!(client.active_base_url().port(), Some(target_addr.port()));
     }
-
 }
