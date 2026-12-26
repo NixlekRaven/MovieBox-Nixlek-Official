@@ -691,10 +691,9 @@ mod tests {
         std::fs::write(&helper, render_helper_script(staged, current, u32::MAX))
             .expect("write Windows updater helper");
 
-        // Resolve cmd.exe explicitly, then run the helper by its fixed filename
-        // from the helper directory. Passing the absolute temp path through /C
-        // is unreliable on hosted Windows runners (canonical paths may use
-        // extended-length prefixes that cmd.exe does not resolve).
+        // Invoke the batch file using cmd.exe's documented /S /C quoting form.
+        // Passing a bare filename after /C is not reliably resolved by cmd.exe
+        // on hosted Windows runners, even when current_dir points at the file.
         let comspec = std::env::var_os("ComSpec")
             .expect("Windows runner must provide the ComSpec environment variable");
         assert!(
@@ -708,16 +707,14 @@ mod tests {
         );
 
         use std::os::windows::process::CommandExt;
-        let command_tail = format!(" /D /C call {HELPER_SCRIPT_FILENAME}");
+        let command_tail = format!(" /D /S /C \"\"{}\\"\"", helper.display());
         let output = Command::new(comspec)
-            .current_dir(helper_dir)
             .raw_arg(&command_tail)
             .output()
             .unwrap_or_else(|error| {
                 panic!(
-                    "could not start cmd.exe for helper {} (cwd {}): {error}",
-                    helper.display(),
-                    helper_dir.display()
+                    "could not start cmd.exe for helper {}: {error}",
+                    helper.display()
                 )
             });
 
