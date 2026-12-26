@@ -1,3 +1,6 @@
+#[cfg(target_os = "android")]
+compile_error!("Android / Termux support is temporarily paused in MovieBox-Nixlek v0.1.42. This target is not supported.");
+
 pub mod cache;
 pub mod config;
 pub mod download;
