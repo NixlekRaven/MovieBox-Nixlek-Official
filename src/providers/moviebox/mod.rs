@@ -78,20 +78,6 @@ impl crate::providers::ReleaseProvider for client::MovieBoxClient {
         let mut placeholders = 0;
         let mut play_info_error = None;
 
-        match details_res {
-            Ok(json) => {
-                for rel in adapt::moviebox_detector_json_to_releases(
-                    &json,
-                    season,
-                    episode,
-                    self.user_agent(),
-                ) {
-                    push_unique_release(&mut releases, &mut seen_urls, rel);
-                }
-            }
-            Err(error) => log::warn!("moviebox subject details failed: {error}"),
-        }
-
         match play_info_res {
             Ok(json) => {
                 placeholders += placeholder_stream_count(&json);
@@ -108,6 +94,20 @@ impl crate::providers::ReleaseProvider for client::MovieBoxClient {
                 log::warn!("moviebox play-info failed: {error}");
                 play_info_error = Some(error);
             }
+        }
+
+        match details_res {
+            Ok(json) => {
+                for rel in adapt::moviebox_detector_json_to_releases(
+                    &json,
+                    season,
+                    episode,
+                    self.user_agent(),
+                ) {
+                    push_unique_release(&mut releases, &mut seen_urls, rel);
+                }
+            }
+            Err(error) => log::warn!("moviebox subject details failed: {error}"),
         }
 
         let items = match resources_res {
@@ -589,5 +589,16 @@ mod tests {
         );
         let err = empty_streams_error(0, None);
         assert!(err.to_string().contains("No stream sources"));
+    } 
+    #[test]
+    fn test_episode_resource_path_encodes_subject_id() {
+        let path = episode_resource_path("subject id/with+symbols", 3, 7);
+        let url = url::Url::parse(&format!("https://example.com{path}")).unwrap();
+        let params: std::collections::HashMap<_, _> = url.query_pairs().collect();
+        assert_eq!(params["subjectId"], "subject id/with+symbols");
+        assert_eq!(params["se"], "3");
+        assert_eq!(params["epFrom"], "7");
+        assert_eq!(params["epTo"], "7");
     }
+
 }
