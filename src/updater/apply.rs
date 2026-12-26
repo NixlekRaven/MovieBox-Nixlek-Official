@@ -688,23 +688,50 @@ mod tests {
         let helper_dir = helper
             .parent()
             .expect("updater helper must have a parent directory");
-        std::fs::write(&helper, render_helper_script(staged, current, u32::MAX)).unwrap();
-        // Match the production launcher while preserving cmd.exe's /C
-        // command tail as one raw argument. The helper filename is fixed and
-        // contains no spaces, so it does not need additional quoting.
+        std::fs::write(&helper, render_helper_script(staged, current, u32::MAX))
+            .expect("write Windows updater helper");
+
+        // Resolve cmd.exe explicitly and invoke the exact helper path. The
+        // previous test depended on cmd.exe resolving a relative batch filename
+        // from its working directory; that assumption was the source of the
+        // recurring "The batch file cannot be found" failure on hosted runners.
+        let comspec = std::env::var_os("ComSpec")
+            .expect("Windows runner must provide the ComSpec environment variable");
+        let helper = std::fs::canonicalize(&helper)
+            .expect("canonicalize generated Windows updater helper");
         assert!(
             helper.is_file(),
-            "updater helper was not created at {}",
-            helper.display()
+            "updater helper missing: path={}, cwd={}, helper_dir={}, staged_exists={}, current_exists={}",
+            helper.display(),
+            std::env::current_dir().unwrap_or_default().display(),
+            helper_dir.display(),
+            staged.exists(),
+            current.exists()
         );
-        use std::os::windows::process::CommandExt;
 
-        let status = Command::new("cmd.exe")
+        use std::os::windows::process::CommandExt;
+        let command_tail = format!(" /D /C call \"{}\"", helper.display());
+        let output = Command::new(comspec)
             .current_dir(helper_dir)
-            .raw_arg(" /D /C call moviebox_update_helper.bat")
-            .status()
-            .expect("execute Windows updater helper");
-        assert!(status.success(), "helper exited with {status:?}");
+            .raw_arg(&command_tail)
+            .output()
+            .unwrap_or_else(|error| {
+                panic!(
+                    "could not start cmd.exe for helper {} (cwd {}): {error}",
+                    helper.display(),
+                    helper_dir.display()
+                )
+            });
+
+        assert!(
+            output.status.success(),
+            "Windows updater helper failed: status={:?}, helper={}, cwd={}, stdout={}, stderr={}",
+            output.status,
+            helper.display(),
+            helper_dir.display(),
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
+        );
     }
 
     #[cfg(windows)]
