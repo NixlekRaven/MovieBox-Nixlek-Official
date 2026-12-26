@@ -403,7 +403,9 @@ impl MovieBoxClient {
         }
 
         if saw_not_acceptable {
-            log::warn!("moviebox: all hosts rejected the request with HTTP 406; retrying alternate viewer-header mode");
+            log::warn!(
+                "moviebox: all hosts rejected the request with HTTP 406; retrying alternate viewer-header mode"
+            );
             Err(ScraperError::ApiStatus(406))
         } else {
             log::error!("moviebox: all hosts exhausted for [redacted]");
