@@ -6,6 +6,7 @@
 
 [![Windows](https://img.shields.io/badge/platform-Windows%2010%2F11-0078D4?logo=windows)](#requirements)
 [![macOS](https://img.shields.io/badge/platform-macOS-000000?logo=apple)](#macos)
+[![Android](https://img.shields.io/badge/platform-Android%20%E2%9A%A0%EF%B8%8F%20Temporarily%20Off-orange?logo=android&logoColor=white)](#android-termux-support-temporarily-paused)
 [![License](https://img.shields.io/badge/license-MIT%2FApache--2.0-blue.svg)](#license)
 
 **Windows and macOS builds by Nixlek.**
