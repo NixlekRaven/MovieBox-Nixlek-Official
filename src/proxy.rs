@@ -1544,10 +1544,7 @@ fn is_forbidden_proxy_host(host: &url::Host<&str>) -> bool {
                 || ip.is_unique_local()
                 || ip.is_unicast_link_local()
                 || ip.to_ipv4_mapped().is_some_and(|v4| {
-                    v4.is_loopback()
-                        || v4.is_private()
-                        || v4.is_link_local()
-                        || v4.is_unspecified()
+                    v4.is_loopback() || v4.is_private() || v4.is_link_local() || v4.is_unspecified()
                 })
         }
     }
