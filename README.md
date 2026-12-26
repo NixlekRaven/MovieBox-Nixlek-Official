@@ -8,6 +8,7 @@
 [![macOS](https://img.shields.io/badge/platform-macOS-000000?logo=apple)](#macos)
 [![Android](https://img.shields.io/badge/platform-Android%20%E2%9A%A0%EF%B8%8F%20Temporarily%20Off-orange?logo=android&logoColor=white)](#android-termux-support-temporarily-paused)
 [![License](https://img.shields.io/badge/license-MIT%2FApache--2.0-blue.svg)](#license)
+[![Project Views](https://komarev.com/ghpvc/?username=NixlekRaven-MovieBox-Nixlek-Official&label=PROJECT+VIEWS&color=FFC000&style=for-the-badge&base=2256&abbreviated=false)](https://komarev.com/ghpvc/?username=NixlekRaven-MovieBox-Nixlek-Official&label=PROJECT+VIEWS&color=FFC000&style=for-the-badge&base=2256&abbreviated=false)
 
 **Windows and macOS builds by Nixlek.**
 
