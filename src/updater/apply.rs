@@ -683,8 +683,11 @@ mod tests {
     }
 
     #[cfg(windows)]
-    fn run_windows_helper(dir: &Path, staged: &Path, current: &Path) {
+    fn run_windows_helper(staged: &Path, current: &Path) {
         let helper = current.with_file_name(HELPER_SCRIPT_FILENAME);
+        let helper_dir = helper
+            .parent()
+            .expect("updater helper must have a parent directory");
         std::fs::write(&helper, render_helper_script(staged, current, u32::MAX)).unwrap();
         // Match the production launcher: run the fixed helper filename from
         // its directory instead of passing an absolute path through cmd.exe.
@@ -694,7 +697,7 @@ mod tests {
             helper.display()
         );
         let status = Command::new("cmd.exe")
-            .current_dir(dir)
+            .current_dir(helper_dir)
             .args(["/D", "/C", "call", HELPER_SCRIPT_FILENAME])
             .status()
             .expect("execute Windows updater helper");
@@ -721,7 +724,7 @@ mod tests {
         std::fs::write(&current, b"previous-version").unwrap();
         std::fs::copy(fixture, &staged).unwrap();
 
-        run_windows_helper(temp.path(), &staged, &current);
+        run_windows_helper(&staged, &current);
 
         assert_eq!(std::fs::read(&child_marker).unwrap(), b"launched");
         assert!(current.exists());
@@ -743,7 +746,7 @@ mod tests {
         std::fs::write(&current, b"previous-version").unwrap();
         std::fs::copy(fixture, &staged).unwrap();
 
-        run_windows_helper(temp.path(), &staged, &current);
+        run_windows_helper(&staged, &current);
 
         assert_eq!(std::fs::read(&current).unwrap(), b"previous-version");
         assert!(!current.with_extension("old").exists());
