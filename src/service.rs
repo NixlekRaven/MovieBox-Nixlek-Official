@@ -319,15 +319,31 @@ impl MovieBoxService {
             return None;
         }
         const MAX_POSTER_BYTES: usize = 5 * 1024 * 1024;
-        let mut response = self
+        let mut response = match self
             .http_client
             .get(url)
             .header("User-Agent", crate::net::APP_HTTP_USER_AGENT)
             .send()
             .await
-            .ok()?
-            .error_for_status()
-            .ok()?;
+        {
+            Ok(response) if response.status().is_success() => response,
+            Ok(response) => {
+                log::debug!(
+                    "poster request returned HTTP {} for {} (content-type: {:?})",
+                    response.status(),
+                    crate::logging::sanitize_url(url),
+                    response.headers().get(reqwest::header::CONTENT_TYPE)
+                );
+                return None;
+            }
+            Err(error) => {
+                log::debug!(
+                    "poster request failed for {}: {error}",
+                    crate::logging::sanitize_url(url)
+                );
+                return None;
+            }
+        };
         let content_len = response.content_length();
         if content_len.is_some_and(|len| len > MAX_POSTER_BYTES as u64) {
             log::warn!(
