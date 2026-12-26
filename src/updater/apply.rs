@@ -691,14 +691,12 @@ mod tests {
         std::fs::write(&helper, render_helper_script(staged, current, u32::MAX))
             .expect("write Windows updater helper");
 
-        // Resolve cmd.exe explicitly and invoke the exact helper path. The
-        // previous test depended on cmd.exe resolving a relative batch filename
-        // from its working directory; that assumption was the source of the
-        // recurring "The batch file cannot be found" failure on hosted runners.
+        // Resolve cmd.exe explicitly, then run the helper by its fixed filename
+        // from the helper directory. Passing the absolute temp path through /C
+        // is unreliable on hosted Windows runners (canonical paths may use
+        // extended-length prefixes that cmd.exe does not resolve).
         let comspec = std::env::var_os("ComSpec")
             .expect("Windows runner must provide the ComSpec environment variable");
-        let helper =
-            std::fs::canonicalize(&helper).expect("canonicalize generated Windows updater helper");
         assert!(
             helper.is_file(),
             "updater helper missing: path={}, cwd={}, helper_dir={}, staged_exists={}, current_exists={}",
@@ -710,14 +708,7 @@ mod tests {
         );
 
         use std::os::windows::process::CommandExt;
-        // cmd.exe cannot execute batch files through the Win32 extended-length
-        // `\\?\` path prefix returned by canonicalize(). Convert local drive
-        // paths back to ordinary DOS form before passing the helper to cmd.exe.
-        let helper_display = helper.to_string_lossy();
-        let helper_cmd_path = helper_display
-            .strip_prefix(r"\\?\")
-            .unwrap_or(helper_display.as_ref());
-        let command_tail = format!(" /D /C call \"{helper_cmd_path}\"");
+        let command_tail = format!(" /D /C call {HELPER_SCRIPT_FILENAME}");
         let output = Command::new(comspec)
             .current_dir(helper_dir)
             .raw_arg(&command_tail)
