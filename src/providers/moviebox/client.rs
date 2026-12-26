@@ -367,6 +367,27 @@ impl MovieBoxClient {
                                 .map(|secs| secs.saturating_mul(1000).min(3000))
                                 .unwrap_or(400);
                         }
+                        if status == 406 {
+                            let header_value = |name: reqwest::header::HeaderName| {
+                                resp.headers()
+                                    .get(name)
+                                    .and_then(|value| value.to_str().ok())
+                                    .unwrap_or("-")
+                                    .to_string()
+                            };
+                            let server = header_value(reqwest::header::SERVER);
+                            let content_type = header_value(reqwest::header::CONTENT_TYPE);
+                            let via = header_value(reqwest::header::HeaderName::from_static("via"));
+                            let cf_ray = header_value(reqwest::header::HeaderName::from_static("cf-ray"));
+                            let x_cache = header_value(reqwest::header::HeaderName::from_static("x-cache"));
+                            let body_preview = crate::net::read_capped_text(resp, 2048)
+                                .await
+                                .map(|body| body.chars().take(512).collect::<String>())
+                                .unwrap_or_else(|error| format!("<body unavailable: {error}>"));
+                            log::debug!(
+                                "moviebox HTTP 406 diagnostics | server={server} | content-type={content_type} | via={via} | cf-ray={cf_ray} | x-cache={x_cache} | body={body_preview:?}"
+                            );
+                        }
                         continue;
                     }
 
