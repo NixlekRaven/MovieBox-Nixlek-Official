@@ -282,10 +282,7 @@ pub async fn read_capped(resp: reqwest::Response, max_bytes: usize) -> Result<Ve
     Ok(out)
 }
 
-pub async fn read_capped_text(
-    resp: reqwest::Response,
-    max_bytes: usize,
-) -> Result<String, String> {
+pub async fn read_capped_text(resp: reqwest::Response, max_bytes: usize) -> Result<String, String> {
     let bytes = read_capped(resp, max_bytes).await?;
     Ok(String::from_utf8_lossy(&bytes).into_owned())
 }
