@@ -42,7 +42,7 @@ jobs:
       - name: Smoke test
         run: .\target\release\moviebox-nixlek.exe --version
       - name: Upload Windows executable
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: MovieBox-NIXLEK-Windows-x64
           path: target/release/moviebox-nixlek.exe
@@ -82,7 +82,7 @@ jobs:
       - name: Smoke test
         run: ./target/${{ matrix.target }}/release/moviebox-nixlek --version
       - name: Upload macOS executable
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: MovieBox-NIXLEK-macOS-${{ matrix.arch }}
           path: target/${{ matrix.target }}/release/moviebox-nixlek
