@@ -461,8 +461,8 @@ impl FourKHdHubClient {
                         && let Some(host) = final_url.host_str()
                     {
                         let origin_text = match final_url.port() {
-                            Some(port) => format!("https://{host}:{port}/"),
-                            None => format!("https://{host}/"),
+                            Some(port) => format!("{}://{host}:{port}/", final_url.scheme()),
+                            None => format!("{}://{host}/", final_url.scheme()),
                         };
                         if let Ok(origin) = Url::parse(&origin_text)
                             && let Ok(mut guard) = self.canonical_base.write()
@@ -694,6 +694,7 @@ mod tests {
         assert_eq!(items.len(), 1);
         assert_eq!(items[0].title, "Inception");
         assert_eq!(items[0].id.value, "/inception-movie-509/");
+        assert_eq!(client.active_base_url().scheme(), "http");
         assert_eq!(client.active_base_url().port(), Some(target_addr.port()));
     }
 }
