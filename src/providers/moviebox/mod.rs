@@ -592,7 +592,7 @@ mod tests {
     }
 
     #[test]
-    fn test_episode_resource_path_encodes_subject_id {
+    fn test_episode_resource_path_encodes_subject_id() {
         let path = episode_resource_path("subject id/with+symbols", 3, 7);
         let url = url::Url::parse(&format!("https://example.com{path}")).unwrap();
         let params: std::collections::HashMap<_, _> = url.query_pairs().collect();
