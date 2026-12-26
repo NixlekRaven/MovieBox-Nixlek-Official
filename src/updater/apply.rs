@@ -707,7 +707,7 @@ mod tests {
         );
 
         use std::os::windows::process::CommandExt;
-        let command_tail = format!(" /D /S /C \"\"{}\\"\"", helper.display());
+        let command_tail = format!(" /D /S /C \"\"{}\"\"", helper.display());
         let output = Command::new(comspec)
             .raw_arg(&command_tail)
             .output()
