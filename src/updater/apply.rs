@@ -713,10 +713,10 @@ mod tests {
         // cmd.exe cannot execute batch files through the Win32 extended-length
         // `\\?\` path prefix returned by canonicalize(). Convert local drive
         // paths back to ordinary DOS form before passing the helper to cmd.exe.
-        let helper_cmd_path = helper
-            .to_string_lossy()
+        let helper_display = helper.to_string_lossy();
+        let helper_cmd_path = helper_display
             .strip_prefix(r"\\?\")
-            .unwrap_or_else(|| helper.to_str().expect("updater helper path must be valid UTF-8"));
+            .unwrap_or(helper_display.as_ref());
         let command_tail = format!(" /D /C call \"{helper_cmd_path}\"");
         let output = Command::new(comspec)
             .current_dir(helper_dir)
