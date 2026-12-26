@@ -63,7 +63,10 @@ impl crate::providers::ReleaseProvider for client::MovieBoxClient {
         episode: usize,
     ) -> Result<Vec<crate::providers::models::Release>, ProviderError> {
         let resource_path = episode_resource_path(id, season, episode);
-        let details_path = format!("/wefeed-mobile-bff/subject-api/get?subjectId={id}");
+        let details_path = format!(
+            "/wefeed-mobile-bff/subject-api/get?subjectId={}",
+            enc_id(id)
+        );
         let (details_res, play_info_res, resources_res) = tokio::join!(
             self.get(&details_path),
             self.get_play_info(id, season, episode),
@@ -83,13 +86,7 @@ impl crate::providers::ReleaseProvider for client::MovieBoxClient {
                     episode,
                     self.user_agent(),
                 ) {
-                    if let Some(url) = rel.direct_url() {
-                        let base = url.split('?').next().unwrap_or(url).to_string();
-                        if !base.is_empty() && !seen_urls.insert(base) {
-                            continue;
-                        }
-                    }
-                    releases.push(rel);
+                    push_unique_release(&mut releases, &mut seen_urls, rel);
                 }
             }
             Err(error) => log::warn!("moviebox subject details failed: {error}"),
@@ -104,13 +101,7 @@ impl crate::providers::ReleaseProvider for client::MovieBoxClient {
                     episode,
                     self.user_agent(),
                 ) {
-                    if let Some(url) = rel.direct_url() {
-                        let base = url.split('?').next().unwrap_or(url).to_string();
-                        if !base.is_empty() && !seen_urls.insert(base) {
-                            continue;
-                        }
-                    }
-                    releases.push(rel);
+                    push_unique_release(&mut releases, &mut seen_urls, rel);
                 }
             }
             Err(error) => {
@@ -171,13 +162,7 @@ impl crate::providers::ReleaseProvider for client::MovieBoxClient {
                 };
                 rel = recovered;
             }
-            if let Some(url) = rel.direct_url() {
-                let base = url.split('?').next().unwrap_or(url).to_string();
-                if !base.is_empty() && !seen_urls.insert(base) {
-                    continue;
-                }
-            }
-            releases.push(rel);
+            push_unique_release(&mut releases, &mut seen_urls, rel);
         }
 
         if releases.is_empty() {
@@ -196,6 +181,38 @@ impl crate::providers::ReleaseProvider for client::MovieBoxClient {
 
         Ok(releases)
     }
+}
+
+fn has_cookie_header(release: &crate::providers::models::Release) -> bool {
+    release.mirrors.iter().any(|mirror| {
+        mirror
+            .headers
+            .iter()
+            .any(|(name, _)| name.eq_ignore_ascii_case("cookie"))
+    })
+}
+
+fn push_unique_release(
+    releases: &mut Vec<crate::providers::models::Release>,
+    seen_urls: &mut std::collections::HashSet<String>,
+    rel: crate::providers::models::Release,
+) {
+    if let Some(url) = rel.direct_url() {
+        let base = url.split('?').next().unwrap_or(url).to_string();
+        if !base.is_empty() && !seen_urls.insert(base.clone()) {
+            if has_cookie_header(&rel)
+                && let Some(existing) = releases.iter_mut().find(|r| {
+                    !has_cookie_header(r)
+                        && r.direct_url()
+                            .is_some_and(|u| u.split('?').next().unwrap_or(u) == base)
+                })
+            {
+                *existing = rel;
+            }
+            return;
+        }
+    }
+    releases.push(rel);
 }
 
 use client::{MovieBoxClient, ScraperError};
@@ -221,12 +238,12 @@ impl MovieBoxClient {
         let path = if season == 0 && episode == 0 {
             format!(
                 "/wefeed-mobile-bff/subject-api/play-info/v2?subjectId={}",
-                subject_id
+                enc_id(subject_id)
             )
         } else {
             format!(
                 "/wefeed-mobile-bff/subject-api/play-info/v2?subjectId={}&se={}&ep={}",
-                subject_id, season, episode
+                enc_id(subject_id), season, episode
             )
         };
         self.get(&path).await
@@ -249,20 +266,25 @@ impl MovieBoxClient {
     pub async fn get_details(&self, subject_id: &str) -> Result<Value, ScraperError> {
         let path = format!(
             "/wefeed-mobile-bff/subject-api/get?subjectId={}",
-            subject_id
+            enc_id(subject_id)
         );
         let mut details = self.get(&path).await?;
 
+        let parse_stype = |value: &Value| {
+            value
+                .as_i64()
+                .or_else(|| value.as_str().and_then(|s| s.parse::<i64>().ok()))
+        };
         let stype = details
             .get("subjectType")
-            .and_then(|s| s.as_i64())
-            .or_else(|| details.get("stype").and_then(|s| s.as_i64()))
+            .and_then(parse_stype)
+            .or_else(|| details.get("stype").and_then(parse_stype))
             .unwrap_or(1);
 
         if stype == 2 {
             let season_path = format!(
                 "/wefeed-mobile-bff/subject-api/season-info?subjectId={}",
-                subject_id
+                enc_id(subject_id)
             );
             if let Ok(season_info) = self.get(&season_path).await {
                 if let Value::Object(ref mut map) = details {
@@ -277,7 +299,7 @@ impl MovieBoxClient {
     pub async fn get_homepage(&self, tab_id: &str, page: usize) -> Result<Value, ScraperError> {
         let path = format!(
             "/wefeed-mobile-bff/tab-operating?page={}&tabId={}&version=",
-            page, tab_id
+            page, enc_id(tab_id)
         );
         self.get(&path).await
     }
@@ -304,12 +326,12 @@ impl MovieBoxClient {
         let path = if season == 0 && episode == 0 {
             format!(
                 "/wefeed-mobile-bff/subject-api/resource?subjectId={}&page={}&perPage={}{}",
-                subject_id, page, per_page, res_param
+                enc_id(subject_id), page, per_page, res_param
             )
         } else {
             format!(
                 "/wefeed-mobile-bff/subject-api/resource?subjectId={}&se={}&ep={}&page={}&perPage={}{}",
-                subject_id, season, episode, page, per_page, res_param
+                enc_id(subject_id), season, episode, page, per_page, res_param
             )
         };
         self.get(&path).await
@@ -344,7 +366,7 @@ impl MovieBoxClient {
     ) -> Result<Vec<u32>, ScraperError> {
         let path = format!(
             "/wefeed-mobile-bff/subject-api/resource?subjectId={}&page=1&perPage=20",
-            subject_id
+            enc_id(subject_id)
         );
         let res = self.get(&path).await?;
 
@@ -387,10 +409,14 @@ impl MovieBoxClient {
     ) -> Result<Value, ScraperError> {
         let path = format!(
             "/wefeed-mobile-bff/subject-api/get-ext-captions?subjectId={}&resourceId={}",
-            subject_id, resource_id
+            enc_id(subject_id), enc_id(resource_id)
         );
         self.get(&path).await
     }
+}
+
+fn enc_id(value: &str) -> String {
+    url::form_urlencoded::byte_serialize(value.as_bytes()).collect()
 }
 
 fn resource_position_path(subject_id: &str, resource_id: &str, failed_url: &str) -> String {
@@ -438,7 +464,8 @@ fn empty_streams_error(
 
 fn episode_resource_path(subject_id: &str, season: usize, episode: usize) -> String {
     format!(
-        "/wefeed-mobile-bff/subject-api/resource/v2?subjectId={subject_id}&page=1&perPage=20&all=0&startPosition=1&endPosition=1&pagerMode=2&resolution=0&se={season}&epFrom={episode}&epTo={episode}&isVip=true"
+        "/wefeed-mobile-bff/subject-api/resource/v2?subjectId={}&page=1&perPage=20&all=0&startPosition=1&endPosition=1&pagerMode=2&resolution=0&se={season}&epFrom={episode}&epTo={episode}&isVip=true",
+        enc_id(subject_id)
     )
 }
 
@@ -458,12 +485,12 @@ pub fn resource_page_path(
     if season == 0 && episode == 0 {
         format!(
             "/wefeed-mobile-bff/subject-api/resource?subjectId={}&page={}&perPage=20{}",
-            subject_id, page, res_param
+            enc_id(subject_id), page, res_param
         )
     } else {
         format!(
             "/wefeed-mobile-bff/subject-api/resource?subjectId={}&se={}&ep={}&page={}&perPage=20{}",
-            subject_id, season, episode, page, res_param
+            enc_id(subject_id), season, episode, page, res_param
         )
     }
 }
