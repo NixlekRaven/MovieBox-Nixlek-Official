@@ -1441,7 +1441,7 @@ dependencies = [
 
 [[package]]
 name = "moviebox-nixlek"
-version = "0.1.41"
+version = "0.1.42"
 dependencies = [
  "base64 0.23.1",
  "chrono",
@@ -1453,11 +1453,9 @@ dependencies = [
  "hickory-resolver",
  "hmac",
  "image",
- "libc",
  "log",
  "lru 0.19.1",
  "md-5",
- "mimalloc",
  "open",
  "percent-encoding",
  "rand 0.10.4",
