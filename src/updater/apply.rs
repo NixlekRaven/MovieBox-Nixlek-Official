@@ -397,7 +397,10 @@ fn spawn_windows_helper(staged_path: &Path, current_exe: &Path) -> Result<(), St
     // Run a fixed filename from the helper directory rather than embedding
     // the full user-controlled installation path in cmd.exe's /C command.
     cmd.current_dir(helper_dir)
-        .args(["/C", "call moviebox_update_helper.bat"]);
+        // Keep the verb and filename as separate process arguments so the
+        // Windows command-line builder does not wrap the whole /C tail in
+        // quotes that cmd.exe can mistake for a batch-file path.
+        .args(["/D", "/C", "call", HELPER_SCRIPT_FILENAME]);
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
@@ -685,9 +688,10 @@ mod tests {
         std::fs::write(&helper, render_helper_script(staged, current, u32::MAX)).unwrap();
         // Match the production launcher: run the fixed helper filename from
         // its directory instead of passing an absolute path through cmd.exe.
+        assert!(helper.is_file(), "updater helper was not created at {}", helper.display());
         let status = Command::new("cmd.exe")
             .current_dir(dir)
-            .args(["/C", "call moviebox_update_helper.bat"])
+            .args(["/D", "/C", "call", HELPER_SCRIPT_FILENAME])
             .status()
             .expect("execute Windows updater helper");
         assert!(status.success(), "helper exited with {status:?}");
