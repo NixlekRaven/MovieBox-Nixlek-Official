@@ -13,14 +13,6 @@
 
 </div>
 
-> [!CAUTION]
-> ## ⚠️ ANDROID / TERMUX SUPPORT TEMPORARILY PAUSED
-> **From v0.1.42 onward, MovieBox-Nixlek is NOT available for Android.**
->
-> Android users **cannot download, install, build, or run MovieBox-Nixlek** during this pause. Android / Termux release files and installation instructions have been disabled.
->
-> This is a **temporary support pause**, not a permanent discontinuation. Please do not use older Android / Termux installation instructions with v0.1.42 or later.
-
 > [!WARNING]
 > ## ⚠️ MOVIEBOX & 4KHDHUB SERVICES TEMPORARILY UNAVAILABLE
 > We are currently investigating an unexpected restriction affecting the external **MovieBox** and **4KHDHub** search and streaming databases used by MovieBox-Nixlek. These provider databases appear to have been blocked unintentionally, and their status is currently **under review**.
