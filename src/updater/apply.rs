@@ -710,7 +710,14 @@ mod tests {
         );
 
         use std::os::windows::process::CommandExt;
-        let command_tail = format!(" /D /C call \"{}\"", helper.display());
+        // cmd.exe cannot execute batch files through the Win32 extended-length
+        // `\\?\` path prefix returned by canonicalize(). Convert local drive
+        // paths back to ordinary DOS form before passing the helper to cmd.exe.
+        let helper_cmd_path = helper
+            .to_string_lossy()
+            .strip_prefix(r"\\?\")
+            .unwrap_or_else(|| helper.to_str().expect("updater helper path must be valid UTF-8"));
+        let command_tail = format!(" /D /C call \"{helper_cmd_path}\"");
         let output = Command::new(comspec)
             .current_dir(helper_dir)
             .raw_arg(&command_tail)
