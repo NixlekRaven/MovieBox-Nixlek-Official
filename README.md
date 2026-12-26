@@ -15,11 +15,21 @@
 
 > [!CAUTION]
 > ## ⚠️ ANDROID / TERMUX SUPPORT TEMPORARILY PAUSED
-> **From now, MovieBox-Nixlek v0.1.42 is NOT available for Android.**
+> **From v0.1.42 onward, MovieBox-Nixlek is NOT available for Android.**
 >
 > Android users **cannot download, install, build, or run MovieBox-Nixlek** during this pause. Android / Termux release files and installation instructions have been disabled.
 >
-> This is a **temporary support pause**, not a permanent discontinuation. Please do not use older Android / Termux installation instructions with v0.1.42.
+> This is a **temporary support pause**, not a permanent discontinuation. Please do not use older Android / Termux installation instructions with v0.1.42 or later.
+
+> [!WARNING]
+> ## ⚠️ MOVIEBOX & 4KHDHUB SERVICES TEMPORARILY UNAVAILABLE
+> We are currently investigating an unexpected restriction affecting the external **MovieBox** and **4KHDHub** search and streaming databases used by MovieBox-Nixlek. These provider databases appear to have been blocked unintentionally, and their status is currently **under review**.
+>
+> **Search and streaming through these providers may not work until access is restored.** This is a provider-side service interruption—not a permanent shutdown of MovieBox-Nixlek.
+>
+> We are working to resolve the issue and restore service. **MovieBox-Nixlek is expected to be live again once the review is completed and provider access is restored.**
+>
+> Thank you for your patience and support. Updates will be shared here as soon as there is confirmed progress.
 
 ## ✨ What's New in v0.1.42
 
@@ -27,9 +37,14 @@
 <summary><strong>View What's New in v0.1.42</strong></summary>
 
 ### ⚠️ Android / Termux support temporarily paused
-- Android / Termux is not supported from v0.1.42.
-- Android / Termux source builds, CI builds, release archives, and installer downloads are disabled for some serious issues and bugs.
+- Android / Termux is not supported from v0.1.42 onward.
+- Android / Termux source builds, CI builds, release archives, and installer downloads are disabled while platform issues are addressed.
 - This is a temporary pause, not a permanent discontinuation.
+
+### ⚠️ Provider service interruption
+- MovieBox and 4KHDHub search and streaming databases are currently under review following an unexpected access restriction.
+- Search and streaming may remain unavailable until provider access is restored.
+- Service restoration work is ongoing; updates will be posted when confirmed.
 
 ### Supported release platforms for automatic update installer
 - Windows 10 / 11 (x64)
