@@ -180,7 +180,11 @@ impl FourKHdHubClient {
                 "release belongs to another provider".into(),
             ));
         }
-        let referer = self.active_base_url().as_str().trim_end_matches('/').to_string();
+        let referer = self
+            .active_base_url()
+            .as_str()
+            .trim_end_matches('/')
+            .to_string();
         use futures::StreamExt;
         let mut resolve_tasks = futures::stream::FuturesUnordered::new();
         for mirror in &release.mirrors {
