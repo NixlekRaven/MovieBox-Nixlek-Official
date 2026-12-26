@@ -453,7 +453,7 @@ impl FourKHdHubClient {
             match self.client.get(request_url).send().await {
                 Ok(response) if response.status().is_success() => {
                     let final_url = response.url().clone();
-                    if final_url.scheme() == "https"
+                    if (final_url.scheme() == "https" || cfg!(test))
                         && let Some(host) = final_url.host_str()
                     {
                         let origin_text = match final_url.port() {
@@ -615,5 +615,70 @@ mod tests {
         assert_eq!(candidates[0].2, "https://pixeldrain.dev/seekable.mkv");
         assert_eq!(candidates[1].2, "https://r2.dev/unseekable.mkv");
         assert_eq!(candidates[2].2, "https://workers.dev/quota.mkv");
+    } 
+    #[tokio::test]
+    async fn host_pool_fails_over_and_tracks_redirected_origin() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+        let dead_listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let dead_addr = dead_listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            if let Ok((mut stream, _)) = dead_listener.accept().await {
+                let mut buf = [0u8; 512];
+                let _ = stream.read(&mut buf).await;
+                let _ = stream
+                    .write_all(b"HTTP/1.1 503 Service Unavailable\\r\\nContent-Length: 0\\r\\nConnection: close\\r\\n\\r\\n")
+                    .await;
+            }
+        });
+
+        let target_listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let target_addr = target_listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            if let Ok((mut stream, _)) = target_listener.accept().await {
+                let mut buf = [0u8; 512];
+                let _ = stream.read(&mut buf).await;
+                let body = format!(
+                    r#"<html><body><a href="http://{target_addr}/inception-movie-509/" class="movie-card"><span class="movie-card-title">Inception</span><span class="movie-card-meta">2010</span></a></body></html>"#
+                );
+                let resp = format!(
+                    "HTTP/1.1 200 OK\\r\\nContent-Type: text/html\\r\\nContent-Length: {}\\r\\nConnection: close\\r\\n\\r\\n{}",
+                    body.len(),
+                    body
+                );
+                let _ = stream.write_all(resp.as_bytes()).await;
+            }
+        });
+
+        let redirect_listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let redirect_addr = redirect_listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            if let Ok((mut stream, _)) = redirect_listener.accept().await {
+                let mut buf = [0u8; 512];
+                let _ = stream.read(&mut buf).await;
+                let resp = format!(
+                    "HTTP/1.1 302 Found\\r\\nLocation: http://{target_addr}/?s=inception\\r\\nContent-Length: 0\\r\\nConnection: close\\r\\n\\r\\n"
+                );
+                let _ = stream.write_all(resp.as_bytes()).await;
+            }
+        });
+
+        let client = FourKHdHubClient {
+            client: build_client(),
+            hosts: Arc::new(vec![
+                Url::parse(&format!("http://{dead_addr}/")).unwrap(),
+                Url::parse(&format!("http://{redirect_addr}/")).unwrap(),
+            ]),
+            active_base_idx: Arc::new(AtomicUsize::new(0)),
+            canonical_base: Arc::new(RwLock::new(None)),
+            page_cache: Arc::new(Mutex::new(None)),
+        };
+
+        let items = client.search("inception").await.expect("failover search");
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0].title, "Inception");
+        assert_eq!(items[0].id.value, "/inception-movie-509/");
+        assert_eq!(client.active_base_url().port(), Some(target_addr.port()));
     }
+
 }
