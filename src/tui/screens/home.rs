@@ -1912,14 +1912,24 @@ pub fn draw(frame: &mut Frame, area: Rect, state: &mut AppState, theme: &Theme) 
                         if needs_protocol {
                             if let Some(picker) = &mut state.image_picker {
                                 let size = ratatui::layout::Size::new(target_dims.0, target_dims.1);
-                                if let Ok(proto) = picker.new_protocol(
+                                match picker.new_protocol(
                                     (**img).clone(),
                                     size,
                                     ratatui_image::Resize::Fit(None),
                                 ) {
-                                    state
-                                        .search_poster_protocols
-                                        .put(poster_key.clone(), (target_dims, proto));
+                                    Ok(proto) => {
+                                        state
+                                            .search_poster_protocols
+                                            .put(poster_key.clone(), (target_dims, proto));
+                                    }
+                                    Err(error) => {
+                                        log::debug!(
+                                            "could not prepare terminal poster '{}' ({}): {:?}",
+                                            res.title,
+                                            poster_key,
+                                            error
+                                        );
+                                    }
                                 }
                             }
                         }

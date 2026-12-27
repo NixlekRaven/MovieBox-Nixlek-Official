@@ -11,12 +11,12 @@ exclude = [
     "book.toml",
     "book/",
 ]
-version = "0.1.42"
+version = "0.1.43"
 edition = "2024"
 description = "Terminal interface to find, download, and stream movies, TV shows, and live TV using local media players."
 repository = "https://github.com/NixlekRaven/MovieBox-Nixlek-Official"
 homepage = "https://github.com/NixlekRaven/MovieBox-Nixlek-Official"
-license = "MIT OR Apache-2.0"
+license = "LicenseRef-Proprietary"
 keywords = ["tui", "moviebox", "streaming", "movies", "cli"]
 categories = ["command-line-utilities", "multimedia"]
 readme = "README.md"

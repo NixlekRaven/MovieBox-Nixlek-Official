@@ -632,26 +632,42 @@ pub fn draw(frame: &mut Frame, area: Rect, state: &mut AppState, theme: &Theme) 
                             if proto_area.width == img_width && proto_area.height == img_height {
                                 let image_widget = ratatui_image::Image::new(proto);
                                 frame.render_widget(image_widget, poster_area);
-                            } else if let Ok(protocol) = picker.new_protocol(
+                            } else {
+                                match picker.new_protocol(
+                                    (**img).clone(),
+                                    poster_area.into(),
+                                    ratatui_image::Resize::Fit(None),
+                                ) {
+                                    Ok(protocol) => {
+                                        state.poster_protocol = Some((poster_area, protocol));
+                                        if let Some((_, p)) = &state.poster_protocol {
+                                            let image_widget = ratatui_image::Image::new(p);
+                                            frame.render_widget(image_widget, poster_area);
+                                        }
+                                    }
+                                    Err(error) => log::debug!(
+                                        "could not prepare details poster protocol: {:?}",
+                                        error
+                                    ),
+                                }
+                            }
+                        } else {
+                            match picker.new_protocol(
                                 (**img).clone(),
                                 poster_area.into(),
                                 ratatui_image::Resize::Fit(None),
                             ) {
-                                state.poster_protocol = Some((poster_area, protocol));
-                                if let Some((_, p)) = &state.poster_protocol {
-                                    let image_widget = ratatui_image::Image::new(p);
-                                    frame.render_widget(image_widget, poster_area);
+                                Ok(protocol) => {
+                                    state.poster_protocol = Some((poster_area, protocol));
+                                    if let Some((_, p)) = &state.poster_protocol {
+                                        let image_widget = ratatui_image::Image::new(p);
+                                        frame.render_widget(image_widget, poster_area);
+                                    }
                                 }
-                            }
-                        } else if let Ok(protocol) = picker.new_protocol(
-                            (**img).clone(),
-                            poster_area.into(),
-                            ratatui_image::Resize::Fit(None),
-                        ) {
-                            state.poster_protocol = Some((poster_area, protocol));
-                            if let Some((_, p)) = &state.poster_protocol {
-                                let image_widget = ratatui_image::Image::new(p);
-                                frame.render_widget(image_widget, poster_area);
+                                Err(error) => log::debug!(
+                                    "could not prepare details poster protocol: {:?}",
+                                    error
+                                ),
                             }
                         }
                     }

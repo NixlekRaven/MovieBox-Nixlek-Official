@@ -311,16 +311,39 @@ impl MovieBoxService {
         }
     }
     pub async fn fetch_poster_bytes(&self, url: &str) -> Option<Vec<u8>> {
+        if !crate::proxy::is_safe_proxy_url(url) {
+            log::warn!(
+                "blocked poster fetch to unsafe URL host: {}",
+                crate::logging::sanitize_url(url)
+            );
+            return None;
+        }
         const MAX_POSTER_BYTES: usize = 5 * 1024 * 1024;
-        let mut response = self
+        let mut response = match self
             .http_client
             .get(url)
             .header("User-Agent", crate::net::APP_HTTP_USER_AGENT)
             .send()
             .await
-            .ok()?
-            .error_for_status()
-            .ok()?;
+        {
+            Ok(response) if response.status().is_success() => response,
+            Ok(response) => {
+                log::debug!(
+                    "poster request returned HTTP {} for {} (content-type: {:?})",
+                    response.status(),
+                    crate::logging::sanitize_url(url),
+                    response.headers().get(reqwest::header::CONTENT_TYPE)
+                );
+                return None;
+            }
+            Err(error) => {
+                log::debug!(
+                    "poster request failed for {}: {error}",
+                    crate::logging::sanitize_url(url)
+                );
+                return None;
+            }
+        };
         let content_len = response.content_length();
         if content_len.is_some_and(|len| len > MAX_POSTER_BYTES as u64) {
             log::warn!(
@@ -486,34 +509,109 @@ impl MovieBoxService {
     }
 }
 
+type PosterDecodeResult = Option<(Arc<image::DynamicImage>, Option<Vec<u8>>)>;
+struct PosterDecodeJob {
+    bytes: Arc<[u8]>,
+    reencode: bool,
+    tx: tokio::sync::oneshot::Sender<PosterDecodeResult>,
+}
+
+static POSTER_DECODER_TX: std::sync::LazyLock<tokio::sync::mpsc::UnboundedSender<PosterDecodeJob>> =
+    std::sync::LazyLock::new(|| {
+        let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<PosterDecodeJob>();
+        let _ = std::thread::Builder::new()
+            .name("poster-decode".to_string())
+            .spawn(move || {
+                while let Some(job) = rx.blocking_recv() {
+                    let result = decode_poster_blocking(&job.bytes, job.reencode);
+                    let _ = job.tx.send(result);
+                }
+            });
+        tx
+    });
+
 pub async fn decode_poster(bytes: Vec<u8>) -> Option<Arc<image::DynamicImage>> {
-    tokio::task::spawn_blocking(move || {
-        let img = image::load_from_memory(&bytes).ok()?;
-        const MAX_DIM: u32 = 512;
-        let downscaled = if img.width().max(img.height()) <= MAX_DIM {
-            img
-        } else {
-            img.resize(MAX_DIM, MAX_DIM, image::imageops::FilterType::Triangle)
-        };
-        Some(Arc::new(downscaled))
-    })
-    .await
-    .ok()?
+    decode_poster_arc(Arc::from(bytes)).await
 }
 
 async fn decode_poster_arc(bytes: Arc<[u8]>) -> Option<Arc<image::DynamicImage>> {
-    tokio::task::spawn_blocking(move || {
-        let img = image::load_from_memory(&bytes).ok()?;
-        const MAX_DIM: u32 = 512;
-        let downscaled = if img.width().max(img.height()) <= MAX_DIM {
-            img
-        } else {
-            img.resize(MAX_DIM, MAX_DIM, image::imageops::FilterType::Triangle)
-        };
-        Some(Arc::new(downscaled))
-    })
-    .await
-    .ok()?
+    decode_poster_internal(bytes, false)
+        .await
+        .map(|(img, _)| img)
+}
+
+async fn decode_poster_internal(bytes: Arc<[u8]>, reencode: bool) -> PosterDecodeResult {
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    if POSTER_DECODER_TX
+        .send(PosterDecodeJob {
+            bytes,
+            reencode,
+            tx,
+        })
+        .is_err()
+    {
+        return None;
+    }
+    rx.await.ok().flatten()
+}
+
+fn encode_compact_poster(img: &image::DynamicImage) -> Option<Vec<u8>> {
+    let mut out = Vec::new();
+    if img.color().has_alpha() {
+        img.write_to(&mut std::io::Cursor::new(&mut out), image::ImageFormat::Png)
+            .ok()?;
+    } else {
+        let rgb = img.to_rgb8();
+        let encoder = image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, 88);
+        image::ImageEncoder::write_image(
+            encoder,
+            rgb.as_raw(),
+            rgb.width(),
+            rgb.height(),
+            image::ExtendedColorType::Rgb8,
+        )
+        .ok()?;
+    }
+    if out.is_empty() { None } else { Some(out) }
+}
+
+fn decode_poster_blocking(bytes: &[u8], reencode: bool) -> PosterDecodeResult {
+    let mut limits = image::Limits::default();
+    limits.max_image_width = Some(8192);
+    limits.max_image_height = Some(8192);
+    limits.max_alloc = Some(128 * 1024 * 1024);
+    let cursor = std::io::Cursor::new(bytes);
+    let mut reader = image::ImageReader::new(cursor).with_guessed_format().ok()?;
+    reader.limits(limits);
+    let img = match reader.decode() {
+        Ok(img) => img,
+        Err(e) => {
+            log::warn!("poster decode rejected ({} bytes): {e}", bytes.len());
+            return None;
+        }
+    };
+    const MAX_DIM: u32 = 512;
+    const PRESCALE_DIM: u32 = 1024;
+    let max_side = img.width().max(img.height());
+    let downscaled = if max_side <= MAX_DIM {
+        img
+    } else if max_side > PRESCALE_DIM {
+        let coarse = img.resize(
+            PRESCALE_DIM,
+            PRESCALE_DIM,
+            image::imageops::FilterType::Nearest,
+        );
+        drop(img);
+        coarse.resize(MAX_DIM, MAX_DIM, image::imageops::FilterType::Triangle)
+    } else {
+        img.resize(MAX_DIM, MAX_DIM, image::imageops::FilterType::Triangle)
+    };
+    let compact_bytes = if reencode && max_side > MAX_DIM {
+        encode_compact_poster(&downscaled)
+    } else {
+        None
+    };
+    Some((Arc::new(downscaled), compact_bytes))
 }
 
 pub fn metric_value(item: &serde_json::Value, keys: &[&str]) -> Option<f64> {

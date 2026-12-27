@@ -24,6 +24,7 @@ impl App {
         let should_probe = self.state.image_supported;
         if self.state.image_picker.is_none() && should_probe {
             self.probe_terminal().await;
+            Self::drain_probe_replies().await;
         }
 
         let mut events = EventHandler::new(Duration::from_millis(100));
@@ -243,6 +244,7 @@ impl App {
         }
 
         if matches!(picker.protocol_type(), ProtocolType::Halfblocks) {
+            log::info!("terminal image protocol unavailable; poster placeholders will be used");
             self.state.image_supported = false;
             self.state.image_picker = None;
             return;
@@ -251,6 +253,13 @@ impl App {
     }
 
     fn accept_picker(&mut self, picker: ratatui_image::picker::Picker) {
+        let font_size = picker.font_size();
+        log::info!(
+            "terminal image protocol enabled: {:?} (cell {}x{})",
+            picker.protocol_type(),
+            font_size.width,
+            font_size.height
+        );
         let cell_h = picker.font_size().height;
         if cell_h > 0 {
             self.state.poster_rows = (96_u16.div_ceil(cell_h)).max(3);
@@ -258,6 +267,21 @@ impl App {
 
         self.state.image_picker = Some(picker);
         self.state.image_supported = true;
+    }
+
+    async fn drain_probe_replies() {
+        let _ = tokio::task::spawn_blocking(|| {
+            let deadline = std::time::Instant::now() + Duration::from_millis(150);
+            while std::time::Instant::now() < deadline {
+                match crossterm::event::poll(Duration::from_millis(30)) {
+                    Ok(true) => {
+                        let _ = crossterm::event::read();
+                    }
+                    _ => break,
+                }
+            }
+        })
+        .await;
     }
 
     async fn query_picker(&self) -> Option<ratatui_image::picker::Picker> {
