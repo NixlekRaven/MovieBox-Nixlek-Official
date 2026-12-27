@@ -171,15 +171,17 @@ pub async fn resolve() -> Result<DownloadTools, String> {
         .lock()
         .await;
     let dir = tool_dir();
+    // Versioned cache names ensure a future app update cannot silently keep
+    // executing an older cached downloader or FFmpeg build.
     let yt_path = dir.join(if cfg!(target_os = "windows") {
-        "yt-dlp.exe"
+        format!("yt-dlp-{YTDLP_VERSION}.exe")
     } else {
-        "yt-dlp"
+        format!("yt-dlp-{YTDLP_VERSION}")
     });
     let ff_path = dir.join(if cfg!(target_os = "windows") {
-        "ffmpeg.exe"
+        format!("ffmpeg-{FFMPEG_VERSION}.exe")
     } else {
-        "ffmpeg"
+        format!("ffmpeg-{FFMPEG_VERSION}")
     });
     let client = reqwest::Client::builder()
         .connect_timeout(std::time::Duration::from_secs(20))
