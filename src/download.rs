@@ -236,20 +236,44 @@ where
             return Ok(DownloadOutcome::Completed { bytes: offset });
         }
         if !response.status().is_success() {
-            last_error = Some(DownloadError::Http(response.status()));
+            let status = response.status();
+            // Some CDNs reject even a one-byte range probe although a normal GET
+            // is allowed. Retry once without Range before treating the mirror as
+            // unavailable; this is shared by every direct-download provider.
+            if offset == 0
+                && !segmented_disabled
+                && matches!(
+                    status,
+                    StatusCode::BAD_REQUEST
+                        | StatusCode::FORBIDDEN
+                        | StatusCode::METHOD_NOT_ALLOWED
+                        | StatusCode::RANGE_NOT_SATISFIABLE
+                        | StatusCode::NOT_IMPLEMENTED
+                )
+            {
+                log::debug!(
+                    "server rejected initial range probe with HTTP {status}; retrying as a sequential download"
+                );
+                segmented_disabled = true;
+                continue;
+            }
+            last_error = Some(DownloadError::Http(status));
             retry_delay(attempt).await;
             continue;
         }
+
+        let server_supports_ranges = response.status() == StatusCode::PARTIAL_CONTENT
+            || response
+                .headers()
+                .get(ACCEPT_RANGES)
+                .and_then(|value| value.to_str().ok())
+                .is_some_and(|value| value.eq_ignore_ascii_case("bytes"));
 
         if !segmented_disabled
             && (offset == 0 || !metadata.segment_progress.is_empty())
             && (response.status() == StatusCode::OK
                 || response.status() == StatusCode::PARTIAL_CONTENT)
-            && response
-                .headers()
-                .get(ACCEPT_RANGES)
-                .and_then(|value| value.to_str().ok())
-                .is_none_or(|value| !value.eq_ignore_ascii_case("none"))
+            && server_supports_ranges
         {
             let total_opt = if response.status() == StatusCode::PARTIAL_CONTENT {
                 response
@@ -1508,6 +1532,61 @@ mod tests {
         let saved = tokio::fs::read(&dest_file).await.unwrap();
         assert_eq!(saved, b"test video binary chunk stream");
         assert!(progress_count > 0);
+
+        let _ = tokio::fs::remove_dir_all(&temp_dir).await;
+    }
+
+    #[tokio::test]
+    async fn test_download_falls_back_when_server_rejects_range_probe() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        use tokio::net::TcpListener;
+
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let url = format!("http://127.0.0.1:{port}/range-restricted.mp4");
+
+        let server = tokio::spawn(async move {
+            let mut saw_range_probe = false;
+            let mut saw_plain_get = false;
+            let body = b"download without range support";
+            for _ in 0..2 {
+                let (mut socket, _) = listener.accept().await.unwrap();
+                let mut buf = [0u8; 2048];
+                let n = socket.read(&mut buf).await.unwrap_or(0);
+                let request = String::from_utf8_lossy(&buf[..n]).to_ascii_lowercase();
+                if request.contains("range: bytes=0-0") {
+                    saw_range_probe = true;
+                    socket
+                        .write_all(b"HTTP/1.1 416 Range Not Satisfiable\\r\\nContent-Length: 0\\r\\nConnection: close\\r\\n\\r\\n")
+                        .await
+                        .unwrap();
+                } else {
+                    saw_plain_get = true;
+                    let response = format!(
+                        "HTTP/1.1 200 OK\\r\\nContent-Length: {}\\r\\nConnection: close\\r\\n\\r\\n",
+                        body.len()
+                    );
+                    socket.write_all(response.as_bytes()).await.unwrap();
+                    socket.write_all(body).await.unwrap();
+                }
+            }
+            (saw_range_probe, saw_plain_get)
+        });
+
+        let temp_dir =
+            std::env::temp_dir().join(format!("mbx_range_fallback_{}", std::process::id()));
+        tokio::fs::create_dir_all(&temp_dir).await.unwrap();
+        let destination = temp_dir.join("range_restricted.mp4");
+        let client = reqwest::Client::new();
+        let cancel = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+
+        let result = download(&client, &url, &destination, cancel, |_| {}).await;
+        let (saw_range_probe, saw_plain_get) = server.await.unwrap();
+
+        assert!(saw_range_probe);
+        assert!(saw_plain_get);
+        assert!(matches!(result, Ok(DownloadOutcome::Completed { .. })));
+        assert_eq!(tokio::fs::read(&destination).await.unwrap(), b"download without range support");
 
         let _ = tokio::fs::remove_dir_all(&temp_dir).await;
     }
