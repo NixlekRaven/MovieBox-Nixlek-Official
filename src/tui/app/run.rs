@@ -178,8 +178,13 @@ impl App {
                 return;
             }
             Some(ForcedProtocol::Type(ProtocolType::Halfblocks)) => {
-                self.state.image_supported = false;
-                self.state.image_picker = None;
+                // Half-block rendering is a valid compatibility fallback for
+                // terminals without a native Kitty, Sixel, or iTerm2 protocol.
+                let picker = Self::create_picker_with_font_size(
+                    Self::cell_size_override(),
+                    ProtocolType::Halfblocks,
+                );
+                self.accept_picker(picker);
                 return;
             }
             Some(ForcedProtocol::Type(protocol)) => {
@@ -244,10 +249,9 @@ impl App {
         }
 
         if matches!(picker.protocol_type(), ProtocolType::Halfblocks) {
-            log::info!("terminal image protocol unavailable; poster placeholders will be used");
-            self.state.image_supported = false;
-            self.state.image_picker = None;
-            return;
+            log::info!(
+                "native terminal image protocol unavailable; using half-block poster rendering"
+            );
         }
         self.accept_picker(picker);
     }
