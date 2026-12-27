@@ -220,16 +220,16 @@ pub async fn download_for_subject(
     let detail_path =
         find_detail_path(&search_result, subject_id).ok_or(ScraperError::MissingToken)?;
 
-    let mut query = url::form_urlencoded::Serializer::new(String::new());
-    query
-        .append_pair("subjectId", subject_id)
-        .append_pair("se", &season.to_string())
-        .append_pair("ep", &episode.to_string())
-        .append_pair("detailPath", &detail_path);
-    let url = format!(
-        "{H5_API}/wefeed-h5api-bff/subject/download?{}",
+    let query_string = {
+        let mut query = url::form_urlencoded::Serializer::new(String::new());
+        query
+            .append_pair("subjectId", subject_id)
+            .append_pair("se", &season.to_string())
+            .append_pair("ep", &episode.to_string())
+            .append_pair("detailPath", &detail_path);
         query.finish()
-    );
+    };
+    let url = format!("{H5_API}/wefeed-h5api-bff/subject/download?{query_string}");
 
     for attempt in 0..2 {
         let token = guest_token().await?;
