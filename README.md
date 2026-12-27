@@ -36,7 +36,7 @@
 
 ## ✨ What's New in v0.1.43
 
-<details open>
+<details>
 <summary><strong>View What's New in v0.1.43</strong></summary>
 
 ### 🚀 MovieBox H5 integration restored
@@ -68,16 +68,23 @@
 
 > **Release note:** v0.1.43 is an unstable release and is not presented as production-stable. Report reproducible issues through the repository's GitHub issue tracker.
 
-## Features
+## ✨ Features
 
-### 🎬 Streaming Providers
+A multi-source streaming experience with dedicated providers, flexible playback, and a built-in personal media toolkit.
 
-Each provider has a distinct catalogue focus, so you can choose a source based on the kind of content you want to watch.
+### 🎞️ Streaming Providers
 
-<details open>
+<p align="center">
+  <img src="https://img.shields.io/badge/MOVIEBOX-Movies%20%26%20TV-E85D04?style=for-the-badge&logo=film&logoColor=white" alt="MovieBox">
+  <img src="https://img.shields.io/badge/4KHDHUB-4K%20Streaming-6C63FF?style=for-the-badge&logo=4k&logoColor=white" alt="4KHDHub">
+  <img src="https://img.shields.io/badge/DRAMACHI-Anime%20%26%20Animation-E84393?style=for-the-badge&logo=crunchyroll&logoColor=white" alt="DramaChi">
+  <img src="https://img.shields.io/badge/FTP-Local%20Streaming-16A085?style=for-the-badge&logo=server&logoColor=white" alt="FTP providers">
+</p>
+
+<details>
 <summary><strong>🟠 MovieBox — Movies &amp; TV Catalogue</strong></summary>
 
-A general-purpose streaming catalogue focused on discovering newly added and trending content.
+A general-purpose catalogue for discovering newly added and trending entertainment.
 
 - Movies and TV shows across a wide range of genres.
 - Browse newly available titles and explore the wider catalogue.
@@ -86,13 +93,13 @@ A general-purpose streaming catalogue focused on discovering newly added and tre
 </details>
 
 <details>
-<summary><strong>💎 4KHDHub — High-Resolution Streaming</strong></summary>
+<summary><strong>🟣 4KHDHub — High-Resolution Streaming</strong></summary>
 
 A provider focused on high-resolution movie and TV streaming.
 
 - Movies and TV shows with 4K-focused streaming options where available.
 - Choose from the resolutions and playback sources offered for each title.
-- Designed for viewers who want to prioritize picture quality.
+- Ideal for viewers who want to prioritize picture quality.
 
 </details>
 
@@ -102,34 +109,48 @@ A provider focused on high-resolution movie and TV streaming.
 A dedicated destination for animated entertainment.
 
 - Anime series and animated movies.
-- Explore a catalogue centered on animation and related content.
+- A catalogue centered on animation and related content.
 - Find and play available episodes or titles through supported sources.
 
 </details>
 
 <details>
-<summary><strong>📂 FTP Providers — Local Network Streaming</strong></summary>
+<summary><strong>🟢 FTP Providers — Local Network Streaming</strong></summary>
 
 Connect to supported FTP-based media sources and stream content through the app's local playback workflow.
 
 - Access movies, shows, and other media hosted on FTP servers.
-- Stream supported media from your configured FTP sources.
+- Stream supported media from configured FTP sources.
 - Useful for personal media libraries and content shared across a local network.
 
 </details>
 
-### ⚙️ More Features
+### 📺 Live &amp; Playback
 
-- **Live TV:** M3U playlists, channel categories, EPG support, and search.
-- **Resolution Picker:** Select 4K, 1080p, 720p, 480p, or Auto quality when provided by the source.
-- **Media Players:** Launch streams in supported external media players.
-- **Downloads:** Temporarily unavailable across all providers while external download gateways are being updated; streaming remains available.
-- **Subtitles:** Multi-language subtitle selection.
-- **Interface:** Keyboard and mouse navigation, command palette, and built-in themes.
-- **Library:** Continue-watching, history, and favorites stored locally.
-- **Network Monitor:** Local adapter traffic and connection latency on supported platforms.
-- **Privacy:** No telemetry or analytics.
+| Feature | Details |
+|:--|:--|
+| **Live TV** | M3U playlists, channel categories, EPG support, and search. |
+| **Resolution Picker** | Select 4K, 1080p, 720p, 480p, or Auto quality when provided by the source. |
+| **External Players** | Launch streams in supported external media players. |
+| **Subtitles** | Multi-language subtitle selection. |
+| **Downloads** | Temporarily unavailable across all providers while external download gateways are being updated. Streaming remains available. |
 
+### 🎨 Interface &amp; Personal Library
+
+| Feature | Details |
+|:--|:--|
+| **Navigation** | Keyboard and mouse navigation with a command palette. |
+| **Themes** | Built-in themes for a personalized terminal experience. |
+| **Continue Watching** | Pick up where you left off. |
+| **History &amp; Favorites** | Keep track of watched titles and save favorites locally. |
+
+### 🛠️ System &amp; Privacy
+
+| Feature | Details |
+|:--|:--|
+| **Network Monitor** | Local adapter traffic and connection latency on supported platforms. |
+| **Local Data** | Personal library information is stored locally. |
+| **Privacy** | No telemetry or analytics. |
 ## Requirements
 
 ### Windows
