@@ -1587,12 +1587,12 @@ mod tests {
         assert!(is_download_manifest_url(
             "https://cdn.example.com/dash/index.mpd"
         ));
-        assert!(is_stream_manifest_url("https://cdn.example.com/video.m3u8"));
-        assert!(is_stream_manifest_url(
+        assert!(is_download_manifest_url("https://cdn.example.com/video.m3u8"));
+        assert!(is_download_manifest_url(
             "https://cdn.example.com/path/VIDEO.M3U8?token=abc#segment"
         ));
-        assert!(!is_stream_manifest_url("https://cdn.example.com/movie.mp4"));
-        assert!(!is_stream_manifest_url(
+        assert!(!is_download_manifest_url("https://cdn.example.com/movie.mp4"));
+        assert!(!is_download_manifest_url(
             "https://cdn.example.com/movie.mkv?token=abc"
         ));
     }
