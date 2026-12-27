@@ -141,20 +141,14 @@ async fn download_verified(
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap_or_default()
         .as_nanos();
-    let temp = destination.with_extension(format!(
-        "download-{}-{nonce}",
-        std::process::id()
-    ));
+    let temp = destination.with_extension(format!("download-{}-{nonce}", std::process::id()));
     tokio::fs::write(&temp, binary)
         .await
         .map_err(|e| format!("Could not save downloaded tool: {e}"))?;
 
     #[cfg(unix)]
-    if let Err(error) = tokio::fs::set_permissions(
-        &temp,
-        std::fs::Permissions::from_mode(0o755),
-    )
-    .await
+    if let Err(error) =
+        tokio::fs::set_permissions(&temp, std::fs::Permissions::from_mode(0o755)).await
     {
         let _ = tokio::fs::remove_file(&temp).await;
         return Err(format!("Could not mark tool executable: {error}"));
