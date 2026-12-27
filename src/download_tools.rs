@@ -162,8 +162,7 @@ pub async fn resolve() -> Result<DownloadTools, String> {
     let (yt_url, yt_hash, ff_url, ff_hash, ff_gzip) = platform_assets()?;
     // Multiple queued DASH tasks may resolve tools simultaneously. Serialize cache
     // installation so they never write to the same temporary executable paths.
-    static INSTALL_LOCK: std::sync::OnceLock<tokio::sync::Mutex<()>> =
-        std::sync::OnceLock::new();
+    static INSTALL_LOCK: std::sync::OnceLock<tokio::sync::Mutex<()>> = std::sync::OnceLock::new();
     let _install_guard = INSTALL_LOCK
         .get_or_init(|| tokio::sync::Mutex::new(()))
         .lock()
