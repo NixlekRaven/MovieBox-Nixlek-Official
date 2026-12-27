@@ -847,8 +847,12 @@ impl App {
                                 crate::providers::models::SourceMirror {
                                     label: "Selected source".to_string(),
                                     resolver_url: link,
+                                    // A selected URL that is not one of the resolver's
+                                    // known sources must not inherit another source's headers.
+                                    // Keep credentials/referers attached only to their exact URL.
                                     headers: sources
-                                        .first()
+                                        .iter()
+                                        .find(|source| source.resolver_url == link)
                                         .map(|source| source.headers.clone())
                                         .unwrap_or_default(),
                                     direct_file: true,
