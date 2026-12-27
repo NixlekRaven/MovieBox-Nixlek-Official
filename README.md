@@ -26,6 +26,10 @@
 >
 > **Android / Termux remains temporarily unsupported.** Do not use older Android / Termux installation instructions with this version.
 
+> [!WARNING]
+> ## ⬇️ Provider downloads temporarily disabled
+> Download mirrors for **all providers are temporarily disabled** because external providers have changed their download-engine gateways and mirror delivery methods. **Nixlek is actively investigating the changes and working on a compatibility fix.** Until a fix is available, **streaming is still available**; only provider-based downloads are unavailable. This notice will be updated when downloads are restored.
+
 ## ✨ What's New in v0.1.43
 
 <details open>
@@ -66,7 +70,7 @@
 - **Live TV:** M3U playlists, channel categories, EPG support, and search.
 - **Resolution Picker:** Select 4K, 1080p, 720p, 480p, or Auto quality.
 - **Media Players:** Launch streams in supported external media players.
-- **Batch Downloader:** Concurrent downloads with pause and resume.
+- **Downloads:** Temporarily unavailable across all providers while external download gateways are being updated; streaming remains available.
 - **Subtitles:** Multi-language subtitle selection.
 - **Interface:** Keyboard and mouse navigation, command palette, and built-in themes.
 - **Library:** Continue-watching, history, and favorites stored locally.
