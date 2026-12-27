@@ -1572,7 +1572,14 @@ mod tests {
         let cancel =
             std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
 
-        let result = download(&client, &url, &destination, cancel, |_| {}).await;
+        let result = download(
+            &client,
+            &url,
+            &destination,
+            cancel,
+            |_| {},
+        )
+        .await;
         let (saw_range_probe, saw_plain_get) = server.await.unwrap();
 
         assert!(saw_range_probe);
