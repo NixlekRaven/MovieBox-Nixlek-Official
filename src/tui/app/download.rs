@@ -306,9 +306,11 @@ impl App {
             let source_count = sources.len();
             for (source_index, source) in sources.into_iter().enumerate() {
                 if cancel.load(std::sync::atomic::Ordering::Relaxed) {
-                    sender.send(Action::DownloadPaused(
-                        final_destination.to_string_lossy().into_owned(),
-                    )).ok();
+                    sender
+                        .send(Action::DownloadPaused(
+                            final_destination.to_string_lossy().into_owned(),
+                        ))
+                        .ok();
                     return;
                 }
                 let link = source.resolver_url.clone();
@@ -350,12 +352,14 @@ impl App {
                         fallback_client.clone()
                     });
                 let is_dash = crate::player::is_download_manifest_url(&link);
-                sender.send(Action::SetStatus(format!(
-                    "Trying source {}/{}: {}",
-                    source_index + 1,
-                    source_count,
-                    source_label
-                ))).ok();
+                sender
+                    .send(Action::SetStatus(format!(
+                        "Trying source {}/{}: {}",
+                        source_index + 1,
+                        source_count,
+                        source_label
+                    )))
+                    .ok();
                 if is_dash {
                     sender
                         .send(Action::SetStatus(
