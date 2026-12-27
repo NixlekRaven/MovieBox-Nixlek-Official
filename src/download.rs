@@ -224,7 +224,9 @@ async fn acquire_download_lock(lock_path: &Path) -> Result<(), DownloadError> {
                     .await
                     .and_then(|metadata| metadata.modified())
                     .is_ok_and(|modified| {
-                        modified.elapsed().is_ok_and(|age| age >= Duration::from_secs(7 * 24 * 3600))
+                        modified
+                            .elapsed()
+                            .is_ok_and(|age| age >= Duration::from_secs(7 * 24 * 3600))
                     });
                 if stale {
                     let _ = tokio::fs::remove_file(lock_path).await;
