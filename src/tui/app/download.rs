@@ -313,27 +313,21 @@ impl App {
             }
 
             if is_dash {
-                let has_ytdlp = crate::player::find_in_path("yt-dlp");
-                let has_ffmpeg = crate::player::find_in_path("ffmpeg");
-                let Some(ytdlp_bin) = has_ytdlp else {
-                    let msg = if has_ffmpeg.is_none() {
-                        "Missing yt-dlp and ffmpeg for DASH download."
-                    } else {
-                        "Missing yt-dlp for DASH download."
-                    };
-                    sender.send(Action::DownloadFailed(msg.to_string())).ok();
-                    return;
+                let tools = match crate::download_tools::resolve().await {
+                    Ok(tools) => tools,
+                    Err(err) => {
+                        log::error!("DASH tool setup failed: {err}");
+                        sender
+                            .send(Action::DownloadFailed(format!(
+                                "DASH tools unavailable: {err}"
+                            )))
+                            .ok();
+                        return;
+                    }
                 };
-                if has_ffmpeg.is_none() {
-                    sender
-                        .send(Action::DownloadFailed(
-                            "Missing ffmpeg for DASH stream muxing.".to_string(),
-                        ))
-                        .ok();
-                    return;
-                }
 
-                let mut cmd = tokio::process::Command::new(ytdlp_bin);
+                let mut cmd = tokio::process::Command::new(&tools.yt_dlp);
+                cmd.arg("--ffmpeg-location").arg(&tools.ffmpeg);
                 for (k, v) in &headers {
                     let clean_k: String = k
                         .chars()
