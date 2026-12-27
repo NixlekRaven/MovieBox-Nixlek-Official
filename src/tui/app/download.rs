@@ -28,7 +28,9 @@ impl App {
             let identity = format!(
                 "{}\0{}",
                 source.resolver_url,
-                source.headers.iter()
+                source
+                    .headers
+                    .iter()
                     .map(|(name, value)| format!("{name}:{value}"))
                     .collect::<Vec<_>>()
                     .join("\0")
@@ -316,12 +318,8 @@ impl App {
                 let link = source.resolver_url.clone();
                 let headers = source.headers.clone();
                 let source_label = source.label.clone();
-                let destination = source_partial_destination(
-                    &target_dir,
-                    &base_name,
-                    &extension,
-                    &source,
-                );
+                let destination =
+                    source_partial_destination(&target_dir, &base_name, &extension, &source);
                 let mut client_builder = crate::net::http_client_builder_base()
                     .connect_timeout(std::time::Duration::from_secs(15))
                     .tcp_keepalive(std::time::Duration::from_secs(30))
@@ -371,13 +369,12 @@ impl App {
                         Ok(tools) => tools,
                         Err(err) => {
                             log::error!("DASH tool setup failed: {err}");
-                            source_errors.push(format!(
-                                "{source_label}: DASH tools unavailable: {err}"
-                            ));
+                            source_errors
+                                .push(format!("{source_label}: DASH tools unavailable: {err}"));
                             continue;
                         }
                     };
-    
+
                     let mut cmd = tokio::process::Command::new(&tools.yt_dlp);
                     cmd.arg("--ffmpeg-location").arg(&tools.ffmpeg);
                     for (k, v) in &headers {
@@ -421,7 +418,9 @@ impl App {
                     #[cfg(target_os = "windows")]
                     {
                         const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
-                        cmd.creation_flags(crate::player::CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP);
+                        cmd.creation_flags(
+                            crate::player::CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP,
+                        );
                     }
                     cmd.kill_on_drop(true);
                     cmd.stdout(std::process::Stdio::piped());
@@ -436,7 +435,7 @@ impl App {
                             continue;
                         }
                     };
-    
+
                     let captured_stderr =
                         std::sync::Arc::new(tokio::sync::Mutex::new(Vec::<String>::new()));
                     let stderr_collector = std::sync::Arc::clone(&captured_stderr);
@@ -456,7 +455,7 @@ impl App {
                             }
                         });
                     }
-    
+
                     if let Some(stdout) = child.stdout.take() {
                         use tokio::io::AsyncBufReadExt;
                         let mut reader = tokio::io::BufReader::new(stdout).lines();
@@ -464,7 +463,7 @@ impl App {
                         let mut max_progress: f64 = 0.0;
                         let mut last_send =
                             std::time::Instant::now() - std::time::Duration::from_secs(1);
-    
+
                         loop {
                             if cancel.load(std::sync::atomic::Ordering::Relaxed) {
                                 let _ = child.kill().await;
@@ -524,7 +523,7 @@ impl App {
                             }
                         }
                     }
-    
+
                     let status = child.wait().await;
                     match status {
                         Ok(s) if s.success() => {
@@ -534,9 +533,11 @@ impl App {
                                 source_errors.push(format!("{source_label}: {error}"));
                                 continue;
                             }
-                            sender.send(Action::DownloadCompleted(
-                                final_destination.to_string_lossy().into_owned(),
-                            )).ok();
+                            sender
+                                .send(Action::DownloadCompleted(
+                                    final_destination.to_string_lossy().into_owned(),
+                                ))
+                                .ok();
                             return;
                         }
                         Ok(s) => {
@@ -563,9 +564,8 @@ impl App {
                             }
                         }
                         Err(err) => {
-                            source_errors.push(format!(
-                                "{source_label}: failed to wait for yt-dlp: {err}"
-                            ));
+                            source_errors
+                                .push(format!("{source_label}: failed to wait for yt-dlp: {err}"));
                             continue;
                         }
                     }
@@ -624,7 +624,7 @@ impl App {
                         },
                     )
                     .await;
-    
+
                     match result {
                         Ok(crate::download::DownloadOutcome::Completed { .. }) => {
                             if let Err(error) =
@@ -648,9 +648,11 @@ impl App {
                         }
                         Err(error) => {
                             if cancel.load(std::sync::atomic::Ordering::Relaxed) {
-                                sender.send(Action::DownloadPaused(
-                                    destination.to_string_lossy().into_owned(),
-                                )).ok();
+                                sender
+                                    .send(Action::DownloadPaused(
+                                        destination.to_string_lossy().into_owned(),
+                                    ))
+                                    .ok();
                                 return;
                             }
                             log::error!(
@@ -666,9 +668,11 @@ impl App {
                 .last()
                 .cloned()
                 .unwrap_or_else(|| "No source completed successfully.".to_string());
-            sender.send(Action::DownloadFailed(format!(
-                "All {source_count} download sources failed. {detail}"
-            ))).ok();
+            sender
+                .send(Action::DownloadFailed(format!(
+                    "All {source_count} download sources failed. {detail}"
+                )))
+                .ok();
         });
         let fail_sender = self.action_sender.clone();
         let watcher = tokio::spawn(async move {
@@ -779,19 +783,24 @@ impl App {
                             .await;
                             match result {
                                 Ok(Ok(candidates)) => {
-                                    let mirrors = candidates.into_iter().map(|source| {
-                                        crate::providers::models::SourceMirror {
+                                    let mirrors = candidates
+                                        .into_iter()
+                                        .map(|source| crate::providers::models::SourceMirror {
                                             label: source.source_label,
                                             resolver_url: source.url,
                                             headers: source.headers,
                                             direct_file: true,
-                                        }
-                                    }).collect();
+                                        })
+                                        .collect();
                                     let max_height =
                                         Some(release.resolution_u64()).filter(|&h| h > 0);
-                                    sender.send(Action::StartDownload(
-                                        subtitle_url, mirrors, max_height,
-                                    )).ok();
+                                    sender
+                                        .send(Action::StartDownload(
+                                            subtitle_url,
+                                            mirrors,
+                                            max_height,
+                                        ))
+                                        .ok();
                                 }
                                 Ok(Err(error)) => {
                                     log::error!("4KHDHub download resolve failed: {error}");
@@ -827,16 +836,22 @@ impl App {
                         .map(|r| r.mirrors.clone())
                         .unwrap_or_default();
                     if let Some(link) = link {
-                        if sources.first().map_or(true, |source| source.resolver_url != link) {
-                            sources.insert(0, crate::providers::models::SourceMirror {
-                                label: "Selected source".to_string(),
-                                resolver_url: link,
-                                headers: sources
+                        if sources
                             .first()
-                            .map(|source| source.headers.clone())
-                            .unwrap_or_default(),
-                                direct_file: true,
-                            });
+                            .map_or(true, |source| source.resolver_url != link)
+                        {
+                            sources.insert(
+                                0,
+                                crate::providers::models::SourceMirror {
+                                    label: "Selected source".to_string(),
+                                    resolver_url: link,
+                                    headers: sources
+                                        .first()
+                                        .map(|source| source.headers.clone())
+                                        .unwrap_or_default(),
+                                    direct_file: true,
+                                },
+                            );
                         }
                     }
                     let max_height = release
@@ -1638,7 +1653,10 @@ mod tests {
         let first = SourceMirror {
             label: "mirror one".to_string(),
             resolver_url: "https://cdn-one.example/video.mp4".to_string(),
-            headers: vec![("Referer".to_string(), "https://provider.example".to_string())],
+            headers: vec![(
+                "Referer".to_string(),
+                "https://provider.example".to_string(),
+            )],
             direct_file: true,
         };
         let second = SourceMirror {
@@ -1866,7 +1884,10 @@ mod tests {
         let dispatched = app.action_receiver.try_recv().expect("action dispatched");
         match dispatched {
             Action::StartDownload(_, sources, max_height) => {
-                assert_eq!(sources[0].resolver_url, "https://example.com/dash/123/index.mpd");
+                assert_eq!(
+                    sources[0].resolver_url,
+                    "https://example.com/dash/123/index.mpd"
+                );
                 assert_eq!(max_height, Some(480));
                 let format_spec = crate::player::ytdlp_format_selector(max_height);
                 assert_eq!(
