@@ -206,30 +206,30 @@ impl crate::providers::ReleaseProvider for client::MovieBoxClient {
             if let Some(title) = details_res.as_ref().ok().and_then(h5_subject_title) {
                 match h5::download_for_subject(id, title, season, episode).await {
                 Ok(payload) => {
-                    let mut h5_items = Vec::new();
-                    collect_h5_download_items(&payload, &mut h5_items);
-                    for item in h5_items {
-                        let mut release = adapt::moviebox_resource_item_to_release(item);
-                        if (season != 0 || episode != 0)
-                            && (release.season.is_some_and(|value| value != season)
-                                || release.episode.is_some_and(|value| value != episode))
-                        {
-                            continue;
+                        let mut h5_items = Vec::new();
+                        collect_h5_download_items(&payload, &mut h5_items);
+                        for item in h5_items {
+                            let mut release = adapt::moviebox_resource_item_to_release(item);
+                            if (season != 0 || episode != 0)
+                                && (release.season.is_some_and(|value| value != season)
+                                    || release.episode.is_some_and(|value| value != episode))
+                            {
+                                continue;
+                            }
+                            if release.mirrors.is_empty() {
+                                continue;
+                            }
+                            for mirror in &mut release.mirrors {
+                                mirror.direct_file = true;
+                                mirror.headers = vec![
+                                    ("Referer".to_string(), "https://movieboxhd.net/".to_string()),
+                                    ("User-Agent".to_string(), self.user_agent().to_string()),
+                                ];
+                            }
+                            push_unique_release(&mut releases, &mut seen_urls, release);
                         }
-                        if release.mirrors.is_empty() {
-                            continue;
-                        }
-                        for mirror in &mut release.mirrors {
-                            mirror.direct_file = true;
-                            mirror.headers = vec![
-                                ("Referer".to_string(), "https://movieboxhd.net/".to_string()),
-                                ("User-Agent".to_string(), self.user_agent().to_string()),
-                            ];
-                        }
-                        push_unique_release(&mut releases, &mut seen_urls, release);
                     }
-                }
-                    Err(error) => {
+                        Err(error) => {
                         log::warn!("moviebox H5 download metadata fallback failed: {error}");
                     }
                 }
