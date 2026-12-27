@@ -23,3 +23,9 @@ The download engine in `src/download.rs` retains NIXLEK-specific safeguards and 
 Copyright (c) 2026 MovieBox Contributors
 
 The full MIT license text is available in the upstream [LICENSE-MIT](https://github.com/mesamirh/MovieBox-Tui/blob/main/LICENSE-MIT).
+
+## FFmpeg static runtime
+
+When a user starts a DASH download and no system FFmpeg installation is found, MovieBox-Nixlek can fetch a platform-matched FFmpeg executable from [eugeneware/ffmpeg-static](https://github.com/eugeneware/ffmpeg-static). The executable is downloaded directly to the user's local MovieBox cache after SHA-256 verification; it is not included in MovieBox-Nixlek release archives.
+
+The upstream FFmpeg static distribution identifies its license as GNU GPL v3. See the upstream [LICENSE](https://github.com/eugeneware/ffmpeg-static/blob/master/LICENSE) and project [repository](https://github.com/eugeneware/ffmpeg-static). The FFmpeg executable remains a separate process and is not linked into MovieBox-Nixlek.
