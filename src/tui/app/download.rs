@@ -1770,6 +1770,8 @@ mod tests {
                 assert_eq!(sources[0].headers[0].1, "CloudFront-Policy=xyz");
                 assert_eq!(sources[0].headers[1].0, "Referer");
                 assert_eq!(sources[0].headers[1].1, "https://sportslive.wine");
+                assert_eq!(sources[1].resolver_url, "https://backup.example/video.mp4");
+                assert_eq!(sources[1].headers[0].1, "https://backup.example");
             }
             other => panic!("expected StartDownload, got {:?}", other),
         }
