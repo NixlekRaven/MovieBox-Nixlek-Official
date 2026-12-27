@@ -52,7 +52,7 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path dist | Out-Null
-          Copy-Item -Path @("target\\release\\moviebox-nixlek.exe", "README.md", "LICENSE-MIT", "LICENSE-APACHE") -Destination "dist"
+          Copy-Item -Path @("target\\release\\moviebox-nixlek.exe", "README.md", "LICENSE") -Destination "dist"
           Compress-Archive -Path dist\\* -DestinationPath MovieBox-Nixlek_Windows_x64.zip
       - uses: actions/upload-artifact@v7
         with:
@@ -92,7 +92,7 @@ jobs:
       - name: Prepare release archive
         run: |
           mkdir -p dist
-          cp "target/${{ matrix.target }}/release/moviebox-nixlek" README.md LICENSE-MIT LICENSE-APACHE dist/
+          cp "target/${{ matrix.target }}/release/moviebox-nixlek" README.md LICENSE dist/
           tar -czf "MovieBox-Nixlek_${{ matrix.asset }}.tar.gz" -C dist .
       - uses: actions/upload-artifact@v7
         with:
@@ -140,6 +140,7 @@ jobs:
         with:
           tag_name: v${{ needs.check-version.outputs.version }}
           name: MovieBox-Nixlek v${{ needs.check-version.outputs.version }}
+          prerelease: true
           body: ${{ steps.notes.outputs.notes }}
           files: |
             release-assets/*.zip
