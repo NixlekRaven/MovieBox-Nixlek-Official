@@ -1,4 +1,22 @@
 # Changelog
+# Changelog
+
+## [0.1.43] - 2026-12-27
+
+### Added
+- Added the H5-backed MovieBox search integration with isolated guest-token harvesting and token-aware requests.
+- Added H5 response parsing for MovieBox catalogue items and cover artwork.
+
+### Changed
+- Updated the MovieBox provider to use the currently working H5 search flow while preserving the existing details and playback pipeline.
+- Highlighted restored poster and backdrop artwork across MovieBox search results and details.
+- Updated provider compatibility handling and regression coverage for MovieBox and 4KHDHub.
+- Marked v0.1.43 as an unstable pre-release and replaced the project's permissive license declaration with a proprietary project license.
+
+### Verified
+- Verified MovieBox search, artwork, details, movie playback, and TV episode playback in the Windows terminal.
+- Passed all 52 MovieBox provider tests (2 live-network probes remain intentionally ignored in the regular test run).
+
 
 ## [0.1.42] - 2026-12-26
 
