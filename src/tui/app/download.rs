@@ -1290,9 +1290,18 @@ fn source_partial_destination(
     use sha2::Digest;
     let mut hasher = sha2::Sha256::new();
     hasher.update(source.resolver_url.as_bytes());
-    for (name, value) in &source.headers {
+    hasher.update([0, u8::from(source.direct_file)]);
+    // Header order is not semantically significant. Canonicalize the pairs so a
+    // provider returning the same source with reordered headers can resume it.
+    let mut headers = source
+        .headers
+        .iter()
+        .map(|(name, value)| (name.to_ascii_lowercase(), value.clone()))
+        .collect::<Vec<_>>();
+    headers.sort_unstable();
+    for (name, value) in headers {
         hasher.update([0]);
-        hasher.update(name.to_ascii_lowercase().as_bytes());
+        hasher.update(name.as_bytes());
         hasher.update([0]);
         hasher.update(value.as_bytes());
     }
@@ -1676,6 +1685,30 @@ mod tests {
             headers: vec![("Cookie".to_string(), "session=other".to_string())],
             direct_file: true,
         };
+        let reordered_headers = SourceMirror {
+            label: "mirror one with reordered headers".to_string(),
+            resolver_url: first.resolver_url.clone(),
+            headers: vec![
+                ("user-agent".to_string(), "MovieBox test".to_string()),
+                ("referer".to_string(), "https://provider.example".to_string()),
+            ],
+            direct_file: true,
+        };
+        let original_with_two_headers = SourceMirror {
+            label: "mirror one".to_string(),
+            resolver_url: first.resolver_url.clone(),
+            headers: vec![
+                ("Referer".to_string(), "https://provider.example".to_string()),
+                ("User-Agent".to_string(), "MovieBox test".to_string()),
+            ],
+            direct_file: true,
+        };
+        let different_mode = SourceMirror {
+            label: "mirror one resolved as non-direct".to_string(),
+            resolver_url: first.resolver_url.clone(),
+            headers: first.headers.clone(),
+            direct_file: false,
+        };
 
         let first_path = super::source_partial_destination(dir, "Film", "mp4", &first);
         assert_eq!(
@@ -1689,6 +1722,16 @@ mod tests {
         assert_ne!(
             first_path,
             super::source_partial_destination(dir, "Film", "mp4", &same_url_different_headers)
+        );
+        assert_eq!(
+            super::source_partial_destination(dir, "Film", "mp4", &original_with_two_headers),
+            super::source_partial_destination(dir, "Film", "mp4", &reordered_headers),
+            "header ordering must not invalidate an otherwise identical partial"
+        );
+        assert_ne!(
+            first_path,
+            super::source_partial_destination(dir, "Film", "mp4", &different_mode),
+            "direct-file and resolved-source modes must not share partial data"
         );
     }
 
