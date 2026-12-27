@@ -1,6 +1,7 @@
 pub mod adapt;
 pub mod client;
 pub mod crypto;
+pub mod h5;
 pub mod session;
 pub mod title;
 
@@ -251,14 +252,14 @@ impl MovieBoxClient {
         self.get(&path).await
     }
     pub async fn search(&self, query: &str, page: usize) -> Result<Value, ScraperError> {
-        let payload = json!({
-            "keyword": query,
-            "page": page,
-            "perPage": 15,
-            "subjectType": 0
-        });
-        self.post("/wefeed-mobile-bff/subject-api/search/v2", &payload)
-            .await
+        let mut data = h5::search(query, page).await?;
+        // The H5 API returns data.items; the existing catalogue adapter consumes data.list.
+        if let Some(items) = data.get("items").and_then(Value::as_array).cloned() {
+            if let Value::Object(ref mut map) = data {
+                map.insert("list".to_string(), Value::Array(items));
+            }
+        }
+        Ok(data)
     }
 
     pub async fn suggest(&self, query: &str) -> Result<Value, ScraperError> {
