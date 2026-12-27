@@ -311,7 +311,10 @@ impl FourKHdHubClient {
                 }
             } else {
                 format!(
-                    "{resolver_failures} mirror resolver(s) failed;                      {preflight_failures} of {spawned_preflights} candidate(s) failed preflight"
+                    concat!(
+                        "{resolver_failures} mirror resolver(s) failed; ",
+                        "{preflight_failures} of {spawned_preflights} candidate(s) failed preflight"
+                    )
                 )
             };
             return Err(FourKHdHubError::NoPlayableMirror(format!(
