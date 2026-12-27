@@ -8,15 +8,19 @@
 [![macOS](https://img.shields.io/badge/platform-macOS-000000?logo=apple)](#macos)
 [![Android](https://img.shields.io/badge/platform-Android%20%E2%9A%A0%EF%B8%8F%20Temporarily%20Off-orange?logo=android&logoColor=white)](#android-termux-support-temporarily-paused)
 [![License](https://img.shields.io/badge/license-Proprietary-red.svg)](#license)
-[![Project Views](https://komarev.com/ghpvc/?username=NixlekRaven-MovieBox-Nixlek-Official&label=PROJECT+VIEWS&color=FFC000&style=for-the-badge&base=2256&abbreviated=false)](https://komarev.com/ghpvc/?username=NixlekRaven-MovieBox-Nixlek-Official&label=PROJECT+VIEWS&color=FFC000&style=for-the-badge&base=2256&abbreviated=false)
+<p align="center">
+
+[![Project Views](https://komarev.com/ghpvc/?username=NixlekRaven-MovieBox-Nixlek-Official&label=PROJECT+VIEWS&color=FF7A00&style=for-the-badge&base=2256&abbreviated=false)](https://komarev.com/ghpvc/?username=NixlekRaven-MovieBox-Nixlek-Official&label=PROJECT+VIEWS&color=FF7A00&style=for-the-badge&base=2256&abbreviated=false)
+
+</p>
 
 **Developed and maintained by NixlekRaven.**
 
 </div>
 
 > [!CAUTION]
-> ## ⚠️ UNSTABLE PRE-RELEASE — v0.1.43
-> This is an **unstable pre-release build**, not a production-stability promise. It introduces the experimental H5-backed MovieBox integration for the featured streaming catalogue. The integration and provider workflow have been researched, assembled, integrated, and tested by **NixlekRaven**. Provider availability, catalogue responses, artwork, and playback may change without notice as external services change.
+> ## ⚠️ UNSTABLE RELEASE — v0.1.43
+> This is an **unstable release**, not a production-stability promise. It introduces the experimental H5-backed MovieBox integration for the featured streaming catalogue. The integration and provider workflow have been researched, assembled, integrated, and tested by **NixlekRaven**. Provider availability, catalogue responses, artwork, and playback may change without notice as external services change.
 >
 > **Proprietary project — no reuse or recreation permission is granted.** You may not copy, reuse, redistribute, modify, republish, repackage, sublicense, or create derivative/recreated versions of this project's original code, UI, branding, or documentation without prior written permission from NixlekRaven. Public repository visibility does not grant these rights. See [LICENSE](LICENSE).
 >
@@ -54,7 +58,7 @@
 
 </details>
 
-> **Release note:** v0.1.43 is a pre-release build. Report reproducible issues through the repository's GitHub issue tracker.
+> **Release note:** v0.1.43 is an unstable release and is not presented as production-stable. Report reproducible issues through the repository's GitHub issue tracker.
 
 ## Features
 
