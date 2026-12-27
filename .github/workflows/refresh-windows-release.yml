@@ -1,0 +1,86 @@
+name: Refresh Windows release asset
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing GitHub release tag to refresh
+        required: true
+        default: v0.1.43
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  refresh-windows:
+    name: Rebuild and replace Windows x64 asset
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: 1.90.0
+          components: rustfmt
+      - uses: Swatinem/rust-cache@v2
+        with:
+          prefix-key: windows-release-refresh
+      - name: Validate release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.tag }}
+        run: |
+          if ($env:RELEASE_TAG -notmatch '^v[0-9]+\\.[0-9]+\\.[0-9]+$') {
+            throw "Invalid release tag: $env:RELEASE_TAG"
+          }
+          gh release view $env:RELEASE_TAG --repo $env:GITHUB_REPOSITORY
+          if ($LASTEXITCODE -ne 0) { throw "Target release does not exist." }
+          $version = (Select-String -Path Cargo.toml -Pattern '^version = "([^"]+)"' | Select-Object -First 1).Matches.Groups[1].Value
+          if ("v$version" -ne $env:RELEASE_TAG) {
+            throw "Cargo.toml version v$version does not match requested tag $env:RELEASE_TAG."
+          }
+      - name: Check formatting
+        run: cargo fmt --check
+      - name: Build Windows x64
+        run: cargo build --release --locked
+      - name: Run tests
+        run: cargo test --locked
+      - name: Smoke test
+        run: .\\target\\release\\moviebox-nixlek.exe --version
+      - name: Package Windows archive
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          Copy-Item -Path @("target\\release\\moviebox-nixlek.exe", "README.md", "LICENSE") -Destination "dist"
+          Compress-Archive -Path dist\\* -DestinationPath MovieBox-Nixlek_Windows_x64.zip
+      - name: Preserve macOS checksums and replace Windows asset
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.tag }}
+        run: |
+          gh release download $env:RELEASE_TAG --repo $env:GITHUB_REPOSITORY --pattern SHA256SUMS --dir .
+          if ($LASTEXITCODE -ne 0) { throw "Could not download existing SHA256SUMS; refusing to modify release." }
+          $lines = Get-Content SHA256SUMS | Where-Object { $_ -notmatch '\\s+MovieBox-Nixlek_Windows_x64\\.zip$' }
+          $hash = (Get-FileHash MovieBox-Nixlek_Windows_x64.zip -Algorithm SHA256).Hash.ToLower()
+          @($lines) + "$hash  MovieBox-Nixlek_Windows_x64.zip" | Set-Content -Encoding ascii SHA256SUMS
+          gh release upload $env:RELEASE_TAG MovieBox-Nixlek_Windows_x64.zip SHA256SUMS --repo $env:GITHUB_REPOSITORY --clobber
+          if ($LASTEXITCODE -ne 0) { throw "Release asset replacement failed." }
+      - name: Verify replacement assets
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.tag }}
+        run: |
+          $assets = gh release view $env:RELEASE_TAG --repo $env:GITHUB_REPOSITORY --json assets | ConvertFrom-Json
+          $windows = @($assets.assets | Where-Object { $_.name -eq "MovieBox-Nixlek_Windows_x64.zip" })
+          $checksums = @($assets.assets | Where-Object { $_.name -eq "SHA256SUMS" })
+          if ($windows.Count -ne 1 -or $checksums.Count -ne 1) {
+            throw "Expected exactly one Windows ZIP and one SHA256SUMS asset."
+          }
+          Write-Host "Verified Windows asset: $($windows[0].name), $($windows[0].size) bytes"
+          Write-Host "Verified checksum asset: $($checksums[0].name)"
