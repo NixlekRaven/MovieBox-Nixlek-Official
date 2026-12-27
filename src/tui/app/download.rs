@@ -161,7 +161,7 @@ impl App {
                 self.service.http_client.clone()
             });
 
-        let is_dash = crate::player::is_dash_url(&link);
+        let is_dash = crate::player::is_download_manifest_url(&link);
 
         self.request_tasks.cancel_download();
         let validation_base_dir = base_dir.clone();
