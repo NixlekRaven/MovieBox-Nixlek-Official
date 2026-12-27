@@ -623,7 +623,9 @@ impl App {
 
                 match result {
                     Ok(crate::download::DownloadOutcome::Completed { .. }) => {
-                        if let Err(error) = promote_download_file(&destination, &final_destination).await {
+                        if let Err(error) =
+                            promote_download_file(&destination, &final_destination).await
+                        {
                             source_errors.push(format!("{source_label}: {error}"));
                             continue;
                         }
