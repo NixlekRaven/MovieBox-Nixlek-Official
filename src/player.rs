@@ -120,8 +120,18 @@ pub fn header_capable_players() -> &'static [PlayerKind] {
 }
 
 pub fn is_dash_url(url: &str) -> bool {
-    let clean = url.split('?').next().unwrap_or(url);
+    let clean = url.split(['?', '#']).next().unwrap_or(url);
+    let clean = clean.to_ascii_lowercase();
     clean.ends_with(".mpd") || clean.contains("/dash/")
+}
+
+pub fn is_hls_url(url: &str) -> bool {
+    let clean = url.split(['?', '#']).next().unwrap_or(url);
+    clean.to_ascii_lowercase().ends_with(".m3u8")
+}
+
+pub fn is_adaptive_stream_url(url: &str) -> bool {
+    is_dash_url(url) || is_hls_url(url)
 }
 
 pub fn ytdlp_format_selector(max_height: Option<u64>) -> String {
@@ -1572,6 +1582,14 @@ pub fn format_mpv_script_opts(
 mod tests {
     use super::*;
     use std::path::PathBuf;
+
+    #[test]
+    fn adaptive_stream_detection_handles_dash_and_hls_urls() {
+        assert!(is_adaptive_stream_url("https://cdn.example/video.mpd?token=abc"));
+        assert!(is_adaptive_stream_url("https://cdn.example/master.m3u8?token=abc"));
+        assert!(is_adaptive_stream_url("https://cdn.example/dash/manifest"));
+        assert!(!is_adaptive_stream_url("https://cdn.example/video.mp4?token=abc"));
+    }
 
     #[test]
     fn test_format_mpv_script_opts_windows_paths() {
