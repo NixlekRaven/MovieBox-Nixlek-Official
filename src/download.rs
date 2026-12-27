@@ -238,7 +238,10 @@ where
         if !response.status().is_success() {
             if !segmented_disabled
                 && offset == 0
-                && matches!(response.status().as_u16(), 400 | 403 | 405 | 416 | 501)
+                && matches!(
+                    response.status().as_u16(),
+                    400 | 403 | 405 | 416 | 501
+                )
             {
                 // Some provider CDNs reject even a one-byte range probe. Retry
                 // the transfer as a normal sequential GET instead of repeating
@@ -252,8 +255,8 @@ where
             continue;
         }
 
-        let server_supports_ranges = response.status() == StatusCode::PARTIAL_CONTENT
-            || response
+        let server_supports_ranges =
+            response.status() == StatusCode::PARTIAL_CONTENT || response
                 .headers()
                 .get(ACCEPT_RANGES)
                 .and_then(|value| value.to_str().ok())
@@ -1559,12 +1562,15 @@ mod tests {
             (saw_range_probe, saw_plain_get)
         });
 
-        let temp_dir =
-            std::env::temp_dir().join(format!("mbx_range_fallback_test_{}", std::process::id()));
+        let temp_dir = std::env::temp_dir().join(format!(
+            "mbx_range_fallback_test_{}",
+            std::process::id()
+        ));
         tokio::fs::create_dir_all(&temp_dir).await.unwrap();
         let destination = temp_dir.join("range_restricted.mp4");
         let client = reqwest::Client::new();
-        let cancel = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let cancel =
+            std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
 
         let result = download(&client, &url, &destination, cancel, |_| {}).await;
         let (saw_range_probe, saw_plain_get) = server.await.unwrap();
