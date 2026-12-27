@@ -39,12 +39,19 @@ fn token_from_x_user(headers: &reqwest::header::HeaderMap) -> Option<MovieBoxSes
     if token.is_empty() {
         return None;
     }
-    let uid = value.get("uid").or_else(|| value.get("userId")).and_then(|v| {
-        v.as_str().map(str::to_owned)
-            .or_else(|| v.as_i64().map(|n| n.to_string()))
-            .or_else(|| v.as_u64().map(|n| n.to_string()))
-    });
-    Some(MovieBoxSession::from_token_and_payload(token.to_owned(), uid))
+    let uid = value
+        .get("uid")
+        .or_else(|| value.get("userId"))
+        .and_then(|v| {
+            v.as_str()
+                .map(str::to_owned)
+                .or_else(|| v.as_i64().map(|n| n.to_string()))
+                .or_else(|| v.as_u64().map(|n| n.to_string()))
+        });
+    Some(MovieBoxSession::from_token_and_payload(
+        token.to_owned(),
+        uid,
+    ))
 }
 
 async fn acquire_guest_token() -> Result<MovieBoxSession, ScraperError> {
@@ -61,7 +68,9 @@ async fn acquire_guest_token() -> Result<MovieBoxSession, ScraperError> {
     if !status.is_success() {
         return Err(ScraperError::ApiStatus(status.as_u16()));
     }
-    session.filter(MovieBoxSession::is_valid).ok_or(ScraperError::MissingToken)
+    session
+        .filter(MovieBoxSession::is_valid)
+        .ok_or(ScraperError::MissingToken)
 }
 
 async fn guest_token() -> Result<String, ScraperError> {
@@ -103,7 +112,8 @@ fn is_invalid_token(body: &Value) -> bool {
 pub async fn search(query: &str, page: usize) -> Result<Value, ScraperError> {
     for attempt in 0..2 {
         let token = guest_token().await?;
-        let referer_query = url::form_urlencoded::byte_serialize(query.as_bytes()).collect::<String>();
+        let referer_query =
+            url::form_urlencoded::byte_serialize(query.as_bytes()).collect::<String>();
         let referer = format!("{H5_ORIGIN}/web/searchResult?keyword={referer_query}");
         let payload = json!({
             "keyword": query,
@@ -143,9 +153,13 @@ pub async fn search(query: &str, page: usize) -> Result<Value, ScraperError> {
         if !status.is_success() {
             return Err(ScraperError::ApiStatus(status.as_u16()));
         }
-        if body.get("code").and_then(Value::as_i64).is_some_and(|code| code != 0) {
+        if body
+            .get("code")
+            .and_then(Value::as_i64)
+            .is_some_and(|code| code != 0)
+        {
             return Err(ScraperError::ApiStatus(
-                body.get("code").and_then(Value::as_u64).unwrap_or(500) as u16
+                body.get("code").and_then(Value::as_u64).unwrap_or(500) as u16,
             ));
         }
 
