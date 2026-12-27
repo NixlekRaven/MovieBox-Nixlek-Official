@@ -132,43 +132,15 @@ impl App {
         let sender = self.action_sender.clone();
         let user_agent = self.service.client.user_agent().to_string();
 
-        let mut client_builder = crate::net::http_client_builder_base()
-            .connect_timeout(std::time::Duration::from_secs(15))
-            .tcp_keepalive(std::time::Duration::from_secs(30))
-            .pool_max_idle_per_host(32);
-
-        let mut has_custom_ua = false;
-        let mut header_map = reqwest::header::HeaderMap::new();
-        for (k, v) in &headers {
-            if k.eq_ignore_ascii_case("user-agent") {
-                has_custom_ua = true;
-                client_builder = client_builder.user_agent(v);
-            } else if let (Ok(name), Ok(val)) = (
-                reqwest::header::HeaderName::from_bytes(k.as_bytes()),
-                reqwest::header::HeaderValue::from_str(v),
-            ) {
-                header_map.insert(name, val);
-            }
-        }
-        if !has_custom_ua {
-            client_builder = client_builder.user_agent(user_agent);
-        }
-        let client = client_builder
-            .default_headers(header_map)
-            .build()
-            .unwrap_or_else(|err| {
-                log::warn!(
-                    "failed to build custom download client ({err}), falling back to default"
-                );
-                self.service.http_client.clone()
-            });
-
-        let is_dash = crate::player::is_download_manifest_url(&link);
+        let fallback_client = self.service.http_client.clone();
+        let sub_headers = sources
+            .first()
+            .map(|source| source.headers.clone())
+            .unwrap_or_default();
 
         self.request_tasks.cancel_download();
         let validation_base_dir = base_dir.clone();
         let sub_http_client = self.service.http_client.clone();
-        let sub_headers = headers.clone();
         let handle = tokio::spawn(async move {
             if let Err(error) = prepare_target_dir(&validation_base_dir, &target_dir).await {
                 sender.send(Action::DownloadFailed(error)).ok();
@@ -314,6 +286,56 @@ impl App {
                 }
             }
 
+            let final_destination = destination.clone();
+            let mut source_errors = Vec::new();
+            let source_count = sources.len();
+            for (source_index, source) in sources.into_iter().enumerate() {
+                if cancel.load(std::sync::atomic::Ordering::Relaxed) {
+                    sender.send(Action::DownloadPaused(
+                        final_destination.to_string_lossy().into_owned(),
+                    )).ok();
+                    return;
+                }
+                let link = source.resolver_url.clone();
+                let headers = source.headers.clone();
+                let source_label = source.label.clone();
+                let destination = target_dir.join(format!(
+                    "{base_name}.source-{source_index}.{extension}"
+                ));
+                let mut client_builder = crate::net::http_client_builder_base()
+                    .connect_timeout(std::time::Duration::from_secs(15))
+                    .tcp_keepalive(std::time::Duration::from_secs(30))
+                    .pool_max_idle_per_host(32);
+                let mut has_custom_ua = false;
+                let mut header_map = reqwest::header::HeaderMap::new();
+                for (k, v) in &headers {
+                    if k.eq_ignore_ascii_case("user-agent") {
+                        has_custom_ua = true;
+                        client_builder = client_builder.user_agent(v);
+                    } else if let (Ok(name), Ok(val)) = (
+                        reqwest::header::HeaderName::from_bytes(k.as_bytes()),
+                        reqwest::header::HeaderValue::from_str(v),
+                    ) {
+                        header_map.insert(name, val);
+                    }
+                }
+                if !has_custom_ua {
+                    client_builder = client_builder.user_agent(user_agent.clone());
+                }
+                let client = client_builder
+                    .default_headers(header_map)
+                    .build()
+                    .unwrap_or_else(|err| {
+                        log::warn!("failed to build custom download client ({err}), falling back to default");
+                        fallback_client.clone()
+                    });
+                let is_dash = crate::player::is_download_manifest_url(&link);
+                sender.send(Action::SetStatus(format!(
+                    "Trying source {}/{}: {}",
+                    source_index + 1,
+                    source_count,
+                    source_label
+                ))).ok();
             if is_dash {
                 sender
                     .send(Action::SetStatus(
@@ -325,12 +347,8 @@ impl App {
                     Ok(tools) => tools,
                     Err(err) => {
                         log::error!("DASH tool setup failed: {err}");
-                        sender
-                            .send(Action::DownloadFailed(format!(
-                                "DASH tools unavailable: {err}"
-                            )))
-                            .ok();
-                        return;
+                        source_errors.push(format!("{source_label}: DASH tools unavailable: {err}"));
+                        continue;
                     }
                 };
 
@@ -385,13 +403,8 @@ impl App {
                 let mut child = match cmd.spawn() {
                     Ok(child) => child,
                     Err(err) => {
-                        sender
-                            .send(Action::DownloadFailed(format!(
-                                "yt-dlp launch failed ({}).",
-                                err.kind()
-                            )))
-                            .ok();
-                        return;
+                        source_errors.push(format!("{source_label}: yt-dlp launch failed ({}).", err.kind()));
+                        continue;
                     }
                 };
 
@@ -486,11 +499,14 @@ impl App {
                 let status = child.wait().await;
                 match status {
                     Ok(s) if s.success() => {
-                        sender
-                            .send(Action::DownloadCompleted(
-                                destination.to_string_lossy().into_owned(),
-                            ))
-                            .ok();
+                        if let Err(error) = promote_download_file(&destination, &final_destination).await {
+                            source_errors.push(format!("{source_label}: {error}"));
+                            continue;
+                        }
+                        sender.send(Action::DownloadCompleted(
+                            final_destination.to_string_lossy().into_owned(),
+                        )).ok();
+                        return;
                     }
                     Ok(s) => {
                         if cancel.load(std::sync::atomic::Ordering::Relaxed) {
@@ -511,15 +527,12 @@ impl App {
                                 Some(e) => clean_ytdlp_error(&e),
                                 None => format!("yt-dlp exited ({s})."),
                             };
-                            sender.send(Action::DownloadFailed(err_msg)).ok();
+                            source_errors.push(format!("{source_label}: {err_msg}"));
                         }
                     }
                     Err(err) => {
-                        sender
-                            .send(Action::DownloadFailed(format!(
-                                "Failed to wait for yt-dlp: {err}"
-                            )))
-                            .ok();
+                        source_errors.push(format!("{source_label}: failed to wait for yt-dlp: {err}"));
+                        continue;
                     }
                 }
             } else {
@@ -529,7 +542,7 @@ impl App {
                     &client,
                     &link,
                     &destination,
-                    cancel,
+                    cancel.clone(),
                     move |progress| {
                         if last_progress_send.elapsed() < std::time::Duration::from_millis(100)
                             && progress.downloaded < progress.total.unwrap_or_default()
@@ -580,11 +593,14 @@ impl App {
 
                 match result {
                     Ok(crate::download::DownloadOutcome::Completed { .. }) => {
-                        sender
-                            .send(Action::DownloadCompleted(
-                                destination.to_string_lossy().into_owned(),
-                            ))
-                            .ok();
+                        if let Err(error) = promote_download_file(&destination, &final_destination).await {
+                            source_errors.push(format!("{source_label}: {error}"));
+                            continue;
+                        }
+                        sender.send(Action::DownloadCompleted(
+                            final_destination.to_string_lossy().into_owned(),
+                        )).ok();
+                        return;
                     }
                     Ok(crate::download::DownloadOutcome::Paused { .. }) => {
                         sender
@@ -594,16 +610,28 @@ impl App {
                             .ok();
                     }
                     Err(error) => {
+                        if cancel.load(std::sync::atomic::Ordering::Relaxed) {
+                            sender.send(Action::DownloadPaused(
+                                destination.to_string_lossy().into_owned(),
+                            )).ok();
+                            return;
+                        }
                         log::error!(
                             "download of {} failed: {error}",
                             crate::logging::sanitize_url(&link)
                         );
-                        sender
-                            .send(Action::DownloadFailed(error.user_message()))
-                            .ok();
+                        source_errors.push(format!("{source_label}: {}", error.user_message()));
                     }
                 }
             }
+            }
+            let detail = source_errors
+                .last()
+                .cloned()
+                .unwrap_or_else(|| "No source completed successfully.".to_string());
+            sender.send(Action::DownloadFailed(format!(
+                "All {source_count} download sources failed. {detail}"
+            ))).ok();
         });
         let fail_sender = self.action_sender.clone();
         let watcher = tokio::spawn(async move {
