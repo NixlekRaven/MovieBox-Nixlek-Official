@@ -1749,7 +1749,11 @@ mod tests {
             .filter_map(Result::ok)
             .map(|entry| entry.file_name())
             .collect::<Vec<_>>();
-        assert_eq!(remaining.len(), 1, "restored backup must not be left behind");
+        assert_eq!(
+            remaining.len(),
+            1,
+            "restored backup must not be left behind"
+        );
     }
 
     #[test]
