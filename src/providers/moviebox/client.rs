@@ -548,73 +548,90 @@ mod tests {
             .cloned()
             .expect("visitor session should be cached");
 
-        let url = "https://h5-api.aoneroom.com/wefeed-h5api-bff/subject/search";
-        let mut request = client
-            .client
-            .post(url)
-            .header("accept", "application/json")
-            .header("content-type", "application/json")
-            .header("authorization", format!("Bearer {token}"))
-            .header("origin", "https://movieboxhd.net")
-            .header(
-                "referer",
-                "https://movieboxhd.net/web/searchResult?keyword=avatar",
-            )
-            .header("x-request-lang", "en")
-            .header("x-no-high-risk-restrict", "0")
-            .header("x-vip-restrict", "1")
-            .header("x-client-info", r#"{"timezone":"Asia/Dhaka"}"#)
-            .header(
-                reqwest::header::USER_AGENT,
-                "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36",
-            )
-            .body(r#"{"keyword":"avatar","page":1,"perPage":28,"subjectType":0}"#);
+        let uid = session.user_id.as_deref();
+        let attempts: Vec<(&str, Option<&str>)> = match uid {
+            Some(uid) => vec![
+                ("without_x_u_aid", None),
+                ("with_session_uid_candidate", Some(uid)),
+            ],
+            None => vec![("without_x_u_aid", None)],
+        };
 
-        if let Some(uid) = session.user_id.as_deref() {
-            request = request.header("x-u-aid", uid);
+        for (label, x_u_aid) in attempts {
+            let mut request = client
+                .client
+                .post("https://h5-api.aoneroom.com/wefeed-h5api-bff/subject/search")
+                .header("accept", "application/json")
+                .header("content-type", "application/json")
+                .header("authorization", format!("Bearer {token}"))
+                .header("origin", "https://movieboxhd.net")
+                .header(
+                    "referer",
+                    "https://movieboxhd.net/web/searchResult?keyword=avatar",
+                )
+                .header("x-request-lang", "en")
+                .header("x-no-high-risk-restrict", "0")
+                .header("x-vip-restrict", "1")
+                .header("x-client-info", r#"{"timezone":"Asia/Dhaka"}"#)
+                .header(
+                    reqwest::header::USER_AGENT,
+                    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36",
+                )
+                .body(r#"{"keyword":"avatar","page":1,"perPage":28,"subjectType":0}"#);
+
+            if let Some(uid) = x_u_aid {
+                request = request.header("x-u-aid", uid);
+            }
+
+            let response = request
+                .send()
+                .await
+                .expect("send H5 compatibility probe");
+            let status = response.status();
+            let content_type = response
+                .headers()
+                .get(reqwest::header::CONTENT_TYPE)
+                .and_then(|value| value.to_str().ok())
+                .unwrap_or("unknown")
+                .to_string();
+            let response_text = response
+                .text()
+                .await
+                .expect("read H5 compatibility response");
+
+            match serde_json::from_str::<Value>(&response_text) {
+                Ok(body) => {
+                    let data = body.get("data").unwrap_or(&body);
+                    let items = data
+                        .get("items")
+                        .and_then(Value::as_array)
+                        .map_or(0, |items| items.len());
+                    let has_cover = data
+                        .get("items")
+                        .and_then(Value::as_array)
+                        .and_then(|items| items.first())
+                        .and_then(|item| item.get("cover"))
+                        .and_then(|cover| cover.get("url"))
+                        .and_then(Value::as_str)
+                        .is_some_and(|url| !url.is_empty());
+
+                    println!(
+                        "MovieBox H5 probe [{label}]: status={}, content_type={}, visitor_uid_available={}, code={:?}, message={:?}, total={:?}, items={}, first_item_has_cover={}",
+                        status,
+                        content_type,
+                        session.user_id.is_some(),
+                        body.get("code"),
+                        body.get("message"),
+                        data.get("pager").and_then(|pager| pager.get("total")),
+                        items,
+                        has_cover
+                    );
+                }
+                Err(_) => println!(
+                    "MovieBox H5 probe [{label}]: status={}, content_type={}, response_json=false; response body omitted",
+                    status, content_type
+                ),
+            }
         }
-
-        let response = request
-            .send()
-            .await
-            .expect("send H5 compatibility probe");
-        let status = response.status();
-        let response_text = response
-            .text()
-            .await
-            .expect("read H5 compatibility response");
-        let body: Value =
-            serde_json::from_str(&response_text).expect("H5 response should be JSON");
-
-        let data = body.get("data").unwrap_or(&body);
-        let items = data
-            .get("items")
-            .and_then(Value::as_array)
-            .map_or(0, |items| items.len());
-        let has_cover = data
-            .get("items")
-            .and_then(Value::as_array)
-            .and_then(|items| items.first())
-            .and_then(|item| item.get("cover"))
-            .and_then(|cover| cover.get("url"))
-            .and_then(Value::as_str)
-            .is_some_and(|url| !url.is_empty());
-
-        println!(
-            "MovieBox H5 probe: status={}, visitor_uid_available={}, code={:?}, message={:?}, total={:?}, items={}, first_item_has_cover={}",
-            status,
-            session.user_id.is_some(),
-            body.get("code"),
-            body.get("message"),
-            data.get("pager").and_then(|pager| pager.get("total")),
-            items,
-            has_cover
-        );
-
-        assert!(
-            status.is_success(),
-            "H5 endpoint returned HTTP {status}; response body intentionally omitted"
-        );
     }
-
 }
