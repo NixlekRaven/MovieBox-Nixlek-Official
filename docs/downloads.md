@@ -45,3 +45,8 @@ MovieBox DASH (`.mpd`) and HLS (`.m3u8`) streams require `yt-dlp` and `ffmpeg` t
 The downloader checks both binaries before starting the transfer and reports which binary is missing if either is absent. Direct HLS (`.m3u8`) and DASH (`.mpd`) links are both routed through yt-dlp rather than saving a manifest as if it were a video file. Fragments are pulled with `--concurrent-fragments 32` and `--http-chunk-size 95K` (keeping individual range sub-requests under Tengine's `limit_rate_after 96k` throttle boundary) alongside retry bounds (`--fragment-retries 10`, `--retries 5`, `--socket-timeout 30`). Subprocess errors during transfer report the underlying `yt-dlp` diagnostic in the failure notification.
 
 Direct-file releases from other providers (4KHDHub, Dramachi, BDIX, DhakaFlix, CircleFTP, Stremio Addons, TV mode) download through the internal HTTP engine. It probes range support conservatively and falls back to a sequential GET when a server rejects range requests (4 to 16 concurrent workers with 1 MiB write buffers writing in-place to the pre-allocated `.part` file).
+
+
+## Provider mirror resolution
+
+Provider mirror discovery happens before the shared HTTP downloader starts. If a provider reports that no downloadable mirrors were found, the transfer engine has not received a URL yet; range-request fallback cannot repair that failure. The provider-specific resolver or gateway extraction must first return a valid, current download URL. Once a URL is available, the shared downloader handles range support, sequential fallback, and adaptive-stream routing as described above.
