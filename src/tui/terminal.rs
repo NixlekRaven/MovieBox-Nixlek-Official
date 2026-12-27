@@ -83,18 +83,9 @@ pub fn should_query_images() -> bool {
     }
     #[cfg(target_os = "windows")]
     {
-        let is_modern_terminal = std::env::var("WT_SESSION").is_ok()
-            || std::env::var("TERM_PROGRAM").is_ok()
-            || std::env::var("ALACRITTY_LOG").is_ok()
-            || std::env::var("ALACRITTY_SOCKET").is_ok()
-            || std::env::var("WEZTERM_EXECUTABLE").is_ok()
-            || std::env::var("GHOSTTY_RESOURCES_DIR").is_ok()
-            || term.contains("alacritty")
-            || term.contains("kitty")
-            || term.contains("ghostty");
-        if !is_modern_terminal {
-            return false;
-        }
+        // Probe Windows console hosts too: if no native graphics protocol is
+        // available, the renderer can still show posters with colored half-blocks.
+        let _ = &term;
     }
     true
 }
