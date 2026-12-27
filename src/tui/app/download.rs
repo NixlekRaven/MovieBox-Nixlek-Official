@@ -1224,6 +1224,26 @@ fn normalize_unc(p: std::path::PathBuf) -> std::path::PathBuf {
     p
 }
 
+async fn promote_download_file(
+    source: &std::path::Path,
+    destination: &std::path::Path,
+) -> Result<(), String> {
+    let metadata = tokio::fs::metadata(source)
+        .await
+        .map_err(|error| format!("source output is missing: {error}"))?;
+    if !metadata.is_file() || metadata.len() == 0 {
+        return Err("source produced an empty or invalid output file".to_string());
+    }
+    if tokio::fs::try_exists(destination).await.unwrap_or(false) {
+        tokio::fs::remove_file(destination)
+            .await
+            .map_err(|error| format!("cannot replace destination: {error}"))?;
+    }
+    tokio::fs::rename(source, destination)
+        .await
+        .map_err(|error| format!("cannot finalize downloaded file: {error}"))
+}
+
 async fn prepare_target_dir(
     base_dir: &std::path::Path,
     target_dir: &std::path::Path,
