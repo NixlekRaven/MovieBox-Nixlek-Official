@@ -8,6 +8,7 @@
 [![macOS](https://img.shields.io/badge/platform-macOS-000000?logo=apple)](#macos)
 [![Android](https://img.shields.io/badge/platform-Android%20%E2%9A%A0%EF%B8%8F%20Temporarily%20Off-orange?logo=android&logoColor=white)](#android-termux-support-temporarily-paused)
 [![License](https://img.shields.io/badge/license-Proprietary-red.svg)](#license)
+[![Project Views](https://komarev.com/ghpvc/?username=NixlekRaven-MovieBox-Nixlek-Official&label=PROJECT+VIEWS&color=FFC000&style=for-the-badge&base=2256&abbreviated=false)](https://komarev.com/ghpvc/?username=NixlekRaven-MovieBox-Nixlek-Official&label=PROJECT+VIEWS&color=FFC000&style=for-the-badge&base=2256&abbreviated=false)
 
 **Developed and maintained by NixlekRaven.**
 
@@ -41,6 +42,11 @@
 - Improved MovieBox request compatibility and session handling.
 - Preserved provider host fallback and 4KHDHub server compatibility improvements.
 - Added/updated provider regression coverage for the integration.
+
+### ⚠️ Android / Termux support temporarily paused
+- Android / Termux is not supported from v0.1.42 onward.
+- Android / Termux source builds, CI builds, release archives, and installer downloads are disabled while platform issues are addressed.
+- This is a temporary pause, not a permanent discontinuation.
 
 ### 🖥️ Supported release platforms
 - Windows 10 / 11 (x64)
