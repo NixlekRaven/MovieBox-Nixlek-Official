@@ -129,7 +129,11 @@ pub fn is_dash_url(url: &str) -> bool {
 }
 
 pub fn is_hls_url(url: &str) -> bool {
-    let clean = url.split(['?', '#']).next().unwrap_or(url).to_ascii_lowercase();
+    let clean = url
+        .split(['?', '#'])
+        .next()
+        .unwrap_or(url)
+        .to_ascii_lowercase();
     clean.ends_with(".m3u8") || clean.contains("/hls/")
 }
 
