@@ -426,28 +426,56 @@ impl DramachiClient {
             .host_info
             .ok_or_else(|| DramachiError::Parsing("missing hostInfo in getFile".to_string()))?;
 
-        let file_info = data
-            .file_info
-            .as_ref()
-            .and_then(|f| f.first())
+        let file_infos = data.file_info.as_ref().ok_or(DramachiError::NotFound)?;
+        let primary = file_infos
+            .iter()
+            .find(|item| item.url.as_deref().is_some_and(|url| !url.trim().is_empty()))
             .ok_or(DramachiError::NotFound)?;
 
-        let raw_url = file_info
-            .url
-            .as_deref()
-            .ok_or_else(|| DramachiError::Parsing("missing url in fileInfo".to_string()))?;
-
-        let filename = file_info
+        let filename = primary
             .filename
             .clone()
-            .or_else(|| file_info.f_title.clone())
+            .or_else(|| primary.f_title.clone())
             .unwrap_or_else(|| format!("{fid}.mkv"));
 
-        let stream_url = format!(
-            "https://{}/cdn/{}",
-            host_info.host.trim_end_matches('/'),
-            raw_url.trim_start_matches('/')
-        );
+        // The API can return more than one fileInfo URL for the same file.
+        // Keep only entries that identify the same filename; other entries may
+        // represent different files and must not be treated as mirrors.
+        let mut mirrors = Vec::new();
+        let mut seen_urls = std::collections::HashSet::new();
+        for item in file_infos {
+            let Some(raw_url) = item.url.as_deref().map(str::trim).filter(|url| !url.is_empty()) else {
+                continue;
+            };
+            let item_filename = item
+                .filename
+                .as_deref()
+                .or(item.f_title.as_deref())
+                .unwrap_or(&filename);
+            if item_filename != filename || !seen_urls.insert(raw_url.to_string()) {
+                continue;
+            }
+
+            mirrors.push(SourceMirror {
+                label: if mirrors.is_empty() {
+                    "Dramachi CDN".to_string()
+                } else {
+                    format!("Dramachi CDN {}", mirrors.len() + 1)
+                },
+                resolver_url: format!(
+                    "https://{}/cdn/{}",
+                    host_info.host.trim_end_matches('/'),
+                    raw_url.trim_start_matches('/')
+                ),
+                headers: vec![],
+                direct_file: true,
+            });
+        }
+
+        let stream_url = mirrors
+            .first()
+            .map(|mirror| mirror.resolver_url.clone())
+            .ok_or(DramachiError::NotFound)?;
 
         Ok((stream_url, filename))
     }
