@@ -1613,6 +1613,43 @@ mod tests {
     }
 
     #[test]
+    fn source_partial_paths_are_stable_and_isolated() {
+        let dir = std::path::Path::new("downloads");
+        let first = SourceMirror {
+            label: "mirror one".to_string(),
+            resolver_url: "https://cdn-one.example/video.mp4".to_string(),
+            headers: vec![("Referer".to_string(), "https://provider.example".to_string())],
+            direct_file: true,
+        };
+        let second = SourceMirror {
+            label: "mirror two".to_string(),
+            resolver_url: "https://cdn-two.example/video.mp4".to_string(),
+            headers: vec![("Referer".to_string(), "https://provider.example".to_string())],
+            direct_file: true,
+        };
+        let same_url_different_headers = SourceMirror {
+            label: "mirror one with another session".to_string(),
+            resolver_url: first.resolver_url.clone(),
+            headers: vec![("Cookie".to_string(), "session=other".to_string())],
+            direct_file: true,
+        };
+
+        let first_path = super::source_partial_destination(dir, "Film", "mp4", &first);
+        assert_eq!(
+            first_path,
+            super::source_partial_destination(dir, "Film", "mp4", &first)
+        );
+        assert_ne!(
+            first_path,
+            super::source_partial_destination(dir, "Film", "mp4", &second)
+        );
+        assert_ne!(
+            first_path,
+            super::source_partial_destination(dir, "Film", "mp4", &same_url_different_headers)
+        );
+    }
+
+    #[test]
     fn eta_formatter_shows_only_required_units() {
         assert_eq!(super::format_eta_seconds(42.0), "42s");
         assert_eq!(super::format_eta_seconds(60.0), "1m");
