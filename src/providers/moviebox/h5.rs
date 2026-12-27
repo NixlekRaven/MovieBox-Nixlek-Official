@@ -169,7 +169,6 @@ pub async fn search(query: &str, page: usize) -> Result<Value, ScraperError> {
     Err(ScraperError::ApiStatus(401))
 }
 
-
 fn subject_id_string(value: &Value) -> Option<String> {
     value
         .as_str()
@@ -218,8 +217,8 @@ pub async fn download_for_subject(
     episode: usize,
 ) -> Result<Value, ScraperError> {
     let search_result = search(title, 1).await?;
-    let detail_path = find_detail_path(&search_result, subject_id)
-        .ok_or(ScraperError::MissingToken)?;
+    let detail_path =
+        find_detail_path(&search_result, subject_id).ok_or(ScraperError::MissingToken)?;
 
     let mut query = url::form_urlencoded::Serializer::new(String::new());
     query
@@ -227,7 +226,10 @@ pub async fn download_for_subject(
         .append_pair("se", &season.to_string())
         .append_pair("ep", &episode.to_string())
         .append_pair("detailPath", &detail_path);
-    let url = format!("{H5_API}/wefeed-h5api-bff/subject/download?{}", query.finish());
+    let url = format!(
+        "{H5_API}/wefeed-h5api-bff/subject/download?{}",
+        query.finish()
+    );
 
     for attempt in 0..2 {
         let token = guest_token().await?;
