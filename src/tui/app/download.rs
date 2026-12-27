@@ -846,7 +846,7 @@ impl App {
                                 0,
                                 crate::providers::models::SourceMirror {
                                     label: "Selected source".to_string(),
-                                    resolver_url: link,
+                                    resolver_url: link.clone(),
                                     // A selected URL that is not one of the resolver's
                                     // known sources must not inherit another source's headers.
                                     // Keep credentials/referers attached only to their exact URL.
