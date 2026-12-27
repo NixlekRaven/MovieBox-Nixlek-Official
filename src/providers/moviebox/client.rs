@@ -529,4 +529,92 @@ mod tests {
             assert_eq!(res, "concurrent_token");
         }
     }
+    // Live compatibility probe. Run manually with:
+    // cargo test --release probe_h5_search_with_visitor_session -- --ignored --nocapture
+    // This deliberately reports metadata only; it never prints the visitor token.
+    #[tokio::test]
+    #[ignore = "requires network access to the live MovieBox H5 API"]
+    async fn probe_h5_search_with_visitor_session() {
+        let client = MovieBoxClient::new();
+        let token = client
+            .ensure_session()
+            .await
+            .expect("obtain the TUI's own MovieBox visitor session");
+        let session = client
+            .session
+            .read()
+            .unwrap_or_else(|e| e.into_inner())
+            .as_ref()
+            .cloned()
+            .expect("visitor session should be cached");
+
+        let url = "https://h5-api.aoneroom.com/wefeed-h5api-bff/subject/search";
+        let mut request = client
+            .client
+            .post(url)
+            .header("accept", "application/json")
+            .header("content-type", "application/json")
+            .header("authorization", format!("Bearer {token}"))
+            .header("origin", "https://movieboxhd.net")
+            .header(
+                "referer",
+                "https://movieboxhd.net/web/searchResult?keyword=avatar",
+            )
+            .header("x-request-lang", "en")
+            .header("x-no-high-risk-restrict", "0")
+            .header("x-vip-restrict", "1")
+            .header("x-client-info", r#"{"timezone":"Asia/Dhaka"}"#)
+            .header(
+                reqwest::header::USER_AGENT,
+                "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36",
+            )
+            .body(r#"{"keyword":"avatar","page":1,"perPage":28,"subjectType":0}"#);
+
+        if let Some(uid) = session.user_id.as_deref() {
+            request = request.header("x-u-aid", uid);
+        }
+
+        let response = request
+            .send()
+            .await
+            .expect("send H5 compatibility probe");
+        let status = response.status();
+        let response_text = response
+            .text()
+            .await
+            .expect("read H5 compatibility response");
+        let body: Value =
+            serde_json::from_str(&response_text).expect("H5 response should be JSON");
+
+        let data = body.get("data").unwrap_or(&body);
+        let items = data
+            .get("items")
+            .and_then(Value::as_array)
+            .map_or(0, |items| items.len());
+        let has_cover = data
+            .get("items")
+            .and_then(Value::as_array)
+            .and_then(|items| items.first())
+            .and_then(|item| item.get("cover"))
+            .and_then(|cover| cover.get("url"))
+            .and_then(Value::as_str)
+            .is_some_and(|url| !url.is_empty());
+
+        println!(
+            "MovieBox H5 probe: status={}, visitor_uid_available={}, code={:?}, message={:?}, total={:?}, items={}, first_item_has_cover={}",
+            status,
+            session.user_id.is_some(),
+            body.get("code"),
+            body.get("message"),
+            data.get("pager").and_then(|pager| pager.get("total")),
+            items,
+            has_cover
+        );
+
+        assert!(
+            status.is_success(),
+            "H5 endpoint returned HTTP {status}; response body intentionally omitted"
+        );
+    }
+
 }
