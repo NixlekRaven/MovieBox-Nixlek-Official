@@ -429,7 +429,11 @@ impl DramachiClient {
         let file_infos = data.file_info.as_ref().ok_or(DramachiError::NotFound)?;
         let primary = file_infos
             .iter()
-            .find(|item| item.url.as_deref().is_some_and(|url| !url.trim().is_empty()))
+            .find(|item| {
+                item.url
+                    .as_deref()
+                    .is_some_and(|url| !url.trim().is_empty())
+            })
             .ok_or(DramachiError::NotFound)?;
 
         let filename = primary
@@ -444,7 +448,12 @@ impl DramachiClient {
         let mut mirrors = Vec::new();
         let mut seen_urls = std::collections::HashSet::new();
         for item in file_infos {
-            let Some(raw_url) = item.url.as_deref().map(str::trim).filter(|url| !url.is_empty()) else {
+            let Some(raw_url) = item
+                .url
+                .as_deref()
+                .map(str::trim)
+                .filter(|url| !url.is_empty())
+            else {
                 continue;
             };
             let item_filename = item
