@@ -1,6 +1,8 @@
 <div align="center">
 
-# MovieBox-Nixlek
+<p align="center">
+  <img src="assets/moviebox-promo-banner-1.png" width="100%" alt="MovieBox-Nixlek promotional banner">
+</p>
 
 **A cross-platform terminal app to discover, stream, and download movies, TV shows, anime, and live TV.**
 
