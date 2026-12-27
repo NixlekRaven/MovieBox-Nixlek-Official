@@ -84,3 +84,5 @@ mimalloc = "0.1.52"
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
+
+# Keep the v0.1.43 release workflow in sync with the proprietary license package.
