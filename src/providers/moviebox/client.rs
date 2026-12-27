@@ -378,8 +378,10 @@ impl MovieBoxClient {
                             let server = header_value(reqwest::header::SERVER);
                             let content_type = header_value(reqwest::header::CONTENT_TYPE);
                             let via = header_value(reqwest::header::HeaderName::from_static("via"));
-                            let cf_ray = header_value(reqwest::header::HeaderName::from_static("cf-ray"));
-                            let x_cache = header_value(reqwest::header::HeaderName::from_static("x-cache"));
+                            let cf_ray =
+                                header_value(reqwest::header::HeaderName::from_static("cf-ray"));
+                            let x_cache =
+                                header_value(reqwest::header::HeaderName::from_static("x-cache"));
                             let body_preview = crate::net::read_capped_text(resp, 2048)
                                 .await
                                 .map(|body| body.chars().take(512).collect::<String>())
@@ -583,10 +585,7 @@ mod tests {
                 request = request.header("x-u-aid", uid);
             }
 
-            let response = request
-                .send()
-                .await
-                .expect("send H5 compatibility probe");
+            let response = request.send().await.expect("send H5 compatibility probe");
             let status = response.status();
             let content_type = response
                 .headers()
@@ -668,7 +667,12 @@ mod tests {
         let token = x_user
             .as_deref()
             .and_then(|raw| serde_json::from_str::<Value>(raw).ok())
-            .and_then(|value| value.get("token").and_then(Value::as_str).map(str::to_owned));
+            .and_then(|value| {
+                value
+                    .get("token")
+                    .and_then(Value::as_str)
+                    .map(str::to_owned)
+            });
 
         println!(
             "MovieBox H5 token harvest: status={}, x_user_present={}, token_found={}, set_cookie_present={}, home_body_json={}",
@@ -687,7 +691,10 @@ mod tests {
             .header("content-type", "application/json")
             .header("authorization", format!("Bearer {token}"))
             .header("origin", "https://movieboxhd.net")
-            .header("referer", "https://movieboxhd.net/web/searchResult?keyword=avatar")
+            .header(
+                "referer",
+                "https://movieboxhd.net/web/searchResult?keyword=avatar",
+            )
             .header("x-request-lang", "en")
             .header("x-no-high-risk-restrict", "0")
             .header("x-vip-restrict", "1")
@@ -734,5 +741,4 @@ mod tests {
 
         assert!(status.is_success(), "H5 search returned HTTP {status}");
     }
-
 }
