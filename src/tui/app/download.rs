@@ -356,307 +356,307 @@ impl App {
                     source_count,
                     source_label
                 ))).ok();
-            if is_dash {
-                sender
-                    .send(Action::SetStatus(
-                        "Preparing DASH download tools (first run may download components)..."
-                            .to_string(),
-                    ))
-                    .ok();
-                let tools = match crate::download_tools::resolve().await {
-                    Ok(tools) => tools,
-                    Err(err) => {
-                        log::error!("DASH tool setup failed: {err}");
-                        source_errors.push(format!(
-                            "{source_label}: DASH tools unavailable: {err}"
-                        ));
-                        continue;
-                    }
-                };
-
-                let mut cmd = tokio::process::Command::new(&tools.yt_dlp);
-                cmd.arg("--ffmpeg-location").arg(&tools.ffmpeg);
-                for (k, v) in &headers {
-                    let clean_k: String = k
-                        .chars()
-                        .filter(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_')
-                        .collect();
-                    let clean_v: String = v
-                        .chars()
-                        .filter(|c| !c.is_control() && *c != '\r' && *c != '\n')
-                        .collect();
-                    if clean_k.is_empty() || clean_v.is_empty() {
-                        continue;
-                    }
-                    if clean_k.eq_ignore_ascii_case("user-agent") {
-                        cmd.arg("--user-agent").arg(clean_v);
-                    } else {
-                        cmd.arg("--add-header").arg(format!("{clean_k}: {clean_v}"));
-                    }
-                }
-                let format_spec = crate::player::ytdlp_format_selector(max_height);
-                // Keep yt-dlp's .part file resumable; --force-overwrites implies --no-continue.
-                cmd.arg("-f")
-                    .arg(format_spec)
-                    .arg("--newline")
-                    .arg("--part")
-                    .arg("--continue")
-                    .arg("--concurrent-fragments")
-                    .arg("32")
-                    .arg("--http-chunk-size")
-                    .arg("95K")
-                    .arg("--fragment-retries")
-                    .arg("10")
-                    .arg("--retries")
-                    .arg("5")
-                    .arg("--socket-timeout")
-                    .arg("30")
-                    .arg("-o")
-                    .arg(&destination)
-                    .arg(&link);
-                #[cfg(target_os = "windows")]
-                {
-                    const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
-                    cmd.creation_flags(crate::player::CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP);
-                }
-                cmd.kill_on_drop(true);
-                cmd.stdout(std::process::Stdio::piped());
-                cmd.stderr(std::process::Stdio::piped());
-                let mut child = match cmd.spawn() {
-                    Ok(child) => child,
-                    Err(err) => {
-                        source_errors.push(format!(
-                            "{source_label}: yt-dlp launch failed ({}).",
-                            err.kind()
-                        ));
-                        continue;
-                    }
-                };
-
-                let captured_stderr =
-                    std::sync::Arc::new(tokio::sync::Mutex::new(Vec::<String>::new()));
-                let stderr_collector = std::sync::Arc::clone(&captured_stderr);
-                if let Some(stderr) = child.stderr.take() {
-                    tokio::spawn(async move {
-                        use tokio::io::AsyncBufReadExt;
-                        let mut reader = tokio::io::BufReader::new(stderr).lines();
-                        while let Ok(Some(line)) = reader.next_line().await {
-                            log::debug!("yt-dlp stderr: {line}");
-                            let mut buf = stderr_collector.lock().await;
-                            // Keep the most recent diagnostics so a long-running
-                            // transfer's final ERROR line is not discarded.
-                            if buf.len() == 20 {
-                                buf.remove(0);
-                            }
-                            buf.push(line);
+                if is_dash {
+                    sender
+                        .send(Action::SetStatus(
+                            "Preparing DASH download tools (first run may download components)..."
+                                .to_string(),
+                        ))
+                        .ok();
+                    let tools = match crate::download_tools::resolve().await {
+                        Ok(tools) => tools,
+                        Err(err) => {
+                            log::error!("DASH tool setup failed: {err}");
+                            source_errors.push(format!(
+                                "{source_label}: DASH tools unavailable: {err}"
+                            ));
+                            continue;
                         }
-                    });
-                }
-
-                if let Some(stdout) = child.stdout.take() {
-                    use tokio::io::AsyncBufReadExt;
-                    let mut reader = tokio::io::BufReader::new(stdout).lines();
-                    let mut stream_index: usize = 0;
-                    let mut max_progress: f64 = 0.0;
-                    let mut last_send =
-                        std::time::Instant::now() - std::time::Duration::from_secs(1);
-
-                    loop {
-                        if cancel.load(std::sync::atomic::Ordering::Relaxed) {
-                            let _ = child.kill().await;
-                            sender
-                                .send(Action::DownloadPaused(
-                                    destination.to_string_lossy().into_owned(),
-                                ))
-                                .ok();
-                            return;
+                    };
+    
+                    let mut cmd = tokio::process::Command::new(&tools.yt_dlp);
+                    cmd.arg("--ffmpeg-location").arg(&tools.ffmpeg);
+                    for (k, v) in &headers {
+                        let clean_k: String = k
+                            .chars()
+                            .filter(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_')
+                            .collect();
+                        let clean_v: String = v
+                            .chars()
+                            .filter(|c| !c.is_control() && *c != '\r' && *c != '\n')
+                            .collect();
+                        if clean_k.is_empty() || clean_v.is_empty() {
+                            continue;
                         }
-                        tokio::select! {
-                            _ = tokio::time::sleep(std::time::Duration::from_millis(250)) => {
-                                if cancel.load(std::sync::atomic::Ordering::Relaxed) {
-                                    let _ = child.kill().await;
-                                    sender
-                                        .send(Action::DownloadPaused(
-                                            destination.to_string_lossy().into_owned(),
-                                        ))
-                                        .ok();
-                                    return;
+                        if clean_k.eq_ignore_ascii_case("user-agent") {
+                            cmd.arg("--user-agent").arg(clean_v);
+                        } else {
+                            cmd.arg("--add-header").arg(format!("{clean_k}: {clean_v}"));
+                        }
+                    }
+                    let format_spec = crate::player::ytdlp_format_selector(max_height);
+                    // Keep yt-dlp's .part file resumable; --force-overwrites implies --no-continue.
+                    cmd.arg("-f")
+                        .arg(format_spec)
+                        .arg("--newline")
+                        .arg("--part")
+                        .arg("--continue")
+                        .arg("--concurrent-fragments")
+                        .arg("32")
+                        .arg("--http-chunk-size")
+                        .arg("95K")
+                        .arg("--fragment-retries")
+                        .arg("10")
+                        .arg("--retries")
+                        .arg("5")
+                        .arg("--socket-timeout")
+                        .arg("30")
+                        .arg("-o")
+                        .arg(&destination)
+                        .arg(&link);
+                    #[cfg(target_os = "windows")]
+                    {
+                        const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
+                        cmd.creation_flags(crate::player::CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP);
+                    }
+                    cmd.kill_on_drop(true);
+                    cmd.stdout(std::process::Stdio::piped());
+                    cmd.stderr(std::process::Stdio::piped());
+                    let mut child = match cmd.spawn() {
+                        Ok(child) => child,
+                        Err(err) => {
+                            source_errors.push(format!(
+                                "{source_label}: yt-dlp launch failed ({}).",
+                                err.kind()
+                            ));
+                            continue;
+                        }
+                    };
+    
+                    let captured_stderr =
+                        std::sync::Arc::new(tokio::sync::Mutex::new(Vec::<String>::new()));
+                    let stderr_collector = std::sync::Arc::clone(&captured_stderr);
+                    if let Some(stderr) = child.stderr.take() {
+                        tokio::spawn(async move {
+                            use tokio::io::AsyncBufReadExt;
+                            let mut reader = tokio::io::BufReader::new(stderr).lines();
+                            while let Ok(Some(line)) = reader.next_line().await {
+                                log::debug!("yt-dlp stderr: {line}");
+                                let mut buf = stderr_collector.lock().await;
+                                // Keep the most recent diagnostics so a long-running
+                                // transfer's final ERROR line is not discarded.
+                                if buf.len() == 20 {
+                                    buf.remove(0);
                                 }
+                                buf.push(line);
                             }
-                            line_res = reader.next_line() => {
-                                match line_res {
-                                    Ok(Some(line)) => {
-                                        if line.contains("[download] Destination:") {
-                                            stream_index = stream_index.saturating_add(1);
-                                        } else if let Some((raw_pct, status)) = parse_ytdlp_progress(&line) {
-                                            let current_stream = stream_index.max(1);
-                                            let (normalized_pct, display_status) = if current_stream <= 1 {
-                                                (raw_pct * 0.90, status)
-                                            } else {
-                                                (90.0 + (raw_pct * 0.08), format!("Audio | {status}"))
-                                            };
-                                            max_progress = max_progress.max(normalized_pct);
-                                            if last_send.elapsed() >= std::time::Duration::from_millis(250) || raw_pct >= 99.9 {
+                        });
+                    }
+    
+                    if let Some(stdout) = child.stdout.take() {
+                        use tokio::io::AsyncBufReadExt;
+                        let mut reader = tokio::io::BufReader::new(stdout).lines();
+                        let mut stream_index: usize = 0;
+                        let mut max_progress: f64 = 0.0;
+                        let mut last_send =
+                            std::time::Instant::now() - std::time::Duration::from_secs(1);
+    
+                        loop {
+                            if cancel.load(std::sync::atomic::Ordering::Relaxed) {
+                                let _ = child.kill().await;
+                                sender
+                                    .send(Action::DownloadPaused(
+                                        destination.to_string_lossy().into_owned(),
+                                    ))
+                                    .ok();
+                                return;
+                            }
+                            tokio::select! {
+                                _ = tokio::time::sleep(std::time::Duration::from_millis(250)) => {
+                                    if cancel.load(std::sync::atomic::Ordering::Relaxed) {
+                                        let _ = child.kill().await;
+                                        sender
+                                            .send(Action::DownloadPaused(
+                                                destination.to_string_lossy().into_owned(),
+                                            ))
+                                            .ok();
+                                        return;
+                                    }
+                                }
+                                line_res = reader.next_line() => {
+                                    match line_res {
+                                        Ok(Some(line)) => {
+                                            if line.contains("[download] Destination:") {
+                                                stream_index = stream_index.saturating_add(1);
+                                            } else if let Some((raw_pct, status)) = parse_ytdlp_progress(&line) {
+                                                let current_stream = stream_index.max(1);
+                                                let (normalized_pct, display_status) = if current_stream <= 1 {
+                                                    (raw_pct * 0.90, status)
+                                                } else {
+                                                    (90.0 + (raw_pct * 0.08), format!("Audio | {status}"))
+                                                };
+                                                max_progress = max_progress.max(normalized_pct);
+                                                if last_send.elapsed() >= std::time::Duration::from_millis(250) || raw_pct >= 99.9 {
+                                                    sender
+                                                        .send(Action::UpdateDownload(Some(max_progress), Some(display_status)))
+                                                        .ok();
+                                                    last_send = std::time::Instant::now();
+                                                }
+                                            } else if line.contains("[Merger]") || line.contains("[ffmpeg]") {
+                                                max_progress = max_progress.max(99.0);
                                                 sender
-                                                    .send(Action::UpdateDownload(Some(max_progress), Some(display_status)))
+                                                    .send(Action::UpdateDownload(
+                                                        Some(max_progress),
+                                                        Some("Merging audio & video...".to_string()),
+                                                    ))
                                                     .ok();
                                                 last_send = std::time::Instant::now();
                                             }
-                                        } else if line.contains("[Merger]") || line.contains("[ffmpeg]") {
-                                            max_progress = max_progress.max(99.0);
-                                            sender
-                                                .send(Action::UpdateDownload(
-                                                    Some(max_progress),
-                                                    Some("Merging audio & video...".to_string()),
-                                                ))
-                                                .ok();
-                                            last_send = std::time::Instant::now();
                                         }
+                                        Ok(None) => break,
+                                        Err(_) => break,
                                     }
-                                    Ok(None) => break,
-                                    Err(_) => break,
                                 }
                             }
                         }
                     }
-                }
-
-                let status = child.wait().await;
-                match status {
-                    Ok(s) if s.success() => {
-                        if let Err(error) =
-                            promote_download_file(&destination, &final_destination).await
-                        {
-                            source_errors.push(format!("{source_label}: {error}"));
+    
+                    let status = child.wait().await;
+                    match status {
+                        Ok(s) if s.success() => {
+                            if let Err(error) =
+                                promote_download_file(&destination, &final_destination).await
+                            {
+                                source_errors.push(format!("{source_label}: {error}"));
+                                continue;
+                            }
+                            sender.send(Action::DownloadCompleted(
+                                final_destination.to_string_lossy().into_owned(),
+                            )).ok();
+                            return;
+                        }
+                        Ok(s) => {
+                            if cancel.load(std::sync::atomic::Ordering::Relaxed) {
+                                sender
+                                    .send(Action::DownloadPaused(
+                                        destination.to_string_lossy().into_owned(),
+                                    ))
+                                    .ok();
+                                return;
+                            } else {
+                                let lines = captured_stderr.lock().await;
+                                let last_err = lines
+                                    .iter()
+                                    .rev()
+                                    .find(|l| l.contains("ERROR:") || !l.trim().is_empty())
+                                    .cloned();
+                                drop(lines);
+                                let err_msg = match last_err {
+                                    Some(e) => clean_ytdlp_error(&e),
+                                    None => format!("yt-dlp exited ({s})."),
+                                };
+                                source_errors.push(format!("{source_label}: {err_msg}"));
+                            }
+                        }
+                        Err(err) => {
+                            source_errors.push(format!(
+                                "{source_label}: failed to wait for yt-dlp: {err}"
+                            ));
                             continue;
                         }
-                        sender.send(Action::DownloadCompleted(
-                            final_destination.to_string_lossy().into_owned(),
-                        )).ok();
-                        return;
                     }
-                    Ok(s) => {
-                        if cancel.load(std::sync::atomic::Ordering::Relaxed) {
+                } else {
+                    let progress_sender = sender.clone();
+                    let mut last_progress_send = std::time::Instant::now();
+                    let result = crate::download::download(
+                        &client,
+                        &link,
+                        &destination,
+                        cancel.clone(),
+                        move |progress| {
+                            if last_progress_send.elapsed() < std::time::Duration::from_millis(100)
+                                && progress.downloaded < progress.total.unwrap_or_default()
+                            {
+                                return;
+                            }
+                            last_progress_send = std::time::Instant::now();
+                            let total = progress.total.unwrap_or_default();
+                            let percentage = if total > 0 {
+                                progress.downloaded as f64 / total as f64 * 100.0
+                            } else {
+                                0.0
+                            };
+                            let speed = progress.bytes_per_second / 1024.0 / 1024.0;
+                            let remaining = total.saturating_sub(progress.downloaded);
+                            let eta = if total > progress.downloaded && progress.bytes_per_second > 0.0
+                            {
+                                remaining as f64 / progress.bytes_per_second
+                            } else {
+                                0.0
+                            };
+                            let status = if total > 0 {
+                                format!(
+                                    "{:.1}/{:.1} MB | {:.1} MB remaining | {:.1} MB/s | ETA {} | {}x | attempt {}",
+                                    progress.downloaded as f64 / 1024.0 / 1024.0,
+                                    total as f64 / 1024.0 / 1024.0,
+                                    remaining as f64 / 1024.0 / 1024.0,
+                                    speed,
+                                    format_eta_seconds(eta),
+                                    progress.workers,
+                                    progress.attempt
+                                )
+                            } else {
+                                format!(
+                                    "{:.1} MB | {:.1} MB/s | {}x | attempt {}",
+                                    progress.downloaded as f64 / 1024.0 / 1024.0,
+                                    speed,
+                                    progress.workers,
+                                    progress.attempt
+                                )
+                            };
+                            progress_sender
+                                .send(Action::UpdateDownload(Some(percentage), Some(status)))
+                                .ok();
+                        },
+                    )
+                    .await;
+    
+                    match result {
+                        Ok(crate::download::DownloadOutcome::Completed { .. }) => {
+                            if let Err(error) =
+                                promote_download_file(&destination, &final_destination).await
+                            {
+                                source_errors.push(format!("{source_label}: {error}"));
+                                continue;
+                            }
+                            sender.send(Action::DownloadCompleted(
+                                final_destination.to_string_lossy().into_owned(),
+                            )).ok();
+                            return;
+                        }
+                        Ok(crate::download::DownloadOutcome::Paused { .. }) => {
                             sender
                                 .send(Action::DownloadPaused(
                                     destination.to_string_lossy().into_owned(),
                                 ))
                                 .ok();
                             return;
-                        } else {
-                            let lines = captured_stderr.lock().await;
-                            let last_err = lines
-                                .iter()
-                                .rev()
-                                .find(|l| l.contains("ERROR:") || !l.trim().is_empty())
-                                .cloned();
-                            drop(lines);
-                            let err_msg = match last_err {
-                                Some(e) => clean_ytdlp_error(&e),
-                                None => format!("yt-dlp exited ({s})."),
-                            };
-                            source_errors.push(format!("{source_label}: {err_msg}"));
                         }
-                    }
-                    Err(err) => {
-                        source_errors.push(format!(
-                            "{source_label}: failed to wait for yt-dlp: {err}"
-                        ));
-                        continue;
+                        Err(error) => {
+                            if cancel.load(std::sync::atomic::Ordering::Relaxed) {
+                                sender.send(Action::DownloadPaused(
+                                    destination.to_string_lossy().into_owned(),
+                                )).ok();
+                                return;
+                            }
+                            log::error!(
+                                "download of {} failed: {error}",
+                                crate::logging::sanitize_url(&link)
+                            );
+                            source_errors.push(format!("{source_label}: {}", error.user_message()));
+                        }
                     }
                 }
-            } else {
-                let progress_sender = sender.clone();
-                let mut last_progress_send = std::time::Instant::now();
-                let result = crate::download::download(
-                    &client,
-                    &link,
-                    &destination,
-                    cancel.clone(),
-                    move |progress| {
-                        if last_progress_send.elapsed() < std::time::Duration::from_millis(100)
-                            && progress.downloaded < progress.total.unwrap_or_default()
-                        {
-                            return;
-                        }
-                        last_progress_send = std::time::Instant::now();
-                        let total = progress.total.unwrap_or_default();
-                        let percentage = if total > 0 {
-                            progress.downloaded as f64 / total as f64 * 100.0
-                        } else {
-                            0.0
-                        };
-                        let speed = progress.bytes_per_second / 1024.0 / 1024.0;
-                        let remaining = total.saturating_sub(progress.downloaded);
-                        let eta = if total > progress.downloaded && progress.bytes_per_second > 0.0
-                        {
-                            remaining as f64 / progress.bytes_per_second
-                        } else {
-                            0.0
-                        };
-                        let status = if total > 0 {
-                            format!(
-                                "{:.1}/{:.1} MB | {:.1} MB remaining | {:.1} MB/s | ETA {} | {}x | attempt {}",
-                                progress.downloaded as f64 / 1024.0 / 1024.0,
-                                total as f64 / 1024.0 / 1024.0,
-                                remaining as f64 / 1024.0 / 1024.0,
-                                speed,
-                                format_eta_seconds(eta),
-                                progress.workers,
-                                progress.attempt
-                            )
-                        } else {
-                            format!(
-                                "{:.1} MB | {:.1} MB/s | {}x | attempt {}",
-                                progress.downloaded as f64 / 1024.0 / 1024.0,
-                                speed,
-                                progress.workers,
-                                progress.attempt
-                            )
-                        };
-                        progress_sender
-                            .send(Action::UpdateDownload(Some(percentage), Some(status)))
-                            .ok();
-                    },
-                )
-                .await;
-
-                match result {
-                    Ok(crate::download::DownloadOutcome::Completed { .. }) => {
-                        if let Err(error) =
-                            promote_download_file(&destination, &final_destination).await
-                        {
-                            source_errors.push(format!("{source_label}: {error}"));
-                            continue;
-                        }
-                        sender.send(Action::DownloadCompleted(
-                            final_destination.to_string_lossy().into_owned(),
-                        )).ok();
-                        return;
-                    }
-                    Ok(crate::download::DownloadOutcome::Paused { .. }) => {
-                        sender
-                            .send(Action::DownloadPaused(
-                                destination.to_string_lossy().into_owned(),
-                            ))
-                            .ok();
-                        return;
-                    }
-                    Err(error) => {
-                        if cancel.load(std::sync::atomic::Ordering::Relaxed) {
-                            sender.send(Action::DownloadPaused(
-                                destination.to_string_lossy().into_owned(),
-                            )).ok();
-                            return;
-                        }
-                        log::error!(
-                            "download of {} failed: {error}",
-                            crate::logging::sanitize_url(&link)
-                        );
-                        source_errors.push(format!("{source_label}: {}", error.user_message()));
-                    }
-                }
-            }
             }
             let detail = source_errors
                 .last()
