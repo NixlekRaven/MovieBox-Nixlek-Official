@@ -708,40 +708,25 @@ impl App {
                         let sender = self.action_sender.clone();
                         self.request_tasks.spawn_playback_resolve(async move {
                             let result = tokio::time::timeout(
-                                std::time::Duration::from_secs(18),
-                                client.resolve_release(
-                                    &release,
-                                    crate::providers::ResolutionIntent::Download,
-                                ),
+                                std::time::Duration::from_secs(45),
+                                client.resolve_download_candidates(&release),
                             )
                             .await;
                             match result {
-                                Ok(Ok(_source)) => {
-                                    let candidates = client
-                                        .resolve_download_candidates(&release)
-                                        .await;
-                                    match candidates {
-                                        Ok(candidates) => {
-                                            let mirrors = candidates.into_iter().map(|source| {
-                                                crate::providers::models::SourceMirror {
-                                                    label: source.source_label,
-                                                    resolver_url: source.url,
-                                                    headers: source.headers,
-                                                    direct_file: true,
-                                                }
-                                            }).collect();
-                                            let max_height =
-                                                Some(release.resolution_u64()).filter(|&h| h > 0);
-                                            sender.send(Action::StartDownload(
-                                                subtitle_url, mirrors, max_height,
-                                            )).ok();
+                                Ok(Ok(candidates)) => {
+                                    let mirrors = candidates.into_iter().map(|source| {
+                                        crate::providers::models::SourceMirror {
+                                            label: source.source_label,
+                                            resolver_url: source.url,
+                                            headers: source.headers,
+                                            direct_file: true,
                                         }
-                                        Err(error) => {
-                                            sender.send(Action::DownloadFailed(format!(
-                                                "4KHDHub: {}", error.user_message()
-                                            ))).ok();
-                                        }
-                                    }
+                                    }).collect();
+                                    let max_height =
+                                        Some(release.resolution_u64()).filter(|&h| h > 0);
+                                    sender.send(Action::StartDownload(
+                                        subtitle_url, mirrors, max_height,
+                                    )).ok();
                                 }
                                 Ok(Err(error)) => {
                                     log::error!("4KHDHub download resolve failed: {error}");
@@ -1637,17 +1622,18 @@ mod tests {
 
         let dispatched = app.action_receiver.try_recv().expect("action dispatched");
         match dispatched {
-            Action::StartDownload(_, link, headers, max_height) => {
+            Action::StartDownload(_, sources, max_height) => {
                 assert_eq!(max_height, Some(1080));
+                assert_eq!(sources.len(), 1);
                 assert_eq!(
-                    link.as_deref(),
-                    Some("https://example.com/dash/123/index.mpd")
+                    sources[0].resolver_url,
+                    "https://example.com/dash/123/index.mpd"
                 );
-                assert_eq!(headers.len(), 2);
-                assert_eq!(headers[0].0, "Cookie");
-                assert_eq!(headers[0].1, "CloudFront-Policy=xyz");
-                assert_eq!(headers[1].0, "Referer");
-                assert_eq!(headers[1].1, "https://sportslive.wine");
+                assert_eq!(sources[0].headers.len(), 2);
+                assert_eq!(sources[0].headers[0].0, "Cookie");
+                assert_eq!(sources[0].headers[0].1, "CloudFront-Policy=xyz");
+                assert_eq!(sources[0].headers[1].0, "Referer");
+                assert_eq!(sources[0].headers[1].1, "https://sportslive.wine");
             }
             other => panic!("expected StartDownload, got {:?}", other),
         }
@@ -1721,11 +1707,8 @@ mod tests {
 
         let dispatched = app.action_receiver.try_recv().expect("action dispatched");
         match dispatched {
-            Action::StartDownload(_, link, _, max_height) => {
-                assert_eq!(
-                    link.as_deref(),
-                    Some("https://example.com/dash/123/index.mpd")
-                );
+            Action::StartDownload(_, sources, max_height) => {
+                assert_eq!(sources[0].resolver_url, "https://example.com/dash/123/index.mpd");
                 assert_eq!(max_height, Some(480));
                 let format_spec = crate::player::ytdlp_format_selector(max_height);
                 assert_eq!(
@@ -1746,7 +1729,7 @@ mod tests {
 
         let dispatched = app.action_receiver.try_recv().expect("action dispatched");
         match dispatched {
-            Action::StartDownload(_, _, _, max_height) => {
+            Action::StartDownload(_, _, max_height) => {
                 assert_eq!(max_height, Some(720));
                 let format_spec = crate::player::ytdlp_format_selector(max_height);
                 assert_eq!(
