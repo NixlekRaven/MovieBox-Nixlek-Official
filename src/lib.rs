@@ -6,6 +6,7 @@ compile_error!(
 pub mod cache;
 pub mod config;
 pub mod download;
+pub mod download_tools;
 pub mod favorites;
 pub mod history;
 pub mod intro;
