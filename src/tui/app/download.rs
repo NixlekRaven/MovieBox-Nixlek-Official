@@ -1725,6 +1725,33 @@ mod tests {
         assert_eq!(remaining.len(), 1, "temporary backup should be removed");
     }
 
+    #[tokio::test]
+    async fn failed_promotion_restores_the_previous_destination() {
+        let temp = tempfile::tempdir().unwrap();
+        let missing_source = temp.path().join("missing.partial");
+        let destination = temp.path().join("movie.mp4");
+        tokio::fs::write(&destination, b"previous valid movie")
+            .await
+            .unwrap();
+
+        let error = super::promote_download_file(&missing_source, &destination)
+            .await
+            .unwrap_err();
+
+        assert!(error.contains("cannot finalize downloaded file"));
+        assert_eq!(
+            tokio::fs::read(&destination).await.unwrap(),
+            b"previous valid movie",
+            "failed promotion must restore the previous completed download"
+        );
+        let remaining = std::fs::read_dir(temp.path())
+            .unwrap()
+            .filter_map(Result::ok)
+            .map(|entry| entry.file_name())
+            .collect::<Vec<_>>();
+        assert_eq!(remaining.len(), 1, "restored backup must not be left behind");
+    }
+
     #[test]
     fn source_partial_paths_are_stable_and_isolated() {
         let dir = std::path::Path::new("downloads");
