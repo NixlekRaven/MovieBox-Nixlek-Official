@@ -1703,7 +1703,9 @@ mod tests {
         let temp = tempfile::tempdir().unwrap();
         let source = temp.path().join("source.partial");
         let destination = temp.path().join("movie.mp4");
-        tokio::fs::write(&source, b"new completed movie").await.unwrap();
+        tokio::fs::write(&source, b"new completed movie")
+            .await
+            .unwrap();
         tokio::fs::write(&destination, b"old movie").await.unwrap();
 
         super::promote_download_file(&source, &destination)
@@ -1755,7 +1757,10 @@ mod tests {
             resolver_url: first.resolver_url.clone(),
             headers: vec![
                 ("user-agent".to_string(), "MovieBox test".to_string()),
-                ("referer".to_string(), "https://provider.example".to_string()),
+                (
+                    "referer".to_string(),
+                    "https://provider.example".to_string(),
+                ),
             ],
             direct_file: true,
         };
@@ -1763,7 +1768,10 @@ mod tests {
             label: "mirror one".to_string(),
             resolver_url: first.resolver_url.clone(),
             headers: vec![
-                ("Referer".to_string(), "https://provider.example".to_string()),
+                (
+                    "Referer".to_string(),
+                    "https://provider.example".to_string(),
+                ),
                 ("User-Agent".to_string(), "MovieBox test".to_string()),
             ],
             direct_file: true,
