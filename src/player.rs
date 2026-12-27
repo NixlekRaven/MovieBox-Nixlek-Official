@@ -130,9 +130,7 @@ pub fn is_download_manifest_url(url: &str) -> bool {
         .next()
         .unwrap_or(url)
         .to_ascii_lowercase();
-    clean.ends_with(".mpd")
-        || clean.ends_with(".m3u8")
-        || clean.contains("/dash/")
+    clean.ends_with(".mpd") || clean.ends_with(".m3u8") || clean.contains("/dash/")
 }
 
 pub fn ytdlp_format_selector(max_height: Option<u64>) -> String {
@@ -1586,13 +1584,17 @@ mod tests {
 
     #[test]
     fn test_download_manifest_detection_covers_dash_and_hls() {
-        assert!(is_download_manifest_url("https://cdn.example.com/dash/index.mpd"));
+        assert!(is_download_manifest_url(
+            "https://cdn.example.com/dash/index.mpd"
+        ));
         assert!(is_stream_manifest_url("https://cdn.example.com/video.m3u8"));
         assert!(is_stream_manifest_url(
             "https://cdn.example.com/path/VIDEO.M3U8?token=abc#segment"
         ));
         assert!(!is_stream_manifest_url("https://cdn.example.com/movie.mp4"));
-        assert!(!is_stream_manifest_url("https://cdn.example.com/movie.mkv?token=abc"));
+        assert!(!is_stream_manifest_url(
+            "https://cdn.example.com/movie.mkv?token=abc"
+        ));
     }
 
     #[test]
