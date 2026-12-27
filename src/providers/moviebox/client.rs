@@ -634,4 +634,105 @@ mod tests {
             }
         }
     }
+    // H5 guest-token harvest probe based on the observed web-client flow.
+    // Run manually with:
+    // cargo test --release probe_h5_guest_token_harvest -- --ignored --nocapture
+    // Never print the token or the raw x-user response header.
+    #[tokio::test]
+    #[ignore = "requires network access to the live MovieBox H5 API"]
+    async fn probe_h5_guest_token_harvest() {
+        let user_agent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36";
+        let client = reqwest::Client::builder()
+            .timeout(std::time::Duration::from_secs(20))
+            .build()
+            .expect("build isolated H5 probe client");
+
+        // The initial token-harvest request intentionally sends only these two headers.
+        let harvest = client
+            .get("https://h5-api.aoneroom.com/wefeed-h5api-bff/home?host=movieboxhd.net")
+            .header(reqwest::header::USER_AGENT, user_agent)
+            .header(reqwest::header::REFERER, "https://movieboxhd.net/")
+            .send()
+            .await
+            .expect("send minimal H5 token-harvest request");
+
+        let harvest_status = harvest.status();
+        let x_user = harvest
+            .headers()
+            .get("x-user")
+            .and_then(|value| value.to_str().ok())
+            .map(str::to_owned);
+        let set_cookie_present = harvest.headers().contains_key(reqwest::header::SET_COOKIE);
+        let harvest_body = harvest.text().await.unwrap_or_default();
+
+        let token = x_user
+            .as_deref()
+            .and_then(|raw| serde_json::from_str::<Value>(raw).ok())
+            .and_then(|value| value.get("token").and_then(Value::as_str).map(str::to_owned));
+
+        println!(
+            "MovieBox H5 token harvest: status={}, x_user_present={}, token_found={}, set_cookie_present={}, home_body_json={}",
+            harvest_status,
+            x_user.is_some(),
+            token.is_some(),
+            set_cookie_present,
+            serde_json::from_str::<Value>(&harvest_body).is_ok()
+        );
+
+        let token = token.expect("minimal H5 home request should provide x-user guest token");
+
+        let response = client
+            .post("https://h5-api.aoneroom.com/wefeed-h5api-bff/subject/search")
+            .header("accept", "application/json")
+            .header("content-type", "application/json")
+            .header("authorization", format!("Bearer {token}"))
+            .header("origin", "https://movieboxhd.net")
+            .header("referer", "https://movieboxhd.net/web/searchResult?keyword=avatar")
+            .header("x-request-lang", "en")
+            .header("x-no-high-risk-restrict", "0")
+            .header("x-vip-restrict", "1")
+            .header("x-client-info", r#"{"timezone":"Asia/Dhaka"}"#)
+            .header(reqwest::header::USER_AGENT, user_agent)
+            .body(r#"{"keyword":"avatar","page":1,"perPage":28,"subjectType":0}"#)
+            .send()
+            .await
+            .expect("send H5 search with harvested guest token");
+
+        let status = response.status();
+        let response_text = response.text().await.expect("read H5 search response");
+        match serde_json::from_str::<Value>(&response_text) {
+            Ok(body) => {
+                let data = body.get("data").unwrap_or(&body);
+                let items = data
+                    .get("items")
+                    .and_then(Value::as_array)
+                    .map_or(0, |items| items.len());
+                let has_cover = data
+                    .get("items")
+                    .and_then(Value::as_array)
+                    .and_then(|items| items.first())
+                    .and_then(|item| item.get("cover"))
+                    .and_then(|cover| cover.get("url"))
+                    .and_then(Value::as_str)
+                    .is_some_and(|url| !url.is_empty());
+
+                println!(
+                    "MovieBox H5 search with harvested token: status={}, code={:?}, message={:?}, total={:?}, items={}, first_item_has_cover={}",
+                    status,
+                    body.get("code"),
+                    body.get("message"),
+                    data.get("pager").and_then(|pager| pager.get("total")),
+                    items,
+                    has_cover
+                );
+            }
+            Err(_) => println!(
+                "MovieBox H5 search with harvested token: status={}, response_json=false; response body omitted",
+                status
+            ),
+        }
+
+        assert!(status.is_success(), "H5 search returned HTTP {status}");
+    }
+
 }
