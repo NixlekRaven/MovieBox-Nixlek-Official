@@ -7,38 +7,48 @@
 [![Windows](https://img.shields.io/badge/platform-Windows%2010%2F11-0078D4?logo=windows)](#requirements)
 [![macOS](https://img.shields.io/badge/platform-macOS-000000?logo=apple)](#macos)
 [![Android](https://img.shields.io/badge/platform-Android%20%E2%9A%A0%EF%B8%8F%20Temporarily%20Off-orange?logo=android&logoColor=white)](#android-termux-support-temporarily-paused)
-[![License](https://img.shields.io/badge/license-MIT%2FApache--2.0-blue.svg)](#license)
+[![License](https://img.shields.io/badge/license-Proprietary-red.svg)](#license)
 
-**Windows and macOS builds by Nixlek.**
+**Developed and maintained by NixlekRaven.**
 
 </div>
 
 > [!CAUTION]
-> ## ⚠️ ANDROID / TERMUX SUPPORT TEMPORARILY PAUSED
-> **From now, MovieBox-Nixlek v0.1.42 is NOT available for Android.**
+> ## ⚠️ UNSTABLE PRE-RELEASE — v0.1.43
+> This is an **unstable pre-release build**, not a production-stability promise. It introduces the experimental H5-backed MovieBox integration for the featured streaming catalogue. The integration and provider workflow have been researched, assembled, integrated, and tested by **NixlekRaven**. Provider availability, catalogue responses, artwork, and playback may change without notice as external services change.
 >
-> Android users **cannot download, install, build, or run MovieBox-Nixlek** during this pause. Android / Termux release files and installation instructions have been disabled.
+> **Proprietary project — no reuse or recreation permission is granted.** You may not copy, reuse, redistribute, modify, republish, repackage, sublicense, or create derivative/recreated versions of this project's original code, UI, branding, or documentation without prior written permission from NixlekRaven. Public repository visibility does not grant these rights. See [LICENSE](LICENSE).
 >
-> This is a **temporary support pause**, not a permanent discontinuation. Please do not use older Android / Termux installation instructions with v0.1.42.
+> **Android / Termux remains temporarily unsupported.** Do not use older Android / Termux installation instructions with this version.
 
-## ✨ What's New in v0.1.42
+## ✨ What's New in v0.1.43
 
-<details>
-<summary><strong>View What's New in v0.1.42</strong></summary>
+<details open>
+<summary><strong>View What's New in v0.1.43</strong></summary>
 
-### ⚠️ Android / Termux support temporarily paused
-- Android / Termux is not supported from v0.1.42.
-- Android / Termux source builds, CI builds, release archives, and installer downloads are disabled for some serious issues and bugs.
-- This is a temporary pause, not a permanent discontinuation.
+### 🚀 MovieBox H5 integration restored
+- Replaced the failing mobile search route with the working H5-backed search flow.
+- Added isolated guest-token harvesting and token-aware H5 requests.
+- Restored MovieBox catalogue search and result parsing against the current H5 response format.
+- Verified MovieBox search, details, metadata, movie playback, and TV episode playback in the terminal.
 
-### Supported release platforms for automatic update installer
+### 🖼️ Artwork experience highlighted
+- Restored artwork in MovieBox search results and details.
+- H5 result cover images now flow through the existing artwork pipeline.
+- Poster and backdrop presentation remain part of the core browsing experience.
+
+### 🔧 Provider compatibility and reliability
+- Improved MovieBox request compatibility and session handling.
+- Preserved provider host fallback and 4KHDHub server compatibility improvements.
+- Added/updated provider regression coverage for the integration.
+
+### 🖥️ Supported release platforms
 - Windows 10 / 11 (x64)
 - macOS (Apple Silicon and Intel)
 
 </details>
 
-
-> **Release note:** For bugs or issues, kindly report via Git @NixlekRaven.
+> **Release note:** v0.1.43 is a pre-release build. Report reproducible issues through the repository's GitHub issue tracker.
 
 ## Features
 
@@ -129,8 +139,8 @@ See [docs/](docs/) for [controls](docs/controls.md), [configuration](docs/config
 
 ## Disclaimer
 
-This application does not host or store media. It accesses streams provided by external sources. You are responsible for ensuring your use complies with applicable laws and source terms.
+This application does not host or store media. It accesses streams provided by external sources. You are responsible for ensuring your use complies with applicable laws and source terms. MovieBox-Nixlek does not claim ownership of third-party catalogues, media, artwork, APIs, or streaming services.
 
 ## License
 
-Dual-licensed under [MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE). See the licence files for full terms. Required copyright and license notices remain included in the source distribution.
+MovieBox-Nixlek is proprietary software. All rights to the original project code, interface, branding, and documentation are reserved by NixlekRaven, except for third-party components that remain subject to their own licenses. No permission is granted to reuse, copy, modify, distribute, sublicense, repackage, or create derivative or recreated versions without prior written authorization. See [LICENSE](LICENSE) for the project-specific terms.
