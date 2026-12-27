@@ -28,7 +28,7 @@
 
 > [!WARNING]
 > ## ⬇️ Provider downloads temporarily disabled
-> Download mirrors for **all providers are temporarily disabled** because external providers have changed their download-engine gateways and mirror delivery methods. **Nixlek is actively investigating the changes and working on a compatibility fix.** Until a fix is available, **streaming is still available**; only provider-based downloads are unavailable. This notice will be updated when downloads are restored.
+> Download mirrors for **all providers are temporarily disabled** because external providers have changed their download-engine gateways and mirror delivery methods. **Nixlek is actively investigating the changes and working on a compatibility fix.** Until a fix is available, **streaming is still available**; only provider-based downloads are unavailable.
 
 ## ✨ What's New in v0.1.43
 
