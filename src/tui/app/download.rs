@@ -515,6 +515,7 @@ impl App {
                                     destination.to_string_lossy().into_owned(),
                                 ))
                                 .ok();
+                            return;
                         } else {
                             let lines = captured_stderr.lock().await;
                             let last_err = lines
@@ -608,6 +609,7 @@ impl App {
                                 destination.to_string_lossy().into_owned(),
                             ))
                             .ok();
+                        return;
                     }
                     Err(error) => {
                         if cancel.load(std::sync::atomic::Ordering::Relaxed) {
