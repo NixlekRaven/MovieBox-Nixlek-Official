@@ -310,12 +310,10 @@ impl FourKHdHubClient {
                     "mirror resolvers returned no download candidates".to_string()
                 }
             } else {
-                format!(
-                    concat!(
-                        "{resolver_failures} mirror resolver(s) failed; ",
-                        "{preflight_failures} of {spawned_preflights} candidate(s) failed preflight"
-                    )
-                )
+                format!(concat!(
+                    "{resolver_failures} mirror resolver(s) failed; ",
+                    "{preflight_failures} of {spawned_preflights} candidate(s) failed preflight"
+                ))
             };
             return Err(FourKHdHubError::NoPlayableMirror(format!(
                 "{reason} ({} source link(s) checked)",
@@ -733,7 +731,10 @@ mod tests {
     #[test]
     fn reports_specific_download_mirror_failure_categories() {
         let no_links = FourKHdHubError::NoPlayableMirror("release has no mirror links".into());
-        assert_eq!(no_links.user_message(), "4KHDHub release has no mirror links.");
+        assert_eq!(
+            no_links.user_message(),
+            "4KHDHub release has no mirror links."
+        );
 
         let resolver = FourKHdHubError::NoPlayableMirror(
             "2 mirror resolver(s) failed; no download candidates were returned".into(),
