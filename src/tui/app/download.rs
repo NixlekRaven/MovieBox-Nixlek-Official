@@ -1726,7 +1726,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn failed_promotion_restores_the_previous_destination() {
+    async fn missing_source_preserves_the_previous_destination() {
         let temp = tempfile::tempdir().unwrap();
         let missing_source = temp.path().join("missing.partial");
         let destination = temp.path().join("movie.mp4");
@@ -1738,7 +1738,7 @@ mod tests {
             .await
             .unwrap_err();
 
-        assert!(error.contains("cannot finalize downloaded file"));
+        assert!(error.contains("source output is missing"));
         assert_eq!(
             tokio::fs::read(&destination).await.unwrap(),
             b"previous valid movie",
