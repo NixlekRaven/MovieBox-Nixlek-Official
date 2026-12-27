@@ -152,7 +152,7 @@ pub async fn resolve() -> Result<DownloadTools, String> {
 
     let (yt_url, yt_hash, ff_url, ff_hash, ff_gzip) = platform_assets()?;
     let dir = tool_dir();
-    let yt_path = dir.join(if cfg!(target_os = "windows) { "yt-dlp.exe" } else { "yt-dlp" });
+    let yt_path = dir.join(if cfg!(target_os = "windows") { "yt-dlp.exe" } else { "yt-dlp" });
     let ff_path = dir.join(if cfg!(target_os = "windows) { "ffmpeg.exe" } else { "ffmpeg" });
     let client = reqwest::Client::builder()
         .connect_timeout(std::time::Duration::from_secs(20))
