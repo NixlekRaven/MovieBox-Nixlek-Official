@@ -1557,13 +1557,13 @@ mod tests {
                 if request.contains("range: bytes=0-0") {
                     saw_range_probe = true;
                     socket
-                        .write_all(b"HTTP/1.1 416 Range Not Satisfiable\\r\\nContent-Length: 0\\r\\nConnection: close\\r\\n\\r\\n")
+                        .write_all(b"HTTP/1.1 416 Range Not Satisfiable\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
                         .await
                         .unwrap();
                 } else {
                     saw_plain_get = true;
                     let response = format!(
-                        "HTTP/1.1 200 OK\\r\\nContent-Length: {}\\r\\nConnection: close\\r\\n\\r\\n",
+                        "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
                         body.len()
                     );
                     socket.write_all(response.as_bytes()).await.unwrap();
