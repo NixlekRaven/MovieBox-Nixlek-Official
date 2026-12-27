@@ -10,7 +10,7 @@
 [![License](https://img.shields.io/badge/license-Proprietary-red.svg)](#license)
 <p align="center">
 
-[![Project Views](https://komarev.com/ghpvc/?username=NixlekRaven-MovieBox-Nixlek-Official&label=PROJECT+VIEWS&color=FF7A00&style=for-the-badge&base=2256&abbreviated=false)](https://komarev.com/ghpvc/?username=NixlekRaven-MovieBox-Nixlek-Official&label=PROJECT+VIEWS&color=FF7A00&style=for-the-badge&base=2256&abbreviated=false)
+[![Project Views](https://komarev.com/ghpvc/?username=NixlekRaven-MovieBox-Nixlek-Official&label=PROJECT+VIEWS&color=FF7A00&style=for-the-badge&base=2256&abbreviated=false&v=2)](https://komarev.com/ghpvc/?username=NixlekRaven-MovieBox-Nixlek-Official&label=PROJECT+VIEWS&color=FF7A00&style=for-the-badge&base=2256&abbreviated=false&v=2)
 
 </p>
 
