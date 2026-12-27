@@ -26,7 +26,7 @@
 > ## ⚠️ UNSTABLE RELEASE — v0.1.43
 > This is an **unstable release**, not a production-stability promise. It introduces the experimental H5-backed MovieBox integration for the featured streaming catalogue. The integration and provider workflow have been researched, assembled, integrated, and tested by **NixlekRaven**. Provider availability, catalogue responses, artwork, and playback may change without notice as external services change.
 >
-> **Proprietary project — no reuse or recreation permission is granted.** You may not copy, reuse, redistribute, modify, republish, repackage, sublicense, or create derivative/recreated versions of this project's original code, UI, branding, or documentation without prior written permission from NixlekRaven. Public repository visibility does not grant these rights. See [LICENSE](LICENSE).
+> **Proprietary project — permission required.** The original code, UI, branding, and documentation are owned by **NixlekRaven**. You may not copy, reuse, modify, recreate, redistribute, republish, repackage, or sublicense these materials without prior written permission. If permission is granted, clear credit to **NixlekRaven** and a link to this repository are required unless the written authorization explicitly waives that condition. Giving credit alone does not grant permission. Public repository visibility does not grant reuse rights. See [LICENSE](LICENSE).
 >
 > **Android / Termux remains temporarily unsupported.** Do not use older Android / Termux installation instructions with this version.
 
@@ -161,4 +161,8 @@ This application does not host or store media. It accesses streams provided by e
 
 ## License
 
-MovieBox-Nixlek is proprietary software. All rights to the original project code, interface, branding, and documentation are reserved by NixlekRaven, except for third-party components that remain subject to their own licenses. No permission is granted to reuse, copy, modify, distribute, sublicense, repackage, or create derivative or recreated versions without prior written authorization. See [LICENSE](LICENSE) for the project-specific terms.
+MovieBox-Nixlek is proprietary software, not an MIT- or Apache-2.0-licensed project. All rights to the original project code, interface, branding, and documentation are reserved by **NixlekRaven**. Reuse, copying, modification, recreation, redistribution, republishing, repackaging, sublicensing, or derivative works require prior written permission.
+
+When permission is granted, users must clearly credit **NixlekRaven** as the original project owner and link to this repository, unless the written authorization explicitly waives that requirement. Credit alone does not grant permission. Third-party components remain subject to their respective licenses.
+
+See [LICENSE](LICENSE) for the complete terms and permission details.
