@@ -70,9 +70,58 @@
 
 ## Features
 
-- **Streaming:** Movies, TV series, anime, Asian dramas, and community Stremio addons.
+### 🎬 Streaming Providers
+
+Each provider has a distinct catalogue focus, so you can choose a source based on the kind of content you want to watch.
+
+<details open>
+<summary><strong>🟠 MovieBox — Movies &amp; TV Catalogue</strong></summary>
+
+A general-purpose streaming catalogue focused on discovering newly added and trending content.
+
+- Movies and TV shows across a wide range of genres.
+- Browse newly available titles and explore the wider catalogue.
+- Open title details and select available playback sources.
+
+</details>
+
+<details>
+<summary><strong>💎 4KHDHub — High-Resolution Streaming</strong></summary>
+
+A provider focused on high-resolution movie and TV streaming.
+
+- Movies and TV shows with 4K-focused streaming options where available.
+- Choose from the resolutions and playback sources offered for each title.
+- Designed for viewers who want to prioritize picture quality.
+
+</details>
+
+<details>
+<summary><strong>🌸 DramaChi — Anime &amp; Animation</strong></summary>
+
+A dedicated destination for animated entertainment.
+
+- Anime series and animated movies.
+- Explore a catalogue centered on animation and related content.
+- Find and play available episodes or titles through supported sources.
+
+</details>
+
+<details>
+<summary><strong>📂 FTP Providers — Local Network Streaming</strong></summary>
+
+Connect to supported FTP-based media sources and stream content through the app's local playback workflow.
+
+- Access movies, shows, and other media hosted on FTP servers.
+- Stream supported media from your configured FTP sources.
+- Useful for personal media libraries and content shared across a local network.
+
+</details>
+
+### ⚙️ More Features
+
 - **Live TV:** M3U playlists, channel categories, EPG support, and search.
-- **Resolution Picker:** Select 4K, 1080p, 720p, 480p, or Auto quality.
+- **Resolution Picker:** Select 4K, 1080p, 720p, 480p, or Auto quality when provided by the source.
 - **Media Players:** Launch streams in supported external media players.
 - **Downloads:** Temporarily unavailable across all providers while external download gateways are being updated; streaming remains available.
 - **Subtitles:** Multi-language subtitle selection.
