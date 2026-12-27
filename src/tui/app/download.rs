@@ -810,7 +810,7 @@ impl App {
                         .map(|r| r.mirrors.clone())
                         .unwrap_or_default();
                     if let Some(link) = link {
-                        if sources.first().is_none_or(|source| source.resolver_url != link) {
+                        if sources.first().map_or(true, |source| source.resolver_url != link) {
                             sources.insert(0, crate::providers::models::SourceMirror {
                                 label: "Selected source".to_string(),
                                 resolver_url: link,
@@ -1733,15 +1733,23 @@ mod tests {
             size_bytes: Some(1024),
             season: None,
             episode: None,
-            mirrors: vec![SourceMirror {
-                label: "H.265".to_string(),
-                resolver_url: "https://example.com/dash/123/index.mpd".to_string(),
-                headers: vec![
-                    ("Cookie".to_string(), "CloudFront-Policy=xyz".to_string()),
-                    ("Referer".to_string(), "https://sportslive.wine".to_string()),
-                ],
-                direct_file: true,
-            }],
+            mirrors: vec![
+                SourceMirror {
+                    label: "H.265".to_string(),
+                    resolver_url: "https://example.com/dash/123/index.mpd".to_string(),
+                    headers: vec![
+                        ("Cookie".to_string(), "CloudFront-Policy=xyz".to_string()),
+                        ("Referer".to_string(), "https://sportslive.wine".to_string()),
+                    ],
+                    direct_file: true,
+                },
+                SourceMirror {
+                    label: "H.265 backup".to_string(),
+                    resolver_url: "https://backup.example/video.mp4".to_string(),
+                    headers: vec![("Referer".to_string(), "https://backup.example".to_string())],
+                    direct_file: true,
+                },
+            ],
             resource_id: Some("12345".to_string()),
         }];
         app.state.resource_list_state.select(Some(0));
@@ -1752,7 +1760,7 @@ mod tests {
         match dispatched {
             Action::StartDownload(_, sources, max_height) => {
                 assert_eq!(max_height, Some(1080));
-                assert_eq!(sources.len(), 1);
+                assert_eq!(sources.len(), 2);
                 assert_eq!(
                     sources[0].resolver_url,
                     "https://example.com/dash/123/index.mpd"
