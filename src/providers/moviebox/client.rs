@@ -72,14 +72,8 @@ pub struct MovieBoxClient {
             >,
         >,
     >,
-    website_captions_cache: Arc<
-        Mutex<
-            HashMap<
-                String,
-                (Instant, Vec<crate::providers::models::SubtitleOption>),
-            >,
-        >,
-    >,
+    website_captions_cache:
+        Arc<Mutex<HashMap<String, (Instant, Vec<crate::providers::models::SubtitleOption>)>>>,
     web_bearer: Arc<RwLock<Option<(Instant, String)>>>,
     web_bearer_lock: Arc<tokio::sync::Mutex<()>>,
 }
@@ -182,15 +176,12 @@ impl MovieBoxClient {
         let guard = self.web_bearer.read().unwrap_or_else(|e| e.into_inner());
         guard
             .as_ref()
-            .filter(|(stored_at, token)| {
-                stored_at.elapsed() < WEB_BEARER_TTL && !token.is_empty()
-            })
+            .filter(|(stored_at, token)| stored_at.elapsed() < WEB_BEARER_TTL && !token.is_empty())
             .map(|(_, token)| token.clone())
     }
 
     pub(crate) fn cache_web_bearer(&self, token: String) {
-        *self.web_bearer.write().unwrap_or_else(|e| e.into_inner()) =
-            Some((Instant::now(), token));
+        *self.web_bearer.write().unwrap_or_else(|e| e.into_inner()) = Some((Instant::now(), token));
     }
 
     pub(crate) fn clear_web_bearer(&self) {
