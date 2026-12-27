@@ -180,6 +180,9 @@ mod tests {
         ];
         assert!(fill_from(&mut row, &listed));
         assert_eq!(row["resourceId"], "222");
-        assert_eq!(row["resourceLink"], "https://cdn.example.com/real-1080p.mp4");
+        assert_eq!(
+            row["resourceLink"],
+            "https://cdn.example.com/real-1080p.mp4"
+        );
     }
 }
