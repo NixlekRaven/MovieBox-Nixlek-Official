@@ -17,8 +17,8 @@ pub fn is_missing_link(row: &Value) -> bool {
         .get("resourceLink")
         .and_then(Value::as_str)
         .unwrap_or("");
-    let link_unusable =
-        raw_link.is_empty() || crate::providers::moviebox::adapt::is_deprecation_notice_url(raw_link);
+    let link_unusable = raw_link.is_empty()
+        || crate::providers::moviebox::adapt::is_deprecation_notice_url(raw_link);
     link_unusable && json_u64(row, "size").unwrap_or(0) > 0
 }
 
@@ -56,7 +56,8 @@ pub async fn fill_missing_links(
         .get("belongToCollection")
         .and_then(|c| json_non_empty_string(c, "collectionId"))
     {
-        match fill_from_collection(client, subject_id, &collection_id, rows, &missing_indices).await {
+        match fill_from_collection(client, subject_id, &collection_id, rows, &missing_indices).await
+        {
             Ok(filled) => filled,
             Err(error) => {
                 log::warn!("moviebox ugc {subject_id}: collection {collection_id} failed: {error}");
@@ -83,12 +84,18 @@ pub async fn fill_missing_links(
     filled
 }
 
-async fn upload_of(client: &MovieBoxClient, subject_id: &str) -> Result<Option<Value>, ScraperError> {
+async fn upload_of(
+    client: &MovieBoxClient,
+    subject_id: &str,
+) -> Result<Option<Value>, ScraperError> {
     if let Some(known) = client.cached_ugc_upload(subject_id) {
         return Ok(Some(known));
     }
 
-    let path = format!("{UPLOAD_OF_SUBJECT_PATH}?subjectId={}", crate::providers::moviebox::enc_id(subject_id));
+    let path = format!(
+        "{UPLOAD_OF_SUBJECT_PATH}?subjectId={}",
+        crate::providers::moviebox::enc_id(subject_id)
+    );
     let upload = client.get(&path).await?;
     if json_non_empty_string(&upload, "ugcVideoId").is_none() {
         return Ok(None);
@@ -103,7 +110,10 @@ async fn fill_from_single_upload(
     rows: &mut [Value],
     missing_indices: &[usize],
 ) -> Result<HashSet<usize>, ScraperError> {
-    let path = format!("{UPLOAD_DOWNLOADS_PATH}?ugcVideoId={}", crate::providers::moviebox::enc_id(upload_id));
+    let path = format!(
+        "{UPLOAD_DOWNLOADS_PATH}?ugcVideoId={}",
+        crate::providers::moviebox::enc_id(upload_id)
+    );
     let data = client.get(&path).await?;
     let items = data
         .get("items")
@@ -276,7 +286,8 @@ async fn fetch_collection_page(
     page: usize,
 ) -> Result<Value, ScraperError> {
     let path = format!(
-        "{UPLOAD_COLLECTION_DOWNLOADS_PATH}?collectionId={}&page={page}&perPage={PAGE_SIZE}", crate::providers::moviebox::enc_id(collection_id)
+        "{UPLOAD_COLLECTION_DOWNLOADS_PATH}?collectionId={}&page={page}&perPage={PAGE_SIZE}",
+        crate::providers::moviebox::enc_id(collection_id)
     );
     client.get(&path).await
 }
