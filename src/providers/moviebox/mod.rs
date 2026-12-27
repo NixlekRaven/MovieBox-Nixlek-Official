@@ -56,6 +56,41 @@ impl Provider for client::MovieBoxClient {
     }
 }
 
+fn collect_h5_download_items<'a>(value: &'a Value, items: &mut Vec<&'a Value>) {
+    if let Some(object) = value.as_object() {
+        let has_link = object
+            .get("resourceLink")
+            .or_else(|| object.get("url"))
+            .and_then(Value::as_str)
+            .is_some_and(|url| !url.trim().is_empty());
+        let has_metadata = object.contains_key("resolution")
+            || object.contains_key("fileName")
+            || object.contains_key("resourceId");
+        if has_link && has_metadata {
+            items.push(value);
+            return;
+        }
+        for child in object.values() {
+            collect_h5_download_items(child, items);
+        }
+    } else if let Some(array) = value.as_array() {
+        for child in array {
+            collect_h5_download_items(child, items);
+        }
+    }
+}
+
+fn h5_subject_title(details: &Value) -> Option<&str> {
+    details
+        .get("data")
+        .and_then(|data| data.get("subject"))
+        .or_else(|| details.get("subject"))
+        .or(Some(details))
+        .and_then(|subject| subject.get("title"))
+        .and_then(Value::as_str)
+        .filter(|title| !title.trim().is_empty())
+}
+
 impl crate::providers::ReleaseProvider for client::MovieBoxClient {
     async fn episode_streams(
         &self,
@@ -97,7 +132,7 @@ impl crate::providers::ReleaseProvider for client::MovieBoxClient {
             }
         }
 
-        match details_res {
+        match &details_res {
             Ok(json) => {
                 for rel in adapt::moviebox_detector_json_to_releases(
                     &json,
@@ -164,6 +199,38 @@ impl crate::providers::ReleaseProvider for client::MovieBoxClient {
                 rel = recovered;
             }
             push_unique_release(&mut releases, &mut seen_urls, rel);
+        }
+
+        if let Some(title) = details_res.as_ref().ok().and_then(h5_subject_title) {
+            match h5::download_for_subject(id, title, season, episode).await {
+                Ok(payload) => {
+                    let mut h5_items = Vec::new();
+                    collect_h5_download_items(&payload, &mut h5_items);
+                    for item in h5_items {
+                        let mut release = adapt::moviebox_resource_item_to_release(item);
+                        if (season != 0 || episode != 0)
+                            && (release.season.is_some_and(|value| value != season)
+                                || release.episode.is_some_and(|value| value != episode))
+                        {
+                            continue;
+                        }
+                        if release.mirrors.is_empty() {
+                            continue;
+                        }
+                        for mirror in &mut release.mirrors {
+                            mirror.direct_file = true;
+                            mirror.headers = vec![
+                                ("Referer".to_string(), "https://movieboxhd.net/".to_string()),
+                                ("User-Agent".to_string(), self.user_agent().to_string()),
+                            ];
+                        }
+                        push_unique_release(&mut releases, &mut seen_urls, release);
+                    }
+                }
+                Err(error) => {
+                    log::warn!("moviebox H5 download metadata fallback failed: {error}");
+                }
+            }
         }
 
         if releases.is_empty() {
