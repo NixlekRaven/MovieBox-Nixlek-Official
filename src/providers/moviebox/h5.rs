@@ -7,6 +7,7 @@ use tokio::sync::Mutex;
 
 const H5_API: &str = "https://h5-api.aoneroom.com";
 const H5_HOST: &str = "movieboxhd.net";
+const H5_ORIGIN: &str = "https://movieboxhd.net";
 const H5_REFERER: &str = "https://movieboxhd.net/";
 
 type TokenState = Arc<Mutex<Option<MovieBoxSession>>>;
@@ -103,7 +104,7 @@ pub async fn search(query: &str, page: usize) -> Result<Value, ScraperError> {
     for attempt in 0..2 {
         let token = guest_token().await?;
         let referer_query = url::form_urlencoded::byte_serialize(query.as_bytes()).collect::<String>();
-        let referer = format!("{H5_API}/web/searchResult?keyword={referer_query}");
+        let referer = format!("{H5_ORIGIN}/web/searchResult?keyword={referer_query}");
         let payload = json!({
             "keyword": query,
             "page": page.max(1),
@@ -116,7 +117,7 @@ pub async fn search(query: &str, page: usize) -> Result<Value, ScraperError> {
             .header(ACCEPT, "application/json")
             .header(CONTENT_TYPE, "application/json")
             .header("authorization", format!("Bearer {token}"))
-            .header("origin", H5_API)
+            .header("origin", H5_ORIGIN)
             .header(REFERER, referer)
             .header("x-request-lang", "en")
             .header("x-no-high-risk-restrict", "0")
