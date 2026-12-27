@@ -6,8 +6,13 @@ use crate::providers::moviebox::session::{
 };
 use reqwest::Response;
 use serde_json::Value;
+use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::{Arc, RwLock};
+use std::sync::{Arc, Mutex, RwLock};
+use std::time::{Duration, Instant};
+
+const WEBSITE_CACHE_TTL: Duration = Duration::from_secs(5 * 60);
+const WEB_BEARER_TTL: Duration = Duration::from_secs(30 * 60);
 
 const HOST_POOL: &[&str] = &[
     "https://api6.aoneroom.com",
@@ -53,6 +58,12 @@ pub struct MovieBoxClient {
     user_agent: String,
     client_info: String,
     spoofed_ip: String,
+    ugc_uploads_cache: Arc<Mutex<HashMap<String, Value>>>,
+    website_detail_urls: Arc<Mutex<HashMap<String, String>>>,
+    website_streams_cache: Arc<Mutex<HashMap<String, (Instant, bool, Vec<crate::providers::moviebox::website::WebStream>)>>>,
+    website_captions_cache: Arc<Mutex<HashMap<String, (Instant, Vec<crate::providers::models::SubtitleOption>)>>>,
+    web_bearer: Arc<RwLock<Option<(Instant, String)>>>,
+    web_bearer_lock: Arc<tokio::sync::Mutex<()>>,
 }
 
 impl Default for MovieBoxClient {
@@ -86,6 +97,12 @@ impl MovieBoxClient {
             user_agent,
             client_info,
             spoofed_ip,
+            ugc_uploads_cache: Arc::new(Mutex::new(HashMap::new())),
+            website_detail_urls: Arc::new(Mutex::new(HashMap::new())),
+            website_streams_cache: Arc::new(Mutex::new(HashMap::new())),
+            website_captions_cache: Arc::new(Mutex::new(HashMap::new())),
+            web_bearer: Arc::new(RwLock::new(None)),
+            web_bearer_lock: Arc::new(tokio::sync::Mutex::new(())),
         }
     }
 
@@ -95,6 +112,76 @@ impl MovieBoxClient {
 
     pub fn user_agent(&self) -> &str {
         &self.user_agent
+    }
+
+    pub(crate) fn uses_custom_hosts(&self) -> bool {
+        false
+    }
+
+    pub(crate) fn cached_ugc_upload(&self, subject_id: &str) -> Option<Value> {
+        self.ugc_uploads_cache.lock().unwrap_or_else(|e| e.into_inner()).get(subject_id).cloned()
+    }
+
+    pub(crate) fn cache_ugc_upload(&self, subject_id: &str, upload: Value) {
+        let mut cache = self.ugc_uploads_cache.lock().unwrap_or_else(|e| e.into_inner());
+        if cache.len() >= 64 && !cache.contains_key(subject_id) { cache.clear(); }
+        cache.insert(subject_id.to_string(), upload);
+    }
+
+    pub(crate) fn cached_website_detail_url(&self, subject_id: &str) -> Option<String> {
+        self.website_detail_urls.lock().unwrap_or_else(|e| e.into_inner()).get(subject_id).cloned()
+    }
+
+    pub(crate) fn cache_website_detail_url(&self, subject_id: &str, detail_url: String) {
+        let mut cache = self.website_detail_urls.lock().unwrap_or_else(|e| e.into_inner());
+        if cache.len() >= 128 && !cache.contains_key(subject_id) { cache.clear(); }
+        cache.insert(subject_id.to_string(), detail_url);
+    }
+
+    pub(crate) fn web_bearer_lock(&self) -> &tokio::sync::Mutex<()> {
+        &self.web_bearer_lock
+    }
+
+    pub(crate) fn cached_web_bearer(&self) -> Option<String> {
+        let guard = self.web_bearer.read().unwrap_or_else(|e| e.into_inner());
+        guard.as_ref().filter(|(stored_at, token)| stored_at.elapsed() < WEB_BEARER_TTL && !token.is_empty())
+            .map(|(_, token)| token.clone())
+    }
+
+    pub(crate) fn cache_web_bearer(&self, token: String) {
+        *self.web_bearer.write().unwrap_or_else(|e| e.into_inner()) = Some((Instant::now(), token));
+    }
+
+    pub(crate) fn clear_web_bearer(&self) {
+        *self.web_bearer.write().unwrap_or_else(|e| e.into_inner()) = None;
+    }
+
+    pub(crate) fn cached_website_streams(&self, key: &str) -> Option<(bool, Vec<crate::providers::moviebox::website::WebStream>)> {
+        let mut cache = self.website_streams_cache.lock().unwrap_or_else(|e| e.into_inner());
+        match cache.get(key) {
+            Some((stored_at, is_h5, streams)) if stored_at.elapsed() < WEBSITE_CACHE_TTL => Some((*is_h5, streams.clone())),
+            _ => { cache.remove(key); None }
+        }
+    }
+
+    pub(crate) fn cache_website_streams(&self, key: &str, is_h5: bool, streams: Vec<crate::providers::moviebox::website::WebStream>) {
+        let mut cache = self.website_streams_cache.lock().unwrap_or_else(|e| e.into_inner());
+        if cache.len() >= 64 && !cache.contains_key(key) { cache.clear(); }
+        cache.insert(key.to_string(), (Instant::now(), is_h5, streams));
+    }
+
+    pub(crate) fn cached_website_captions(&self, key: &str) -> Option<Vec<crate::providers::models::SubtitleOption>> {
+        let mut cache = self.website_captions_cache.lock().unwrap_or_else(|e| e.into_inner());
+        match cache.get(key) {
+            Some((stored_at, captions)) if stored_at.elapsed() < WEBSITE_CACHE_TTL => Some(captions.clone()),
+            _ => { cache.remove(key); None }
+        }
+    }
+
+    pub(crate) fn cache_website_captions(&self, key: &str, captions: Vec<crate::providers::models::SubtitleOption>) {
+        let mut cache = self.website_captions_cache.lock().unwrap_or_else(|e| e.into_inner());
+        if cache.len() >= 64 && !cache.contains_key(key) { cache.clear(); }
+        cache.insert(key.to_string(), (Instant::now(), captions));
     }
 
     pub async fn init(&self) -> Result<(), ScraperError> {
