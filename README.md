@@ -7,16 +7,13 @@
 **A cross-platform terminal app to discover, stream, and download movies, TV shows, anime, and live TV.**
 
 [![Windows](https://img.shields.io/badge/platform-Windows%2010%2F11-0078D4?logo=windows)](#requirements)
-[![macOS](https://img.shields.io/badge/platform-macOS-000000?logo=apple)](#macos)
+[![macOS](https://img.shields.io/badge/platform-macOS-000000?logo=apple)](#requirements)
+[![Android](https://img.shields.io/badge/platform-Android-3DDC84?logo=android&logoColor=white)](#android-termux-support-temporarily-paused)
 [![Rust](https://img.shields.io/badge/Rust-1.90.0-orange?logo=rust)](https://www.rust-lang.org/)
 [![Latest Release](https://img.shields.io/github/v/release/NixlekRaven/MovieBox-Nixlek-Official?display_name=tag&label=latest%20release&color=FF7A00)](https://github.com/NixlekRaven/MovieBox-Nixlek-Official/releases/latest)
-[![Android](https://img.shields.io/badge/platform-Android%20%E2%9A%A0%EF%B8%8F%20Temporarily%20Off-orange?logo=android&logoColor=white)](#android-termux-support-temporarily-paused)
 [![License](https://img.shields.io/badge/license-Proprietary-red.svg)](#license)
-<p align="center">
 
 [![Project Views](https://komarev.com/ghpvc/?username=NixlekRaven-MovieBox-Nixlek-Official&label=PROJECT+VIEWS&color=FF7A00&style=for-the-badge&base=2256&abbreviated=false&v=2)](https://komarev.com/ghpvc/?username=NixlekRaven-MovieBox-Nixlek-Official&label=PROJECT+VIEWS&color=FF7A00&style=for-the-badge&base=2256&abbreviated=false&v=2)
-
-</p>
 
 **Developed and maintained by NixlekRaven.**
 
@@ -33,6 +30,17 @@
 > [!WARNING]
 > ## ⬇️ Provider downloads temporarily disabled
 > Download mirrors for **all providers are temporarily disabled** because external providers have changed their download-engine gateways and mirror delivery methods. **Nixlek is actively investigating the changes and working on a compatibility fix.** Until a fix is available, **streaming is still available**; only provider-based downloads are unavailable.
+
+## Contents
+
+- [What's New](#-whats-new-in-v0143)
+- [Features](#-features)
+- [Requirements](#requirements)
+- [Installation](#installation)
+- [Quick Start](#quick-start)
+- [Documentation](#documentation)
+- [Disclaimer](#disclaimer)
+- [License](#license)
 
 ## ✨ What's New in v0.1.43
 
@@ -71,8 +79,6 @@
 ## ✨ Features
 
 A multi-source streaming experience with dedicated providers, flexible playback, and a built-in personal media toolkit.
-
-### 🎞️ Streaming Providers
 
 <p align="center">
   <img src="https://img.shields.io/badge/MOVIEBOX-Movies%20%26%20TV-E85D04?style=for-the-badge&logo=film&logoColor=white" alt="MovieBox">
@@ -125,8 +131,6 @@ Connect to supported FTP-based media sources and stream content through the app'
 
 </details>
 
-### 📺 Live &amp; Playback
-
 | Feature | Details |
 |:--|:--|
 | **Live TV** | M3U playlists, channel categories, EPG support, and search. |
@@ -134,23 +138,14 @@ Connect to supported FTP-based media sources and stream content through the app'
 | **External Players** | Launch streams in supported external media players. |
 | **Subtitles** | Multi-language subtitle selection. |
 | **Downloads** | Temporarily unavailable across all providers while external download gateways are being updated. Streaming remains available. |
-
-### 🎨 Interface &amp; Personal Library
-
-| Feature | Details |
-|:--|:--|
 | **Navigation** | Keyboard and mouse navigation with a command palette. |
 | **Themes** | Built-in themes for a personalized terminal experience. |
 | **Continue Watching** | Pick up where you left off. |
-| **History &amp; Favorites** | Keep track of watched titles and save favorites locally. |
-
-### 🛠️ System &amp; Privacy
-
-| Feature | Details |
-|:--|:--|
+| **History & Favorites** | Keep track of watched titles and save favorites locally. |
 | **Network Monitor** | Local adapter traffic and connection latency on supported platforms. |
 | **Local Data** | Personal library information is stored locally. |
 | **Privacy** | No telemetry or analytics. |
+
 ## Requirements
 
 ### Windows
@@ -160,23 +155,31 @@ Connect to supported FTP-based media sources and stream content through the app'
 - VLC Media Player is the supported external player prerequisite. Install [VLC for Windows](https://www.videolan.org/vlc/).
 
 ### macOS
-
 - macOS 13 or later (recommended).
 - Apple Silicon (M1/M2/M3/M4/M5) or Intel Mac.
 - Terminal.app or iTerm2.
-- VLC Media Player: install with 'brew install --cask vlc' (Homebrew required), or download it from [VideoLAN](https://www.videolan.org/vlc/).
+- VLC Media Player: install with `brew install --cask vlc` (Homebrew required), or download it from [VideoLAN](https://www.videolan.org/vlc/).
 
 ## Installation
 
 ### Windows
 
-Open PowerShell and run:
+Open PowerShell and run the installer command:
 
 ```powershell
 irm https://raw.githubusercontent.com/NixlekRaven/MovieBox-Nixlek-Official/main/install.ps1 | iex
 ```
 
-The installer downloads the latest Windows release, verifies its SHA-256 checksum, installs the executable under your user profile, and can add the install folder to your user PATH.
+The installer downloads the latest Windows release, verifies its SHA-256 checksum, and installs the executable under your user profile. It can also add the install folder to your user PATH.
+
+**You can use this same command to install, update, reinstall, or uninstall MovieBox-Nixlek:**
+
+- **First-time installation:** Run the command to install the latest release.
+- **Update or reinstall:** If the app is already installed, run the same command and choose **1) Reinstall / Update to latest version**.
+- **Uninstall:** Run the same command and choose **2) Uninstall**.
+- **Cancel:** Choose **3) Cancel** to exit without making changes.
+
+The installer will show the available choices when it detects an existing installation.
 
 ### macOS
 
