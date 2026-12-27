@@ -18,11 +18,14 @@ fn tool_dir() -> PathBuf {
     crate::config::cache_dir().join("tools")
 }
 
-fn platform_assets() -> Result<(&'static str, &'static str, &'static str, &'static str, bool), String> {
+fn platform_assets()
+-> Result<(&'static str, &'static str, &'static str, &'static str, bool), String> {
     #[cfg(target_os = "windows")]
     {
         if !cfg!(target_arch = "x86_64") {
-            return Err("Automatic DASH tools are currently available for Windows x64 only.".into());
+            return Err(
+                "Automatic DASH tools are currently available for Windows x64 only.".into(),
+            );
         }
         return Ok((
             "https://github.com/yt-dlp/yt-dlp/releases/download/2026.12.12/yt-dlp.exe",
@@ -73,7 +76,10 @@ async fn download_verified(
 
     let response = client
         .get(url)
-        .header(reqwest::header::USER_AGENT, concat!("MovieBox-Nixlek/", env!("CARGO_PKG_VERSION")))
+        .header(
+            reqwest::header::USER_AGENT,
+            concat!("MovieBox-Nixlek/", env!("CARGO_PKG_VERSION")),
+        )
         .send()
         .await
         .map_err(|e| format!("Tool download request failed: {e}"))?
@@ -86,7 +92,10 @@ async fn download_verified(
 
     let actual = format!("{:x}", Sha256::digest(&archive));
     if actual != expected_sha256 {
-        return Err(format!("Tool checksum verification failed for {}.", destination.display()));
+        return Err(format!(
+            "Tool checksum verification failed for {}.",
+            destination.display()
+        ));
     }
 
     let binary = if gzip {
@@ -152,8 +161,16 @@ pub async fn resolve() -> Result<DownloadTools, String> {
 
     let (yt_url, yt_hash, ff_url, ff_hash, ff_gzip) = platform_assets()?;
     let dir = tool_dir();
-    let yt_path = dir.join(if cfg!(target_os = "windows") { "yt-dlp.exe" } else { "yt-dlp" });
-    let ff_path = dir.join(if cfg!(target_os = "windows") { "ffmpeg.exe" } else { "ffmpeg" });
+    let yt_path = dir.join(if cfg!(target_os = "windows") {
+        "yt-dlp.exe"
+    } else {
+        "yt-dlp"
+    });
+    let ff_path = dir.join(if cfg!(target_os = "windows") {
+        "ffmpeg.exe"
+    } else {
+        "ffmpeg"
+    });
     let client = reqwest::Client::builder()
         .connect_timeout(std::time::Duration::from_secs(20))
         .timeout(std::time::Duration::from_secs(600))
