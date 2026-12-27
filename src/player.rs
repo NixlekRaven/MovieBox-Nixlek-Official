@@ -119,9 +119,15 @@ pub fn header_capable_players() -> &'static [PlayerKind] {
     }
 }
 
-pub fn is_dash_url(url: &str) -> bool {
-    let clean = url.split('?').next().unwrap_or(url);
-    clean.ends_with(".mpd") || clean.contains("/dash/")
+pub fn is_stream_manifest_url(url: &str) -> bool {
+    let clean = url
+        .split(['?', '#'])
+        .next()
+        .unwrap_or(url)
+        .to_ascii_lowercase();
+    clean.ends_with(".mpd")
+        || clean.ends_with(".m3u8")
+        || clean.contains("/dash/")
 }
 
 pub fn ytdlp_format_selector(max_height: Option<u64>) -> String {
@@ -476,7 +482,7 @@ fn mpv_command(
         command.arg(format!("{prefix}autofit={width}x{height}"));
     }
     command.arg(format!("{prefix}geometry=50%:50%"));
-    let is_dash = is_dash_url(url);
+    let is_manifest = is_stream_manifest_url(url);
     command.arg(format!("{prefix}hwdec=auto-safe"));
     command.arg(format!("{prefix}cache=yes"));
     command.arg(format!("{prefix}cache-secs=120"));
@@ -494,7 +500,7 @@ fn mpv_command(
     command.arg(format!("{prefix}demuxer-readahead-secs=120"));
     command.arg(format!("{prefix}demuxer-lavf-buffersize=1048576"));
     command.arg(format!("{prefix}stream-buffer-size=4M"));
-    if is_dash {
+    if is_manifest {
         command.arg(format!("{prefix}force-seekable=yes"));
     } else {
         command.arg(format!("{prefix}ytdl=no"));
@@ -1572,6 +1578,17 @@ pub fn format_mpv_script_opts(
 mod tests {
     use super::*;
     use std::path::PathBuf;
+
+    #[test]
+    fn test_stream_manifest_detection_covers_dash_and_hls() {
+        assert!(is_stream_manifest_url("https://cdn.example.com/dash/index.mpd"));
+        assert!(is_stream_manifest_url("https://cdn.example.com/video.m3u8"));
+        assert!(is_stream_manifest_url(
+            "https://cdn.example.com/path/VIDEO.M3U8?token=abc#segment"
+        ));
+        assert!(!is_stream_manifest_url("https://cdn.example.com/movie.mp4"));
+        assert!(!is_stream_manifest_url("https://cdn.example.com/movie.mkv?token=abc"));
+    }
 
     #[test]
     fn test_format_mpv_script_opts_windows_paths() {
