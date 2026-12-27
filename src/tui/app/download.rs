@@ -344,7 +344,9 @@ impl App {
                     .default_headers(header_map)
                     .build()
                     .unwrap_or_else(|err| {
-                        log::warn!("failed to build custom download client ({err}), falling back to default");
+                        log::warn!(
+                            "failed to build custom download client ({err}), falling back to default"
+                        );
                         fallback_client.clone()
                     });
                 let is_dash = crate::player::is_download_manifest_url(&link);
@@ -365,7 +367,9 @@ impl App {
                     Ok(tools) => tools,
                     Err(err) => {
                         log::error!("DASH tool setup failed: {err}");
-                        source_errors.push(format!("{source_label}: DASH tools unavailable: {err}"));
+                        source_errors.push(format!(
+                            "{source_label}: DASH tools unavailable: {err}"
+                        ));
                         continue;
                     }
                 };
@@ -421,7 +425,10 @@ impl App {
                 let mut child = match cmd.spawn() {
                     Ok(child) => child,
                     Err(err) => {
-                        source_errors.push(format!("{source_label}: yt-dlp launch failed ({}).", err.kind()));
+                        source_errors.push(format!(
+                            "{source_label}: yt-dlp launch failed ({}).",
+                            err.kind()
+                        ));
                         continue;
                     }
                 };
@@ -517,7 +524,9 @@ impl App {
                 let status = child.wait().await;
                 match status {
                     Ok(s) if s.success() => {
-                        if let Err(error) = promote_download_file(&destination, &final_destination).await {
+                        if let Err(error) =
+                            promote_download_file(&destination, &final_destination).await
+                        {
                             source_errors.push(format!("{source_label}: {error}"));
                             continue;
                         }
@@ -550,7 +559,9 @@ impl App {
                         }
                     }
                     Err(err) => {
-                        source_errors.push(format!("{source_label}: failed to wait for yt-dlp: {err}"));
+                        source_errors.push(format!(
+                            "{source_label}: failed to wait for yt-dlp: {err}"
+                        ));
                         continue;
                     }
                 }
@@ -814,7 +825,10 @@ impl App {
                             sources.insert(0, crate::providers::models::SourceMirror {
                                 label: "Selected source".to_string(),
                                 resolver_url: link,
-                                headers: sources.first().map(|source| source.headers.clone()).unwrap_or_default(),
+                                headers: sources
+                            .first()
+                            .map(|source| source.headers.clone())
+                            .unwrap_or_default(),
                                 direct_file: true,
                             });
                         }
