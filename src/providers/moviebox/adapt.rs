@@ -703,11 +703,7 @@ pub const TRAP_MAX_DURATION_SECS: u64 = 30;
 pub const TRAP_MAX_SIZE_BYTES: u64 = 10_000_000;
 
 /// Detect short placeholder clips even when the provider rotates its notice URL.
-pub fn is_trap_video_entry(
-    url: &str,
-    duration_secs: Option<u64>,
-    size_bytes: Option<u64>,
-) -> bool {
+pub fn is_trap_video_entry(url: &str, duration_secs: Option<u64>, size_bytes: Option<u64>) -> bool {
     if url.trim().is_empty() || is_deprecation_notice_url(url) {
         return true;
     }
