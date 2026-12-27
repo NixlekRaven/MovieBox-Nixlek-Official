@@ -90,7 +90,10 @@ async fn download_verified(
         .await
         .map_err(|e| format!("Could not read downloaded tool: {e}"))?;
 
-    let actual = format!("{:x}", Sha256::digest(&archive));
+    let actual = Sha256::digest(&archive)
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect::<String>();
     if actual != expected_sha256 {
         return Err(format!(
             "Tool checksum verification failed for {}.",
