@@ -180,8 +180,10 @@ impl App {
             Some(ForcedProtocol::Type(ProtocolType::Halfblocks)) => {
                 // Half-block rendering is a valid compatibility fallback for
                 // terminals without a native Kitty, Sixel, or iTerm2 protocol.
-                let picker =
-                    Self::create_picker_with_font_size(Self::cell_size_override(), ProtocolType::Halfblocks);
+                let picker = Self::create_picker_with_font_size(
+                    Self::cell_size_override(),
+                    ProtocolType::Halfblocks,
+                );
                 self.accept_picker(picker);
                 return;
             }
