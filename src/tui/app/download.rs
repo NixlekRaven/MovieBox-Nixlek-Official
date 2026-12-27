@@ -11,8 +11,7 @@ impl App {
     pub(super) fn start_resilient_download(
         &mut self,
         subtitle_url: Option<String>,
-        link: Option<String>,
-        headers: Vec<(String, String)>,
+        sources: Vec<crate::providers::models::SourceMirror>,
         max_height: Option<u64>,
     ) {
         if self.state.download_progress.is_some()
@@ -21,7 +20,7 @@ impl App {
         {
             return;
         }
-        let Some(link) = link else {
+        let Some(primary_source) = sources.first().cloned() else {
             if self.state.is_fetching_streams {
                 self.state.is_waiting_for_download_stream = true;
                 self.state.notify(
@@ -38,6 +37,9 @@ impl App {
             }
             return;
         };
+
+        let link = primary_source.resolver_url.clone();
+        let headers = primary_source.headers.clone();
 
         let raw_title = self
             .state
@@ -684,8 +686,7 @@ impl App {
                             sender_clone
                                 .send(Action::StartDownload(
                                     subtitle_url,
-                                    Some(first_mirror.resolver_url.clone()),
-                                    first_mirror.headers.clone(),
+                                    release.mirrors.clone(),
                                     max_height,
                                 ))
                                 .ok();
@@ -715,17 +716,32 @@ impl App {
                             )
                             .await;
                             match result {
-                                Ok(Ok(source)) => {
-                                    let max_height =
-                                        Some(release.resolution_u64()).filter(|&h| h > 0);
-                                    sender
-                                        .send(Action::StartDownload(
-                                            subtitle_url,
-                                            Some(source.url),
-                                            source.headers,
-                                            max_height,
-                                        ))
-                                        .ok();
+                                Ok(Ok(_source)) => {
+                                    let candidates = client
+                                        .resolve_download_candidates(&release)
+                                        .await;
+                                    match candidates {
+                                        Ok(candidates) => {
+                                            let mirrors = candidates.into_iter().map(|source| {
+                                                crate::providers::models::SourceMirror {
+                                                    label: source.source_label,
+                                                    resolver_url: source.url,
+                                                    headers: source.headers,
+                                                    direct_file: true,
+                                                }
+                                            }).collect();
+                                            let max_height =
+                                                Some(release.resolution_u64()).filter(|&h| h > 0);
+                                            sender.send(Action::StartDownload(
+                                                subtitle_url, mirrors, max_height,
+                                            )).ok();
+                                        }
+                                        Err(error) => {
+                                            sender.send(Action::DownloadFailed(format!(
+                                                "4KHDHub: {}", error.user_message()
+                                            ))).ok();
+                                        }
+                                    }
                                 }
                                 Ok(Err(error)) => {
                                     log::error!("4KHDHub download resolve failed: {error}");
@@ -750,35 +766,39 @@ impl App {
                         });
                     } else {
                         self.action_sender
-                            .send(Action::StartDownload(subtitle_url, None, Vec::new(), None))
+                            .send(Action::StartDownload(subtitle_url, Vec::new(), None))
                             .ok();
                     }
                 } else {
                     let release = self.get_selected_release();
                     let link = self.get_selected_link();
-                    let headers = release
+                    let mut sources = release
                         .as_ref()
-                        .and_then(|r| r.mirrors.first())
-                        .map(|m| m.headers.clone())
+                        .map(|r| r.mirrors.clone())
                         .unwrap_or_default();
+                    if let Some(link) = link {
+                        if sources.first().is_none_or(|source| source.resolver_url != link) {
+                            sources.insert(0, crate::providers::models::SourceMirror {
+                                label: "Selected source".to_string(),
+                                resolver_url: link,
+                                headers: sources.first().map(|source| source.headers.clone()).unwrap_or_default(),
+                                direct_file: true,
+                            });
+                        }
+                    }
                     let max_height = release
                         .as_ref()
                         .map(|r| r.resolution_u64())
                         .filter(|&h| h > 0);
                     self.action_sender
-                        .send(Action::StartDownload(
-                            subtitle_url,
-                            link,
-                            headers,
-                            max_height,
-                        ))
+                        .send(Action::StartDownload(subtitle_url, sources, max_height))
                         .ok();
                 }
                 return None;
             }
-            Action::StartDownload(subtitle_url, link, headers, max_height) => {
+            Action::StartDownload(subtitle_url, sources, max_height) => {
                 self.state.is_resolving_playback = false;
-                self.start_resilient_download(subtitle_url, link, headers, max_height);
+                self.start_resilient_download(subtitle_url, sources, max_height);
                 return None;
             }
             Action::DownloadEpisode => {
