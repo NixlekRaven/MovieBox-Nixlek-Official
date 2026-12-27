@@ -354,7 +354,11 @@ pub fn parse_play(root: &Value, season: usize, episode: usize) -> WebPlay {
 }
 
 /// Parses direct MP4 entries and optional captions from `/wefeed-h5-bff/web/subject/download`.
-pub fn parse_h5_download(root: &Value, season: usize, episode: usize) -> (Vec<WebStream>, Vec<SubtitleOption>) {
+pub fn parse_h5_download(
+    root: &Value,
+    season: usize,
+    episode: usize,
+) -> (Vec<WebStream>, Vec<SubtitleOption>) {
     if let Some(code) = root.get("code").and_then(json_i64) {
         if code != 0 && code != 200 {
             return (Vec::new(), Vec::new());
@@ -803,7 +807,10 @@ async fn web_request_json(
         }
 
         if !status.is_success() {
-            log::warn!("moviebox web API {path_with_query}: HTTP {}", status.as_u16());
+            log::warn!(
+                "moviebox web API {path_with_query}: HTTP {}",
+                status.as_u16()
+            );
             return None;
         }
 
@@ -827,7 +834,11 @@ async fn h5_web_get_json(client: &MovieBoxClient, url: &str, referer: &str) -> O
     {
         Ok(r) if r.status().is_success() => r,
         Ok(r) => {
-            log::debug!("moviebox h5 web GET HTTP {} for {}", r.status().as_u16(), url);
+            log::debug!(
+                "moviebox h5 web GET HTTP {} for {}",
+                r.status().as_u16(),
+                url
+            );
             return None;
         }
         Err(error) => {
@@ -1101,12 +1112,7 @@ fn resolution_of(stream: &Value) -> Option<u64> {
     if let Some(raw) = stream.get("resolutions").and_then(Value::as_str) {
         let best = raw
             .split(',')
-            .filter_map(|part| {
-                part.trim()
-                    .trim_end_matches(['p', 'P'])
-                    .parse::<u64>()
-                    .ok()
-            })
+            .filter_map(|part| part.trim().trim_end_matches(['p', 'P']).parse::<u64>().ok())
             .filter(|&n| (1..=4320).contains(&n))
             .max();
         if best.is_some() {
@@ -1166,7 +1172,10 @@ mod tests {
             detail_path_from_detail_url(Some("call-me-bae-hindi-Ig3hyhM07l4")),
             Some("call-me-bae-hindi-Ig3hyhM07l4".to_string())
         );
-        assert_eq!(detail_path_from_detail_url(Some("bad path/with spaces")), None);
+        assert_eq!(
+            detail_path_from_detail_url(Some("bad path/with spaces")),
+            None
+        );
     }
 
     #[test]
@@ -1238,18 +1247,24 @@ mod tests {
         assert_eq!(*dur, Some(7200));
         assert_eq!(rel.resource_id.as_deref(), Some("998877"));
         assert!(rel.mirrors[0].direct_file);
-        assert!(rel.mirrors[0]
-            .headers
-            .iter()
-            .any(|(k, v)| k == "Referer" && v == WEB_REFERER_ROOT));
-        assert!(rel.mirrors[0]
-            .headers
-            .iter()
-            .any(|(k, v)| k == "Origin" && v == WEB_ORIGIN));
-        assert!(rel.mirrors[0]
-            .headers
-            .iter()
-            .any(|(k, v)| k == "User-Agent" && v == MEDIA_USER_AGENT));
+        assert!(
+            rel.mirrors[0]
+                .headers
+                .iter()
+                .any(|(k, v)| k == "Referer" && v == WEB_REFERER_ROOT)
+        );
+        assert!(
+            rel.mirrors[0]
+                .headers
+                .iter()
+                .any(|(k, v)| k == "Origin" && v == WEB_ORIGIN)
+        );
+        assert!(
+            rel.mirrors[0]
+                .headers
+                .iter()
+                .any(|(k, v)| k == "User-Agent" && v == MEDIA_USER_AGENT)
+        );
     }
 
     #[test]
