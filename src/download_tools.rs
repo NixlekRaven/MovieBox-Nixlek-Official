@@ -30,9 +30,9 @@ fn platform_assets()
         return Ok((
             "https://github.com/yt-dlp/yt-dlp/releases/download/2026.12.12/yt-dlp.exe",
             "4ecf269cf8d492df9a1e5c8b52658a2b531bb18cb7739045229707fa3d8c76b6",
-            "https://github.com/eugeneware/ffmpeg-static/releases/download/b6.1.1/ffmpeg-win32-x64",
-            "04e1307997530f9cf2fe35cba2ca7e8875ca91da02f89d6c7243df819c94ad00",
-            false,
+            "https://github.com/eugeneware/ffmpeg-static/releases/download/b6.1.1/ffmpeg-win32-x64.gz",
+            "8883a3dffbd0a16cf4ef95206ea05283f78908dbfb118f73c83f4951dcc06d77",
+            true,
         ));
     }
     #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
@@ -160,6 +160,14 @@ pub async fn resolve() -> Result<DownloadTools, String> {
     }
 
     let (yt_url, yt_hash, ff_url, ff_hash, ff_gzip) = platform_assets()?;
+    // Multiple queued DASH tasks may resolve tools simultaneously. Serialize cache
+    // installation so they never write to the same temporary executable paths.
+    static INSTALL_LOCK: std::sync::OnceLock<tokio::sync::Mutex<()>> =
+        std::sync::OnceLock::new();
+    let _install_guard = INSTALL_LOCK
+        .get_or_init(|| tokio::sync::Mutex::new(()))
+        .lock()
+        .await;
     let dir = tool_dir();
     let yt_path = dir.join(if cfg!(target_os = "windows") {
         "yt-dlp.exe"
