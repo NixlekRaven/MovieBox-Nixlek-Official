@@ -409,7 +409,7 @@ impl DramachiClient {
         &self,
         fid: &str,
         disk: &str,
-    ) -> Result<(String, String), DramachiError> {
+    ) -> Result<(Vec<SourceMirror>, String), DramachiError> {
         let url = format!(
             "{}?interface=getFile&fid={}&findex={}",
             self.base_url,
@@ -472,12 +472,11 @@ impl DramachiClient {
             });
         }
 
-        let stream_url = mirrors
-            .first()
-            .map(|mirror| mirror.resolver_url.clone())
-            .ok_or(DramachiError::NotFound)?;
+        if mirrors.is_empty() {
+            return Err(DramachiError::NotFound);
+        }
 
-        Ok((stream_url, filename))
+        Ok((mirrors, filename))
     }
 
     pub async fn episode_streams(
@@ -563,7 +562,7 @@ impl DramachiClient {
                 let ep_size = ep.size.clone();
                 async move {
                     match self.fetch_file_stream(&ep_fid, &ep_disk).await {
-                        Ok((stream_url, filename)) => {
+                        Ok((mirrors, filename)) => {
                             let quality = ep_quality.filter(|q| !q.is_empty());
                             let size_bytes = crate::providers::models::parse_size_bytes(
                                 ep_size.as_deref().unwrap_or_default(),
@@ -578,12 +577,7 @@ impl DramachiClient {
                                 size_bytes,
                                 season: if season > 0 { Some(season) } else { None },
                                 episode: if episode > 0 { Some(episode) } else { None },
-                                mirrors: vec![SourceMirror {
-                                    label: "Dramachi CDN".to_string(),
-                                    resolver_url: stream_url,
-                                    headers: vec![],
-                                    direct_file: true,
-                                }],
+                                mirrors,
                                 resource_id: Some(ep_fid),
                             })
                         }
