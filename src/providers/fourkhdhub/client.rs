@@ -301,17 +301,22 @@ impl FourKHdHubClient {
             })
             .collect();
         if resolved.is_empty() {
-            let attempted = resolver_failures + spawned_preflights;
             let reason = if spawned_preflights == 0 {
-                format!("{resolver_failures} mirror link(s) could not be resolved")
+                if resolver_failures > 0 {
+                    format!(
+                        "{resolver_failures} mirror resolver(s) failed; no download candidates were returned"
+                    )
+                } else {
+                    "mirror resolvers returned no download candidates".to_string()
+                }
             } else {
                 format!(
-                    "{resolver_failures} mirror link(s) could not be resolved;                      {preflight_failures} of {spawned_preflights} candidate(s) failed preflight"
+                    "{resolver_failures} mirror resolver(s) failed;                      {preflight_failures} of {spawned_preflights} candidate(s) failed preflight"
                 )
             };
             return Err(FourKHdHubError::NoPlayableMirror(format!(
-                "{reason} ({} mirror link(s) checked)",
-                release.mirrors.len().max(attempted)
+                "{reason} ({} source link(s) checked)",
+                release.mirrors.len()
             )));
         }
         Ok(resolved)
@@ -721,6 +726,28 @@ fn build_client() -> reqwest::Client {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reports_specific_download_mirror_failure_categories() {
+        let no_links = FourKHdHubError::NoPlayableMirror("release has no mirror links".into());
+        assert_eq!(no_links.user_message(), "4KHDHub release has no mirror links.");
+
+        let resolver = FourKHdHubError::NoPlayableMirror(
+            "2 mirror resolver(s) failed; no download candidates were returned".into(),
+        );
+        assert_eq!(
+            resolver.user_message(),
+            "4KHDHub mirror links could not be resolved."
+        );
+
+        let preflight = FourKHdHubError::NoPlayableMirror(
+            "0 mirror resolver(s) failed; 3 of 3 candidate(s) failed preflight".into(),
+        );
+        assert_eq!(
+            preflight.user_message(),
+            "4KHDHub mirror links were found, but none passed the availability check."
+        );
+    }
 
     #[tokio::test]
     async fn rejects_non_fourkhdhub_release() {
