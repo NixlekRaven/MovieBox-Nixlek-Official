@@ -2,7 +2,10 @@ pub mod adapt;
 pub mod client;
 pub mod crypto;
 pub mod h5;
+pub mod legacy;
 pub mod session;
+pub mod ugc;
+pub mod website;
 pub mod title;
 
 pub use title::clean_moviebox_title;
@@ -146,7 +149,7 @@ impl crate::providers::ReleaseProvider for client::MovieBoxClient {
             Err(error) => log::warn!("moviebox subject details failed: {error}"),
         }
 
-        let items = match resources_res {
+        let mut items = match resources_res {
             Ok(payload) => payload
                 .get("list")
                 .and_then(Value::as_array)
@@ -165,14 +168,38 @@ impl crate::providers::ReleaseProvider for client::MovieBoxClient {
                 Vec::new()
             }
         };
-        for item in items {
+
+        let detail_url = details_res.as_ref().ok().and_then(website::extract_detail_url);
+        let subject_title = details_res.as_ref().ok().and_then(h5_subject_title).map(str::to_string);
+        let (website_releases, (legacy_filled, ugc_filled)) = tokio::join!(
+            website::fetch_episode_releases(
+                self,
+                id,
+                season,
+                episode,
+                detail_url.as_deref(),
+                subject_title.as_deref(),
+            ),
+            async {
+                let legacy = legacy::fill_missing_links(self, id, &mut items).await;
+                let ugc = ugc::fill_missing_links(self, id, &mut items).await;
+                (legacy, ugc)
+            }
+        );
+
+        for (idx, item) in items.into_iter().enumerate() {
             let mut rel = adapt::moviebox_resource_item_to_release(&item);
             if (season != 0 || episode != 0)
                 && (rel.season != Some(season) || rel.episode != Some(episode))
             {
                 continue;
             }
-            if rel.mirrors.is_empty() {
+            if legacy_filled.contains(&idx) || ugc_filled.contains(&idx) {
+                for mirror in &mut rel.mirrors {
+                    mirror.direct_file = true;
+                    mirror.headers = vec![("User-Agent".to_string(), self.user_agent().to_string())];
+                }
+            } else if rel.mirrors.is_empty() {
                 let origin = item
                     .get("resourceLink")
                     .or_else(|| item.get("url"))
@@ -199,6 +226,10 @@ impl crate::providers::ReleaseProvider for client::MovieBoxClient {
                 rel = recovered;
             }
             push_unique_release(&mut releases, &mut seen_urls, rel);
+        }
+
+        for (release, _duration) in website_releases {
+            push_unique_release(&mut releases, &mut seen_urls, release);
         }
 
         let should_try_h5_fallback = releases.is_empty() || placeholders > 0;
@@ -498,7 +529,7 @@ impl MovieBoxClient {
     }
 }
 
-fn enc_id(value: &str) -> String {
+pub(crate) fn enc_id(value: &str) -> String {
     url::form_urlencoded::byte_serialize(value.as_bytes()).collect()
 }
 
