@@ -1323,14 +1323,54 @@ async fn promote_download_file(
     if !metadata.is_file() || metadata.len() == 0 {
         return Err("source produced an empty or invalid output file".to_string());
     }
-    if tokio::fs::try_exists(destination).await.unwrap_or(false) {
-        tokio::fs::remove_file(destination)
-            .await
-            .map_err(|error| format!("cannot replace destination: {error}"))?;
+    if tokio::fs::rename(source, destination).await.is_ok() {
+        return Ok(());
     }
-    tokio::fs::rename(source, destination)
+
+    let destination_metadata = match tokio::fs::symlink_metadata(destination).await {
+        Ok(metadata) => metadata,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            return Err(format!("cannot finalize downloaded file: {error}"));
+        }
+        Err(error) => return Err(format!("cannot inspect existing destination: {error}")),
+    };
+    if !destination_metadata.file_type().is_file() {
+        return Err("cannot replace destination: existing path is not a file".to_string());
+    }
+
+    // Windows cannot rename over an existing file. Move the old file aside
+    // first and restore it if promoting the completed source fails.
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_nanos();
+    let backup = destination.with_extension(format!(
+        "{}.backup-{}-{stamp}",
+        destination
+            .extension()
+            .and_then(|extension| extension.to_str())
+            .unwrap_or("download"),
+        std::process::id()
+    ));
+    tokio::fs::rename(destination, &backup)
         .await
-        .map_err(|error| format!("cannot finalize downloaded file: {error}"))
+        .map_err(|error| format!("cannot preserve existing destination: {error}"))?;
+
+    match tokio::fs::rename(source, destination).await {
+        Ok(()) => {
+            let _ = tokio::fs::remove_file(backup).await;
+            Ok(())
+        }
+        Err(replace_error) => {
+            if let Err(restore_error) = tokio::fs::rename(&backup, destination).await {
+                return Err(format!(
+                    "cannot finalize downloaded file: {replace_error}; previous file remains at {}: {restore_error}",
+                    backup.display()
+                ));
+            }
+            Err(format!("cannot finalize downloaded file: {replace_error}"))
+        }
+    }
 }
 
 async fn prepare_target_dir(
@@ -1656,6 +1696,31 @@ mod tests {
             super::clean_download_title(ProviderKind::BdixCircleFtp, "Director's Cut (Extended)"),
             "Director's Cut (Extended)"
         );
+    }
+
+    #[tokio::test]
+    async fn promoting_download_replaces_existing_file_without_losing_output() {
+        let temp = tempfile::tempdir().unwrap();
+        let source = temp.path().join("source.partial");
+        let destination = temp.path().join("movie.mp4");
+        tokio::fs::write(&source, b"new completed movie").await.unwrap();
+        tokio::fs::write(&destination, b"old movie").await.unwrap();
+
+        super::promote_download_file(&source, &destination)
+            .await
+            .unwrap();
+
+        assert_eq!(
+            tokio::fs::read(&destination).await.unwrap(),
+            b"new completed movie"
+        );
+        assert!(!source.exists());
+        let remaining = std::fs::read_dir(temp.path())
+            .unwrap()
+            .filter_map(Result::ok)
+            .map(|entry| entry.file_name())
+            .collect::<Vec<_>>();
+        assert_eq!(remaining.len(), 1, "temporary backup should be removed");
     }
 
     #[test]
