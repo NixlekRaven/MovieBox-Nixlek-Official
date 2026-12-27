@@ -55,6 +55,12 @@ impl FourKHdHubError {
                     "4KHDHub mirror quota exceeded."
                 } else if lower.contains("expired") {
                     "4KHDHub mirror link expired."
+                } else if lower.contains("no mirror links") {
+                    "4KHDHub release has no mirror links."
+                } else if lower.contains("could not be resolved") {
+                    "4KHDHub mirror links could not be resolved."
+                } else if lower.contains("failed preflight") {
+                    "4KHDHub mirror links were found, but none passed the availability check."
                 } else {
                     "No working 4KHDHub mirrors found."
                 }
@@ -183,6 +189,11 @@ impl FourKHdHubClient {
                 "release belongs to another provider".into(),
             ));
         }
+        if release.mirrors.is_empty() {
+            return Err(FourKHdHubError::NoPlayableMirror(
+                "release has no mirror links".into(),
+            ));
+        }
         let intent = ResolutionIntent::Download;
         let referer = self
             .active_base_url()
@@ -223,12 +234,15 @@ impl FourKHdHubClient {
         let mut preflight_tasks = futures::stream::FuturesUnordered::new();
         let mut seen = std::collections::HashSet::new();
         let mut spawned_preflights = 0usize;
+        let mut resolver_failures = 0usize;
+        let mut preflight_failures = 0usize;
         let mut candidates = Vec::new();
 
         loop {
             tokio::select! {
                 Some(resolve_res) = resolve_tasks.next(), if !resolve_tasks.is_empty() => {
-                    if let Ok(mut cand_list) = resolve_res {
+                    match resolve_res {
+                        Ok(mut cand_list) => {
                         cand_list.sort_by_key(|(url, label, _)| hubcloud::score(url, label, intent));
                         for (url, label, headers) in cand_list {
                             if spawned_preflights >= 6 || !seen.insert(url.clone()) {
@@ -258,11 +272,16 @@ impl FourKHdHubClient {
                                 ))
                             });
                         }
+                        }
+                        Err(_) => resolver_failures += 1,
                     }
                 }
                 Some(preflight_res) = preflight_tasks.next(), if !preflight_tasks.is_empty() => {
-                    if let Ok((is_seekable, score, url, label, headers)) = preflight_res {
-                        candidates.push((!is_seekable, score, url, label, headers));
+                    match preflight_res {
+                        Ok((is_seekable, score, url, label, headers)) => {
+                            candidates.push((!is_seekable, score, url, label, headers));
+                        }
+                        Err(_) => preflight_failures += 1,
                     }
                 }
                 else => break,
@@ -282,9 +301,18 @@ impl FourKHdHubClient {
             })
             .collect();
         if resolved.is_empty() {
-            return Err(FourKHdHubError::NoPlayableMirror(
-                "all candidate mirrors failed preflight".into(),
-            ));
+            let attempted = resolver_failures + spawned_preflights;
+            let reason = if spawned_preflights == 0 {
+                format!("{resolver_failures} mirror link(s) could not be resolved")
+            } else {
+                format!(
+                    "{resolver_failures} mirror link(s) could not be resolved;                      {preflight_failures} of {spawned_preflights} candidate(s) failed preflight"
+                )
+            };
+            return Err(FourKHdHubError::NoPlayableMirror(format!(
+                "{reason} ({} mirror link(s) checked)",
+                release.mirrors.len().max(attempted)
+            )));
         }
         Ok(resolved)
     }
