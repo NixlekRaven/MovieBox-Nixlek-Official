@@ -81,12 +81,6 @@ pub fn should_query_images() -> bool {
     {
         return false;
     }
-    #[cfg(target_os = "windows")]
-    {
-        // Probe Windows console hosts too: if no native graphics protocol is
-        // available, the renderer can still show posters with colored half-blocks.
-        let _ = &term;
-    }
     true
 }
 
