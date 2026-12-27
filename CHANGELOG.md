@@ -1,5 +1,4 @@
 # Changelog
-# Changelog
 
 ## [0.1.43] - 2026-12-27
 
