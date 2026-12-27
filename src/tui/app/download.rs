@@ -11,7 +11,7 @@ impl App {
     pub(super) fn start_resilient_download(
         &mut self,
         subtitle_url: Option<String>,
-        sources: Vec<crate::providers::models::SourceMirror>,
+        mut sources: Vec<crate::providers::models::SourceMirror>,
         max_height: Option<u64>,
     ) {
         if self.state.download_progress.is_some()
@@ -20,6 +20,21 @@ impl App {
         {
             return;
         }
+        let mut seen_sources = std::collections::HashSet::new();
+        sources.retain(|source| {
+            if source.resolver_url.trim().is_empty() {
+                return false;
+            }
+            let identity = format!(
+                "{}\0{}",
+                source.resolver_url,
+                source.headers.iter()
+                    .map(|(name, value)| format!("{name}:{value}"))
+                    .collect::<Vec<_>>()
+                    .join("\0")
+            );
+            seen_sources.insert(identity)
+        });
         let Some(primary_source) = sources.first().cloned() else {
             if self.state.is_fetching_streams {
                 self.state.is_waiting_for_download_stream = true;
@@ -299,9 +314,12 @@ impl App {
                 let link = source.resolver_url.clone();
                 let headers = source.headers.clone();
                 let source_label = source.label.clone();
-                let destination = target_dir.join(format!(
-                    "{base_name}.source-{source_index}.{extension}"
-                ));
+                let destination = source_partial_destination(
+                    &target_dir,
+                    &base_name,
+                    &extension,
+                    &source,
+                );
                 let mut client_builder = crate::net::http_client_builder_base()
                     .connect_timeout(std::time::Duration::from_secs(15))
                     .tcp_keepalive(std::time::Duration::from_secs(30))
@@ -1224,6 +1242,29 @@ fn normalize_unc(p: std::path::PathBuf) -> std::path::PathBuf {
         }
     }
     p
+}
+
+fn source_partial_destination(
+    target_dir: &std::path::Path,
+    base_name: &str,
+    extension: &str,
+    source: &crate::providers::models::SourceMirror,
+) -> std::path::PathBuf {
+    use sha2::Digest;
+    let mut hasher = sha2::Sha256::new();
+    hasher.update(source.resolver_url.as_bytes());
+    for (name, value) in &source.headers {
+        hasher.update([0]);
+        hasher.update(name.to_ascii_lowercase().as_bytes());
+        hasher.update([0]);
+        hasher.update(value.as_bytes());
+    }
+    let digest = hasher.finalize();
+    let fingerprint = digest[..8]
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect::<String>();
+    target_dir.join(format!("{base_name}.source-{fingerprint}.{extension}"))
 }
 
 async fn promote_download_file(
