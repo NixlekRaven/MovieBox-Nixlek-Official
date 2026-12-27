@@ -4,9 +4,9 @@ pub mod crypto;
 pub mod h5;
 pub mod legacy;
 pub mod session;
+pub mod title;
 pub mod ugc;
 pub mod website;
-pub mod title;
 
 pub use title::clean_moviebox_title;
 
@@ -169,8 +169,15 @@ impl crate::providers::ReleaseProvider for client::MovieBoxClient {
             }
         };
 
-        let detail_url = details_res.as_ref().ok().and_then(website::extract_detail_url);
-        let subject_title = details_res.as_ref().ok().and_then(h5_subject_title).map(str::to_string);
+        let detail_url = details_res
+            .as_ref()
+            .ok()
+            .and_then(website::extract_detail_url);
+        let subject_title = details_res
+            .as_ref()
+            .ok()
+            .and_then(h5_subject_title)
+            .map(str::to_string);
         let (website_releases, (legacy_filled, ugc_filled)) = tokio::join!(
             website::fetch_episode_releases(
                 self,
@@ -197,7 +204,8 @@ impl crate::providers::ReleaseProvider for client::MovieBoxClient {
             if legacy_filled.contains(&idx) || ugc_filled.contains(&idx) {
                 for mirror in &mut rel.mirrors {
                     mirror.direct_file = true;
-                    mirror.headers = vec![("User-Agent".to_string(), self.user_agent().to_string())];
+                    mirror.headers =
+                        vec![("User-Agent".to_string(), self.user_agent().to_string())];
                 }
             } else if rel.mirrors.is_empty() {
                 let origin = item
