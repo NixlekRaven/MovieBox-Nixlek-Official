@@ -187,19 +187,23 @@ impl FourKHdHubClient {
             .to_string();
         use futures::StreamExt;
         let mut resolve_tasks = futures::stream::FuturesUnordered::new();
-        for mirror in &release.mirrors {
+        for mirror in release.mirrors.iter().take(12) {
             let client = self.client.clone();
             let mirror_url = mirror.resolver_url.clone();
             let mirror_label = mirror.label.clone();
             let mirror_headers = mirror.headers.clone();
             resolve_tasks.push(async move {
+                let host = Url::parse(&mirror_url)
+                    .ok()
+                    .and_then(|u| u.host_str().map(str::to_ascii_lowercase))
+                    .unwrap_or_default();
                 let fetch = async {
-                    if mirror_url.contains("hubcloud.") {
+                    if hubcloud::host_matches_brand(&host, "hubcloud") {
                         hubcloud::resolve(&client, &mirror_url, intent).await
-                    } else if mirror_url.contains("hubdrive.") {
+                    } else if hubcloud::host_matches_brand(&host, "hubdrive") {
                         hubcloud::resolve_hubdrive(&client, &mirror_url, intent).await
-                    } else if mirror_url.contains("greenmotors.")
-                        || mirror_url.contains("greenmountmotors.")
+                    } else if hubcloud::host_matches_brand(&host, "greenmotors")
+                        || hubcloud::host_matches_brand(&host, "greenmountmotors")
                     {
                         hubcloud::resolve_greenmotors(&client, &mirror_url, intent).await
                     } else {
@@ -207,12 +211,13 @@ impl FourKHdHubClient {
                             .map(|url| vec![(url, mirror_label, mirror_headers)])
                     }
                 };
-                tokio::time::timeout(std::time::Duration::from_millis(7000), fetch)
+                tokio::time::timeout(std::time::Duration::from_millis(12000), fetch)
                     .await
                     .map_err(|_| {
                         FourKHdHubError::NoPlayableMirror("mirror resolver timed out".into())
                     })
                     .and_then(|res| res)
+                    .map_err(|err| (mirror_url, err))
             });
         }
 
@@ -220,67 +225,89 @@ impl FourKHdHubClient {
         let mut seen = std::collections::HashSet::new();
         let mut spawned_preflights = 0usize;
         let mut fallbacks = Vec::new();
+        let mut last_preflight_err: Option<String> = None;
 
         loop {
             tokio::select! {
                 Some(resolve_res) = resolve_tasks.next(), if !resolve_tasks.is_empty() => {
-                    if let Ok(mut cand_list) = resolve_res {
-                        cand_list.sort_by_key(|(url, label, _)| hubcloud::score(url, label, intent));
-                        for (url, label, headers) in cand_list {
-                            if spawned_preflights >= 6 || !seen.insert(url.clone()) {
-                                continue;
+                    match resolve_res {
+                        Ok(mut cand_list) => {
+                            cand_list.sort_by_key(|(url, label, _)| hubcloud::score(url, label, intent));
+                            for (url, label, headers) in cand_list.into_iter().take(4) {
+                                if spawned_preflights >= 12 || !seen.insert(url.clone()) {
+                                    continue;
+                                }
+                                spawned_preflights += 1;
+                                let cand_score = hubcloud::score(&url, &label, intent);
+                                let this = self.clone();
+                                let mut merged = headers;
+                                if !merged
+                                    .iter()
+                                    .any(|(name, _)| name.eq_ignore_ascii_case("referer"))
+                                {
+                                    merged.push(("Referer".to_string(), referer.clone()));
+                                }
+                                if !merged
+                                    .iter()
+                                    .any(|(name, _)| name.eq_ignore_ascii_case("user-agent"))
+                                {
+                                    merged.push(("User-Agent".to_string(), BROWSER_UA.to_string()));
+                                }
+                                preflight_tasks.push(async move {
+                                    let (playable_url, is_seekable) =
+                                        this.preflight_with_seekable(&url, &merged)
+                                            .await
+                                            .map_err(|err| (url.clone(), err))?;
+                                    let resolved_score =
+                                        cand_score.min(hubcloud::score(&playable_url, &label, intent));
+                                    Ok::<_, (String, FourKHdHubError)>((
+                                        is_seekable,
+                                        resolved_score,
+                                        playable_url,
+                                        label,
+                                        merged,
+                                    ))
+                                });
                             }
-                            spawned_preflights += 1;
-                            let cand_score = hubcloud::score(&url, &label, intent);
-                            let this = self.clone();
-                            let mut merged = headers;
-                            if !merged
-                                .iter()
-                                .any(|(name, _)| name.eq_ignore_ascii_case("referer"))
-                            {
-                                merged.push(("Referer".to_string(), referer.clone()));
-                            }
-                            if !merged
-                                .iter()
-                                .any(|(name, _)| name.eq_ignore_ascii_case("user-agent"))
-                            {
-                                merged.push(("User-Agent".to_string(), BROWSER_UA.to_string()));
-                            }
-                            preflight_tasks.push(async move {
-                                let (playable_url, is_seekable) =
-                                    this.preflight_with_seekable(&url, &merged).await?;
-                                let resolved_score =
-                                    cand_score.min(hubcloud::score(&playable_url, &label, intent));
-                                Ok::<_, FourKHdHubError>((
-                                    is_seekable,
-                                    resolved_score,
-                                    playable_url,
-                                    label,
-                                    merged,
-                                ))
-                            });
+                        }
+                        Err((mirror_url, err)) => {
+                            log::debug!(
+                                "4KHDHub mirror resolve failed for {}: {err}",
+                                crate::logging::sanitize_url(&mirror_url)
+                            );
                         }
                     }
                 }
                 Some(preflight_res) = preflight_tasks.next(), if !preflight_tasks.is_empty() => {
-                    if let Ok((is_seekable, resolved_score, playable_url, label, headers)) =
-                        preflight_res
-                    {
-                        if is_seekable && resolved_score <= 1 {
-                            log::info!(
-                                "4KHDHub seekable mirror playable: {label} ({})",
-                                crate::logging::sanitize_url(&playable_url)
-                            );
-                            return Ok(PlaybackSource {
-                                provider: ProviderKind::FourKHdHub,
-                                url: playable_url,
-                                headers,
-                                subtitle: None,
-                                source_label: label,
-                                max_height: None,
-                            });
+                    match preflight_res {
+                        Ok((is_seekable, resolved_score, playable_url, label, headers)) => {
+                            if is_seekable && resolved_score == 0 {
+                                log::info!(
+                                    "4KHDHub seekable mirror playable: {label} ({})",
+                                    crate::logging::sanitize_url(&playable_url)
+                                );
+                                return Ok(PlaybackSource {
+                                    provider: ProviderKind::FourKHdHub,
+                                    url: playable_url,
+                                    headers,
+                                    subtitle: None,
+                                    source_label: label,
+                                    max_height: None,
+                                });
+                            }
+                            fallbacks.push((is_seekable, resolved_score, playable_url, label, headers));
                         }
-                        fallbacks.push((is_seekable, resolved_score, playable_url, label, headers));
+                        Err((cand_url, err)) => {
+                            log::debug!(
+                                "4KHDHub mirror preflight failed for {}: {err}",
+                                crate::logging::sanitize_url(&cand_url)
+                            );
+                            let reason = match err {
+                                FourKHdHubError::NoPlayableMirror(msg) => msg,
+                                other => other.to_string(),
+                            };
+                            last_preflight_err = Some(reason);
+                        }
                     }
                 }
                 else => break,
@@ -312,9 +339,10 @@ impl FourKHdHubClient {
             "4KHDHub: no playable mirror for release {:?}",
             release.filename
         );
-        Err(FourKHdHubError::NoPlayableMirror(
-            "all candidate mirrors failed preflight".into(),
-        ))
+        let detail = last_preflight_err
+            .map(|reason| format!("all candidate mirrors failed preflight ({reason})"))
+            .unwrap_or_else(|| "all candidate mirrors failed preflight".into());
+        Err(FourKHdHubError::NoPlayableMirror(detail))
     }
 
     pub async fn preflight(
