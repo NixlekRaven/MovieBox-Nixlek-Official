@@ -633,9 +633,11 @@ impl App {
                                 source_errors.push(format!("{source_label}: {error}"));
                                 continue;
                             }
-                            sender.send(Action::DownloadCompleted(
-                                final_destination.to_string_lossy().into_owned(),
-                            )).ok();
+                            sender
+                                .send(Action::DownloadCompleted(
+                                    final_destination.to_string_lossy().into_owned(),
+                                ))
+                                .ok();
                             return;
                         }
                         Ok(crate::download::DownloadOutcome::Paused { .. }) => {
@@ -1662,7 +1664,10 @@ mod tests {
         let second = SourceMirror {
             label: "mirror two".to_string(),
             resolver_url: "https://cdn-two.example/video.mp4".to_string(),
-            headers: vec![("Referer".to_string(), "https://provider.example".to_string())],
+            headers: vec![(
+                "Referer".to_string(),
+                "https://provider.example".to_string(),
+            )],
             direct_file: true,
         };
         let same_url_different_headers = SourceMirror {
