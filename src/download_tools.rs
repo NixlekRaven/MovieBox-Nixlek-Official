@@ -14,6 +14,11 @@ pub struct DownloadTools {
 const YTDLP_VERSION: &str = "2026.12.12";
 const FFMPEG_VERSION: &str = "b6.1.1";
 
+// Keep remote assets and decompressed binaries bounded even if a release URL is
+// unexpectedly replaced or serves a malformed archive.
+const MAX_TOOL_ARCHIVE_BYTES: u64 = 256 * 1024 * 1024;
+const MAX_TOOL_BINARY_BYTES: u64 = 512 * 1024 * 1024;
+
 fn tool_dir() -> PathBuf {
     crate::config::cache_dir().join("tools")
 }
@@ -85,10 +90,19 @@ async fn download_verified(
         .map_err(|e| format!("Tool download request failed: {e}"))?
         .error_for_status()
         .map_err(|e| format!("Tool download failed: {e}"))?;
+    if response
+        .content_length()
+        .is_some_and(|length| length > MAX_TOOL_ARCHIVE_BYTES)
+    {
+        return Err("Downloaded tool archive exceeds the size limit.".into());
+    }
     let archive = response
         .bytes()
         .await
         .map_err(|e| format!("Could not read downloaded tool: {e}"))?;
+    if archive.len() as u64 > MAX_TOOL_ARCHIVE_BYTES {
+        return Err("Downloaded tool archive exceeds the size limit.".into());
+    }
 
     let actual = Sha256::digest(&archive)
         .iter()
@@ -106,8 +120,12 @@ async fn download_verified(
         use std::io::Read;
         let mut decoded = Vec::new();
         GzDecoder::new(std::io::Cursor::new(archive))
+            .take(MAX_TOOL_BINARY_BYTES + 1)
             .read_to_end(&mut decoded)
             .map_err(|e| format!("Could not unpack FFmpeg: {e}"))?;
+        if decoded.len() as u64 > MAX_TOOL_BINARY_BYTES {
+            return Err("Unpacked tool exceeds the size limit.".into());
+        }
         decoded
     } else {
         archive.to_vec()
