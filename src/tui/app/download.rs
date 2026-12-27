@@ -349,7 +349,7 @@ impl App {
                         );
                         fallback_client.clone()
                     });
-                let is_dash = crate::player::is_download_manifest_url(&link);
+                let is_manifest = crate::player::is_download_manifest_url(&link);
                 sender
                     .send(Action::SetStatus(format!(
                         "Trying source {}/{}: {}",
@@ -358,19 +358,19 @@ impl App {
                         source_label
                     )))
                     .ok();
-                if is_dash {
+                if is_manifest {
                     sender
                         .send(Action::SetStatus(
-                            "Preparing DASH download tools (first run may download components)..."
+                            "Preparing manifest download tools (first run may download components)..."
                                 .to_string(),
                         ))
                         .ok();
                     let tools = match crate::download_tools::resolve().await {
                         Ok(tools) => tools,
                         Err(err) => {
-                            log::error!("DASH tool setup failed: {err}");
+                            log::error!("manifest tool setup failed: {err}");
                             source_errors
-                                .push(format!("{source_label}: DASH tools unavailable: {err}"));
+                                .push(format!("{source_label}: manifest tools unavailable: {err}"));
                             continue;
                         }
                     };
