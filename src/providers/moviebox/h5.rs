@@ -168,3 +168,138 @@ pub async fn search(query: &str, page: usize) -> Result<Value, ScraperError> {
     }
     Err(ScraperError::ApiStatus(401))
 }
+
+
+fn subject_id_string(value: &Value) -> Option<String> {
+    value
+        .as_str()
+        .map(str::to_owned)
+        .or_else(|| value.as_i64().map(|n| n.to_string()))
+        .or_else(|| value.as_u64().map(|n| n.to_string()))
+}
+
+fn find_detail_path(value: &Value, subject_id: &str) -> Option<String> {
+    if let Some(object) = value.as_object() {
+        let candidate_id = object
+            .get("subjectId")
+            .or_else(|| object.get("id"))
+            .and_then(subject_id_string);
+        if candidate_id.as_deref() == Some(subject_id) {
+            if let Some(path) = object
+                .get("detailPath")
+                .or_else(|| object.get("detail_path"))
+                .and_then(Value::as_str)
+                .filter(|path| !path.trim().is_empty())
+            {
+                return Some(path.to_owned());
+            }
+        }
+        for child in object.values() {
+            if let Some(path) = find_detail_path(child, subject_id) {
+                return Some(path);
+            }
+        }
+    } else if let Some(array) = value.as_array() {
+        for child in array {
+            if let Some(path) = find_detail_path(child, subject_id) {
+                return Some(path);
+            }
+        }
+    }
+    None
+}
+
+/// Resolves current downloadable metadata through the H5 website API.
+/// The H5 search result supplies the detailPath required by subject/download.
+pub async fn download_for_subject(
+    subject_id: &str,
+    title: &str,
+    season: usize,
+    episode: usize,
+) -> Result<Value, ScraperError> {
+    let search_result = search(title, 1).await?;
+    let detail_path = find_detail_path(&search_result, subject_id)
+        .ok_or(ScraperError::MissingToken)?;
+
+    let mut query = url::form_urlencoded::Serializer::new(String::new());
+    query
+        .append_pair("subjectId", subject_id)
+        .append_pair("se", &season.to_string())
+        .append_pair("ep", &episode.to_string())
+        .append_pair("detailPath", &detail_path);
+    let url = format!("{H5_API}/wefeed-h5api-bff/subject/download?{}", query.finish());
+
+    for attempt in 0..2 {
+        let token = guest_token().await?;
+        let response = http_client()
+            .get(&url)
+            .header(ACCEPT, "application/json")
+            .header("authorization", format!("Bearer {token}"))
+            .header("origin", H5_ORIGIN)
+            .header(REFERER, format!("{H5_ORIGIN}/"))
+            .header("x-request-lang", "en")
+            .header("x-no-high-risk-restrict", "0")
+            .header("x-vip-restrict", "1")
+            .header("x-client-info", r#"{"timezone":"Asia/Dhaka"}"#)
+            .header(USER_AGENT, web_user_agent())
+            .send()
+            .await?;
+
+        let status = response.status();
+        let headers = response.headers().clone();
+        let text = response.text().await?;
+        let body: Value = serde_json::from_str(&text)?;
+
+        if is_invalid_token(&body) || status.as_u16() == 401 {
+            *token_state().lock().await = None;
+            if attempt == 0 {
+                continue;
+            }
+            return Err(ScraperError::ApiStatus(401));
+        }
+        if !status.is_success() {
+            return Err(ScraperError::ApiStatus(status.as_u16()));
+        }
+        if body
+            .get("code")
+            .and_then(Value::as_i64)
+            .is_some_and(|code| code != 0)
+        {
+            return Err(ScraperError::ApiStatus(
+                body.get("code").and_then(Value::as_u64).unwrap_or(500) as u16,
+            ));
+        }
+
+        rotate_guest_token(&headers);
+        return Ok(body.get("data").cloned().unwrap_or(body));
+    }
+
+    Err(ScraperError::ApiStatus(401))
+}
+
+#[cfg(test)]
+mod download_tests {
+    use super::*;
+
+    #[test]
+    fn finds_detail_path_for_matching_subject_id() {
+        let payload = serde_json::json!({
+            "items": [
+                {"subjectId": "wrong", "detailPath": "wrong-title"},
+                {"subjectId": 12345, "detailPath": "right-title"}
+            ]
+        });
+        assert_eq!(
+            find_detail_path(&payload, "12345").as_deref(),
+            Some("right-title")
+        );
+    }
+
+    #[test]
+    fn does_not_use_detail_path_from_different_subject() {
+        let payload = serde_json::json!({
+            "items": [{"subjectId": "123", "detailPath": "another-title"}]
+        });
+        assert_eq!(find_detail_path(&payload, "456"), None);
+    }
+}
