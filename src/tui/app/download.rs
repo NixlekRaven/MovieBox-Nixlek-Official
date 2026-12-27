@@ -161,7 +161,7 @@ impl App {
                 self.service.http_client.clone()
             });
 
-        let is_dash = crate::player::is_dash_url(&link);
+        let is_adaptive = crate::player::is_adaptive_stream_url(&link);
 
         self.request_tasks.cancel_download();
         let validation_base_dir = base_dir.clone();
@@ -312,14 +312,14 @@ impl App {
                 }
             }
 
-            if is_dash {
+            if is_adaptive {
                 let has_ytdlp = crate::player::find_in_path("yt-dlp");
                 let has_ffmpeg = crate::player::find_in_path("ffmpeg");
                 let Some(ytdlp_bin) = has_ytdlp else {
                     let msg = if has_ffmpeg.is_none() {
-                        "Missing yt-dlp and ffmpeg for DASH download."
+                        "Missing yt-dlp and ffmpeg for adaptive-stream download."
                     } else {
-                        "Missing yt-dlp for DASH download."
+                        "Missing yt-dlp for adaptive-stream download."
                     };
                     sender.send(Action::DownloadFailed(msg.to_string())).ok();
                     return;
@@ -327,7 +327,7 @@ impl App {
                 if has_ffmpeg.is_none() {
                     sender
                         .send(Action::DownloadFailed(
-                            "Missing ffmpeg for DASH stream muxing.".to_string(),
+                            "Missing ffmpeg for adaptive-stream muxing.".to_string(),
                         ))
                         .ok();
                     return;
