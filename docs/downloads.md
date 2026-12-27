@@ -6,7 +6,7 @@ MovieBox-TUI includes a multi-segment HTTP chunked downloader supporting pause, 
 
 - **Storage Location**: Defaults to `~/Downloads/MovieBox-TUI/`. Configurable via `/settings` (General → Download Folder).
 - **Multi-Segment Engine**: Files are partitioned into concurrent byte ranges using HTTP RFC 7233 `Range: bytes=X-Y` requests.
-- **Single-Stream Fallback**: If an upstream server or CDN does not support range requests (returns HTTP `200 OK` instead of `206 Partial Content`) or terminates concurrent connections with HTTP 403 or 429, the engine falls back to single-stream sequential downloading.
+- **Single-Stream Fallback**: If an upstream server or CDN does not support range requests, rejects the initial range probe (HTTP 400, 403, 405, 416, or 501), or terminates concurrent connections with HTTP 403 or 429, the engine falls back to single-stream sequential downloading.
 ## File Lifecycle & State Files
 
 During download, files are saved with temporary extensions:
@@ -33,9 +33,9 @@ Upon completion, temporary sidecars are verified and renamed atomically to the t
 
 Authenticated streams (such as MovieBox DASH manifests or 4KHDHub mirrors) forward required headers (`User-Agent`, `Referer`, signed CloudFront cookies) to download workers so CDN transfers complete without `403 Forbidden` errors.
 
-## DASH Streams (`yt-dlp`)
+## Adaptive Streams (`yt-dlp`)
 
-MovieBox DASH and HLS (`.mpd` / `.m3u8`) streams require `yt-dlp` and `ffmpeg` to download and mux adaptive video and audio representations:
+MovieBox DASH (`.mpd`) and HLS (`.m3u8`) streams require `yt-dlp` and `ffmpeg` to download and mux adaptive video and audio representations:
 
 - **Windows**: `winget install yt-dlp.yt-dlp Gyan.FFmpeg`
 - **macOS**: `brew install yt-dlp ffmpeg`
