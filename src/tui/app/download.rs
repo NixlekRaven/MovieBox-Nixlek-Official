@@ -313,6 +313,11 @@ impl App {
             }
 
             if is_dash {
+                sender
+                    .send(Action::SetStatus(
+                        "Preparing DASH download tools (first run may download components)...".to_string(),
+                    ))
+                    .ok();
                 let tools = match crate::download_tools::resolve().await {
                     Ok(tools) => tools,
                     Err(err) => {
