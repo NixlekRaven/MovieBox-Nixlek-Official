@@ -249,7 +249,9 @@ impl App {
         }
 
         if matches!(picker.protocol_type(), ProtocolType::Halfblocks) {
-            log::info!("native terminal image protocol unavailable; using half-block poster rendering");
+            log::info!(
+                "native terminal image protocol unavailable; using half-block poster rendering"
+            );
         }
         self.accept_picker(picker);
     }
