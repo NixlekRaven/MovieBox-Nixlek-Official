@@ -201,8 +201,10 @@ impl crate::providers::ReleaseProvider for client::MovieBoxClient {
             push_unique_release(&mut releases, &mut seen_urls, rel);
         }
 
-        if let Some(title) = details_res.as_ref().ok().and_then(h5_subject_title) {
-            match h5::download_for_subject(id, title, season, episode).await {
+        let should_try_h5_fallback = releases.is_empty() || placeholders > 0;
+        if should_try_h5_fallback {
+            if let Some(title) = details_res.as_ref().ok().and_then(h5_subject_title) {
+                match h5::download_for_subject(id, title, season, episode).await {
                 Ok(payload) => {
                     let mut h5_items = Vec::new();
                     collect_h5_download_items(&payload, &mut h5_items);
@@ -227,8 +229,9 @@ impl crate::providers::ReleaseProvider for client::MovieBoxClient {
                         push_unique_release(&mut releases, &mut seen_urls, release);
                     }
                 }
-                Err(error) => {
-                    log::warn!("moviebox H5 download metadata fallback failed: {error}");
+                    Err(error) => {
+                        log::warn!("moviebox H5 download metadata fallback failed: {error}");
+                    }
                 }
             }
         }
