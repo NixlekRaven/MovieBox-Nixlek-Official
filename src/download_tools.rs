@@ -135,27 +135,41 @@ async fn download_verified(
         return Err("Downloaded tool was empty.".into());
     }
 
-    let temp = destination.with_extension(format!("download-{}", std::process::id()));
+    // Include a high-resolution nonce so separate app processes cannot collide
+    // on the same temporary filename while installing into the shared cache.
+    let nonce = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_nanos();
+    let temp = destination.with_extension(format!(
+        "download-{}-{nonce}",
+        std::process::id()
+    ));
     tokio::fs::write(&temp, binary)
         .await
         .map_err(|e| format!("Could not save downloaded tool: {e}"))?;
 
     #[cfg(unix)]
+    if let Err(error) = tokio::fs::set_permissions(
+        &temp,
+        std::fs::Permissions::from_mode(0o755),
+    )
+    .await
     {
-        use std::os::unix::fs::PermissionsExt;
-        tokio::fs::set_permissions(&temp, std::fs::Permissions::from_mode(0o755))
-            .await
-            .map_err(|e| format!("Could not mark tool executable: {e}"))?;
+        let _ = tokio::fs::remove_file(&temp).await;
+        return Err(format!("Could not mark tool executable: {error}"));
     }
 
     if destination.exists() {
-        tokio::fs::remove_file(destination)
-            .await
-            .map_err(|e| format!("Could not replace cached tool: {e}"))?;
+        if let Err(error) = tokio::fs::remove_file(destination).await {
+            let _ = tokio::fs::remove_file(&temp).await;
+            return Err(format!("Could not replace cached tool: {error}"));
+        }
     }
-    tokio::fs::rename(&temp, destination)
-        .await
-        .map_err(|e| format!("Could not install downloaded tool: {e}"))?;
+    if let Err(error) = tokio::fs::rename(&temp, destination).await {
+        let _ = tokio::fs::remove_file(&temp).await;
+        return Err(format!("Could not install downloaded tool: {error}"));
+    }
     Ok(())
 }
 
