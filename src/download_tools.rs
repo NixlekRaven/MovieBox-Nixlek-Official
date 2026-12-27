@@ -1,0 +1,187 @@
+//! On-demand, checksum-verified DASH download tools.
+//!
+//! The tools are kept in the user's MovieBox cache and are not bundled into the
+//! application release. Existing system installations are preferred.
+
+use std::path::{Path, PathBuf};
+
+#[derive(Debug, Clone)]
+pub struct DownloadTools {
+    pub yt_dlp: String,
+    pub ffmpeg: String,
+}
+
+const YTDLP_VERSION: &str = "2026.12.12";
+const FFMPEG_VERSION: &str = "b6.1.1";
+
+fn tool_dir() -> PathBuf {
+    crate::config::cache_dir().join("tools")
+}
+
+fn platform_assets() -> Result<(&'static str, &'static str, &'static str, &'static str, bool), String> {
+    #[cfg(target_os = "windows")]
+    {
+        if !cfg!(target_arch = "x86_64") {
+            return Err("Automatic DASH tools are currently available for Windows x64 only.".into());
+        }
+        return Ok((
+            "https://github.com/yt-dlp/yt-dlp/releases/download/2026.12.12/yt-dlp.exe",
+            "4ecf269cf8d492df9a1e5c8b52658a2b531bb18cb7739045229707fa3d8c76b6",
+            "https://github.com/eugeneware/ffmpeg-static/releases/download/b6.1.1/ffmpeg-win32-x64",
+            "04e1307997530f9cf2fe35cba2ca7e8875ca91da02f89d6c7243df819c94ad00",
+            false,
+        ));
+    }
+    #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+    {
+        return Ok((
+            "https://github.com/yt-dlp/yt-dlp/releases/download/2026.12.12/yt-dlp_macos",
+            "1f5896e8d8f6a29c97ce1b9831923284cbe852d086a52b9d7286065e5bbed619",
+            "https://github.com/eugeneware/ffmpeg-static/releases/download/b6.1.1/ffmpeg-darwin-arm64.gz",
+            "8923876afa8db5585022d7860ec7e589af192f441c56793971276d450ed3bbfa",
+            true,
+        ));
+    }
+    #[cfg(all(target_os = "macos", target_arch = "x86_64"))]
+    {
+        return Ok((
+            "https://github.com/yt-dlp/yt-dlp/releases/download/2026.12.12/yt-dlp_macos",
+            "1f5896e8d8f6a29c97ce1b9831923284cbe852d086a52b9d7286065e5bbed619",
+            "https://github.com/eugeneware/ffmpeg-static/releases/download/b6.1.1/ffmpeg-darwin-x64.gz",
+            "929b375c1182d956c51f7ac25e0b2b0411fb01f6f407aa15c9758efeb4242106",
+            true,
+        ));
+    }
+    #[allow(unreachable_code)]
+    Err("Automatic DASH tools are supported on Windows x64 and macOS Intel/Apple Silicon.".into())
+}
+
+async fn download_verified(
+    client: &reqwest::Client,
+    url: &str,
+    expected_sha256: &str,
+    destination: &Path,
+    gzip: bool,
+) -> Result<(), String> {
+    use sha2::{Digest, Sha256};
+
+    if let Some(parent) = destination.parent() {
+        tokio::fs::create_dir_all(parent)
+            .await
+            .map_err(|e| format!("Could not create tool directory: {e}"))?;
+    }
+
+    let response = client
+        .get(url)
+        .header(reqwest::header::USER_AGENT, concat!("MovieBox-Nixlek/", env!("CARGO_PKG_VERSION")))
+        .send()
+        .await
+        .map_err(|e| format!("Tool download request failed: {e}"))?
+        .error_for_status()
+        .map_err(|e| format!("Tool download failed: {e}"))?;
+    let archive = response
+        .bytes()
+        .await
+        .map_err(|e| format!("Could not read downloaded tool: {e}"))?;
+
+    let actual = format!("{:x}", Sha256::digest(&archive));
+    if actual != expected_sha256 {
+        return Err(format!("Tool checksum verification failed for {}.", destination.display()));
+    }
+
+    let binary = if gzip {
+        use flate2::read::GzDecoder;
+        use std::io::Read;
+        let mut decoded = Vec::new();
+        GzDecoder::new(std::io::Cursor::new(archive))
+            .read_to_end(&mut decoded)
+            .map_err(|e| format!("Could not unpack FFmpeg: {e}"))?;
+        decoded
+    } else {
+        archive.to_vec()
+    };
+
+    if binary.is_empty() {
+        return Err("Downloaded tool was empty.".into());
+    }
+
+    let temp = destination.with_extension(format!("download-{}", std::process::id()));
+    tokio::fs::write(&temp, binary)
+        .await
+        .map_err(|e| format!("Could not save downloaded tool: {e}"))?;
+
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        tokio::fs::set_permissions(&temp, std::fs::Permissions::from_mode(0o755))
+            .await
+            .map_err(|e| format!("Could not mark tool executable: {e}"))?;
+    }
+
+    if destination.exists() {
+        tokio::fs::remove_file(destination)
+            .await
+            .map_err(|e| format!("Could not replace cached tool: {e}"))?;
+    }
+    tokio::fs::rename(&temp, destination)
+        .await
+        .map_err(|e| format!("Could not install downloaded tool: {e}"))?;
+    Ok(())
+}
+
+async fn is_executable(path: &Path) -> bool {
+    if !path.is_file() {
+        return false;
+    }
+    tokio::process::Command::new(path)
+        .arg("--version")
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .status()
+        .await
+        .is_ok_and(|status| status.success())
+}
+
+/// Resolve system tools first, then install pinned binaries into the app cache.
+pub async fn resolve() -> Result<DownloadTools, String> {
+    let system_ytdlp = crate::player::find_in_path("yt-dlp");
+    let system_ffmpeg = crate::player::find_in_path("ffmpeg");
+    if let (Some(yt_dlp), Some(ffmpeg)) = (system_ytdlp.clone(), system_ffmpeg.clone()) {
+        return Ok(DownloadTools { yt_dlp, ffmpeg });
+    }
+
+    let (yt_url, yt_hash, ff_url, ff_hash, ff_gzip) = platform_assets()?;
+    let dir = tool_dir();
+    let yt_path = dir.join(if cfg!(target_os = "windows) { "yt-dlp.exe" } else { "yt-dlp" });
+    let ff_path = dir.join(if cfg!(target_os = "windows) { "ffmpeg.exe" } else { "ffmpeg" });
+    let client = reqwest::Client::builder()
+        .connect_timeout(std::time::Duration::from_secs(20))
+        .timeout(std::time::Duration::from_secs(600))
+        .build()
+        .map_err(|e| format!("Could not initialize tool downloader: {e}"))?;
+
+    let yt_dlp = if let Some(path) = system_ytdlp {
+        path
+    } else {
+        if !is_executable(&yt_path).await {
+            log::info!("Installing yt-dlp {YTDLP_VERSION} for DASH downloads.");
+            download_verified(&client, yt_url, yt_hash, &yt_path, false).await?;
+        }
+        yt_path.to_string_lossy().into_owned()
+    };
+
+    let ffmpeg = if let Some(path) = system_ffmpeg {
+        path
+    } else {
+        if !is_executable(&ff_path).await {
+            log::info!("Installing FFmpeg {FFMPEG_VERSION} for DASH downloads.");
+            download_verified(&client, ff_url, ff_hash, &ff_path, ff_gzip).await?;
+        }
+        ff_path.to_string_lossy().into_owned()
+    };
+
+    if !is_executable(Path::new(&yt_dlp)).await || !is_executable(Path::new(&ffmpeg)).await {
+        return Err("The downloaded DASH tools could not be executed on this device.".into());
+    }
+    Ok(DownloadTools { yt_dlp, ffmpeg })
+}
