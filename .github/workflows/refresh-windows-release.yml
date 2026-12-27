@@ -1,6 +1,10 @@
 name: Refresh Windows release asset
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/refresh-windows-release.yml"
   workflow_dispatch:
     inputs:
       tag:
@@ -34,7 +38,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ inputs.tag || 'v0.1.43' }}
         run: |
-          if ($env:RELEASE_TAG -notmatch '^v[0-9]+\\.[0-9]+\\.[0-9]+$') {
+          if ($env:RELEASE_TAG -notmatch '^v[0-9]+\.[0-9]+\.[0-9]+$') {
             throw "Invalid release tag: $env:RELEASE_TAG"
           }
           gh release view $env:RELEASE_TAG --repo $env:GITHUB_REPOSITORY
@@ -65,7 +69,7 @@ jobs:
         run: |
           gh release download $env:RELEASE_TAG --repo $env:GITHUB_REPOSITORY --pattern SHA256SUMS --dir .
           if ($LASTEXITCODE -ne 0) { throw "Could not download existing SHA256SUMS; refusing to modify release." }
-          $lines = Get-Content SHA256SUMS | Where-Object { $_ -notmatch '\\s+MovieBox-Nixlek_Windows_x64\\.zip$' }
+          $lines = Get-Content SHA256SUMS | Where-Object { $_ -notmatch '\s+MovieBox-Nixlek_Windows_x64\.zip$' }
           $hash = (Get-FileHash MovieBox-Nixlek_Windows_x64.zip -Algorithm SHA256).Hash.ToLower()
           @($lines) + "$hash  MovieBox-Nixlek_Windows_x64.zip" | Set-Content -Encoding ascii SHA256SUMS
           gh release upload $env:RELEASE_TAG MovieBox-Nixlek_Windows_x64.zip SHA256SUMS --repo $env:GITHUB_REPOSITORY --clobber
