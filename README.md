@@ -223,6 +223,131 @@ If macOS blocks the downloaded unsigned executable, only after confirming it cam
 xattr -d com.apple.quarantine "$HOME/.local/bin/moviebox-nixlek"
 ```
 
+## ⌨️ Keyboard Navigation — Windows & macOS
+
+<details>
+<summary><strong>Open the complete keyboard shortcut guide</strong></summary>
+
+> **Platform support:** Every shortcut listed below works on both **Windows** and **macOS**. MovieBox-Nixlek uses **Ctrl** on both platforms — use the Control key, not Command (⌘), on a Mac.
+
+### Global navigation
+
+| Key / Shortcut | Action | Windows | macOS |
+|:--|:--|:--:|:--:|
+| `↑` / `↓` or `k` / `j` | Move selection up / down | ✓ | ✓ |
+| `←` / `→` or `h` / `l` | Switch panes, move between columns, or move the input cursor | ✓ | ✓ |
+| `Home` / `End` or `g` / `G` | Jump to the beginning / end of a list or text input | ✓ | ✓ |
+| `PageUp` / `PageDown` | Scroll by a page | ✓ | ✓ |
+| `Enter` | Open, play, confirm, or submit | ✓ | ✓ |
+| `Space` / `P` | Play or resume supported playback | ✓ | ✓ |
+| `Esc` | Close a dialog, dismiss a popup, or cancel an input | ✓ | ✓ |
+| `Tab` / `Shift+Tab` | Switch tabs or panes; accept autocomplete suggestions | ✓ | ✓ |
+| `?` | Open the interactive keyboard-help dialog | ✓ | ✓ |
+| `q` or `Ctrl+C` | Quit the application | ✓ | ✓ |
+| `Ctrl+P` | Cycle the active provider | ✓ | ✓ |
+| `Ctrl+S` | Switch to Streaming Mode | ✓ | ✓ |
+| `Ctrl+T` | Switch to TV Mode | ✓ | ✓ |
+| `n` | Open the Network Monitor | ✓ | ✓ |
+| `c` | Clear the active search query (Normal mode) | ✓ | ✓ |
+| `f` | Toggle favorite for the selected title | ✓ | ✓ |
+| `d` | Download the selected stream / season, or delete a supported entry | ✓ | ✓ |
+| `p` | Pause the active download | ✓ | ✓ |
+| `r` | Resume a paused download; otherwise refresh the current view | ✓ | ✓ |
+| `x` / `X` | Cancel the active download | ✓ | ✓ |
+
+### Search and text-input editing
+
+| Key / Shortcut | Action | Windows | macOS |
+|:--|:--|:--:|:--:|
+| `←` / `→` | Move the text cursor one character | ✓ | ✓ |
+| `Home` / `End` | Move to the start / end of the input | ✓ | ✓ |
+| `Backspace` | Delete the character before the cursor | ✓ | ✓ |
+| `Delete` | Delete the character at the cursor | ✓ | ✓ |
+| `Ctrl+W` | Delete the word before the cursor | ✓ | ✓ |
+| `Ctrl+U` | Clear the input line | ✓ | ✓ |
+| `Tab` | Accept an autocomplete suggestion or command | ✓ | ✓ |
+| `Enter` | Submit the input | ✓ | ✓ |
+| `Esc` | Cancel the input prompt | ✓ | ✓ |
+
+### Dialogs, popups, and selection lists
+
+| Key / Shortcut | Action | Windows | macOS |
+|:--|:--|:--:|:--:|
+| `↑` / `↓` or `k` / `j` | Move through popup choices | ✓ | ✓ |
+| `Home` / `End` | Select the first / last item | ✓ | ✓ |
+| `PageUp` / `PageDown` | Move through a list by a page | ✓ | ✓ |
+| `Enter` / `Space` | Confirm or activate the selected item | ✓ | ✓ |
+| `Esc` / `q` | Close a popup without applying a selection | ✓ | ✓ |
+| `r` | Reload TV playlist sources or addon catalogs (their managers) | ✓ | ✓ |
+| `d` / `Delete` | Remove the selected TV playlist or addon source | ✓ | ✓ |
+
+### Details screen
+
+| Key / Shortcut | Action | Windows | macOS |
+|:--|:--|:--:|:--:|
+| `Tab` / `Shift+Tab` | Switch Languages, Seasons, Episodes, and Streams panes | ✓ | ✓ |
+| `←` / `→` or `h` / `l` | Move between details panes | ✓ | ✓ |
+| `↑` / `↓` or `k` / `j` | Move through items in the active pane | ✓ | ✓ |
+| `Enter` / `Space` / `p` | Play a stream, expand a season, or select a language | ✓ | ✓ |
+| `d` | Download the selected stream or the active season | ✓ | ✓ |
+| `f` | Toggle the current title as a favorite | ✓ | ✓ |
+| `i` | Open the synopsis and plot overview | ✓ | ✓ |
+| `r` | Refresh streams for the selected title or episode | ✓ | ✓ |
+| `Esc` / `q` | Return to the previous screen | ✓ | ✓ |
+
+### Special dialogs and settings
+
+| Screen | Key / Shortcut | Action | Windows | macOS |
+|:--|:--|:--|:--:|:--:|
+| Synopsis | `↑` / `↓` or `k` / `j` | Scroll one line | ✓ | ✓ |
+| Synopsis | `PageUp` / `PageDown` | Scroll five lines | ✓ | ✓ |
+| Synopsis | `Esc` / `q` / `i` / `Enter` | Close the synopsis | ✓ | ✓ |
+| Settings | `Tab` / `Shift+Tab` | Switch settings categories | ✓ | ✓ |
+| Settings | `↑` / `↓` or `k` / `j` | Move between settings | ✓ | ✓ |
+| Settings | `←` / `→` or `h` / `l` | Change a value or toggle an option | ✓ | ✓ |
+| Settings | `Enter` / `Space` | Open or activate the selected setting | ✓ | ✓ |
+| Settings | `d` (Download Folder row) | Reset the download folder to its default | ✓ | ✓ |
+| Settings | `Esc` / `q` | Close settings and save changes | ✓ | ✓ |
+| Update prompt | `u` | Start the supported direct update | ✓ | ✓ |
+| Update prompt | `b` / `s` | Acknowledge the Homebrew / Scoop installation notice when applicable | ✓ | ✓ |
+| Update prompt | `o` | Open the release notes in the default browser | ✓ | ✓ |
+| Update prompt | `Esc` / `q` | Dismiss the update prompt | ✓ | ✓ |
+| Network Monitor | `n` / `Esc` | Close the Network Monitor | ✓ | ✓ |
+
+### Slash commands
+
+Type these commands in the Home screen search field:
+
+| Command | Action |
+|:--|:--|
+| `/settings` | Open Settings |
+| `/config` | Open the TV Playlist Manager or Addon Manager, depending on the active mode |
+| `/browse` | Open curated browse views |
+| `/history` | View watch history |
+| `/favorites` | View favorite titles |
+| `/list` | List loaded live TV channels |
+| `/clear` | Clear the search and results |
+| `/help` | Open keyboard help |
+| `/exit` | Quit the application |
+
+### Mouse controls
+
+| Mouse action | Result |
+|:--|:--|
+| Left click | Select or activate cards, tabs, buttons, and playlist entries |
+| Scroll wheel | Scroll results, seasons, episodes, and dialogs |
+| Click outside a dialog | Dismiss the active dialog |
+
+### macOS keyboard notes
+
+- Use **Control (⌃)** for every `Ctrl+` shortcut above. **Command (⌘) shortcuts are not used** by the application.
+- On MacBook keyboards without dedicated navigation keys, `Fn+↑` / `Fn+↓` commonly act as `PageUp` / `PageDown`, and `Fn+←` / `Fn+→` commonly act as `Home` / `End`.
+- Terminal-emulator key mappings can vary. If a key is intercepted by the terminal, use the equivalent alternative shown in the tables (for example, arrow keys or `k` / `j`).
+
+**Tip:** Press `?` inside MovieBox-Nixlek at any time to open its built-in shortcut help.
+
+</details>
+
 ## Quick Start
 
 Run `moviebox-nixlek` from Terminal.
