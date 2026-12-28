@@ -77,7 +77,7 @@ A multi-source streaming experience with dedicated providers, flexible playback,
   <img src="https://img.shields.io/badge/MOVIEBOX-Movies%20%26%20TV-E85D04?style=for-the-badge&logo=film&logoColor=white" alt="MovieBox">
   <img src="https://img.shields.io/badge/4KHDHUB-4K%20Streaming-6C63FF?style=for-the-badge&logo=4k&logoColor=white" alt="4KHDHub">
   <img src="https://img.shields.io/badge/DRAMACHI-Anime%20%26%20Animation-E84393?style=for-the-badge&logo=crunchyroll&logoColor=white" alt="DramaChi">
-  <img src="https://img.shields.io/badge/FTP-Local%20Streaming-16A085?style=for-the-badge&logo=server&logoColor=white" alt="FTP providers">
+  <img src="https://img.shields.io/badge/BD-FTP-Local%20Streaming-16A085?style=for-the-badge&logo=server&logoColor=white" alt="FTP providers">
 </p>
 
 <details>
