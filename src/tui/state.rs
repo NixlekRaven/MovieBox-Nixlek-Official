@@ -1177,7 +1177,7 @@ pub enum AddonManagerRow {
 
 impl AppState {
     pub fn tv_manager_rows(&self) -> Vec<TvManagerRow> {
-        let mut rows = Vec::with_capacity(self.tv_playlists.len() + 1);
+        let mut rows = Vec::with_capacity(self.tv_playlists.len() + 2);
         for index in 0..self.tv_playlists.len() {
             rows.push(TvManagerRow::Playlist(index));
         }
