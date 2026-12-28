@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.1.44] - 2026-12-29
+
+### Added
+- Added resilient source recovery for MovieBox downloads, including native H5, website, legacy-resource, and UGC fallback paths.
+- Added sequential multi-source download attempts for providers that expose multiple candidate URLs.
+- Added HLS manifest-aware routing and automatic yt-dlp / FFmpeg provisioning for supported DASH downloads.
+
+### Improved
+- Improved resumable downloads with destination locking, validator-aware resume checks, safe partial-file recovery, atomic metadata writes, and completion validation.
+- Improved 4KHDHub and DramaChi source handling, diagnostics, and regression coverage.
+- Preserved provider-specific headers and source metadata while retrying alternate candidates.
+
+### Verified
+- Passed formatting, build, tests, and smoke checks on Windows x64, macOS Intel, and macOS Apple Silicon.
+
 ## [0.1.43] - 2026-12-27
 
 ### Added
