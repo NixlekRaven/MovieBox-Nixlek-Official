@@ -38,11 +38,20 @@ fn code_line(index: usize, frame: u32, width: usize) -> String {
     let body = match index % 8 {
         0 => format!("  fn initialize_module_{index}() -> Result<(), RuntimeError> {{"),
         1 => format!("      let service = ProviderService::connect(); // node_{phase:02}"),
-        2 => format!("      runtime.load_component(\"module_{:02}\").await?;", (phase + index) % 32),
-        3 => format!("      download_engine.register_worker(SourcePool::new({}));", 3 + phase % 5),
+        2 => format!(
+            "      runtime.load_component(\"module_{:02}\").await?;",
+            (phase + index) % 32
+        ),
+        3 => format!(
+            "      download_engine.register_worker(SourcePool::new({}));",
+            3 + phase % 5
+        ),
         4 => format!("      renderer.set_palette(ColorProfile::DynamicRgb);"),
         5 => format!("      cache.synchronize(CachePolicy::SafeResume);"),
-        6 => format!("      status::report(StartupState::Stage({}));", (frame / 10) % 10 + 1),
+        6 => format!(
+            "      status::report(StartupState::Stage({}));",
+            (frame / 10) % 10 + 1
+        ),
         _ => "      // NIXLEK :: BUILT FOR PERFORMANCE".to_string(),
     };
     fit_line(&body, width)
@@ -70,8 +79,8 @@ pub fn play() -> bool {
     let mut succeeded = true;
     for frame in 0..INTRO_FRAMES {
         let progress = ((frame + 1) * 100 / INTRO_FRAMES) as usize;
-        let stage_index = ((frame as usize) * STARTUP_STAGES.len() / INTRO_FRAMES)
-            .min(STARTUP_STAGES.len() - 1);
+        let stage_index =
+            ((frame as usize) * STARTUP_STAGES.len() / INTRO_FRAMES).min(STARTUP_STAGES.len() - 1);
         let bar_width = width.saturating_sub(18).min(44).max(4);
         let filled = bar_width * progress / 100;
         let bar = format!(
@@ -86,8 +95,16 @@ pub fn play() -> bool {
             g: 110_u8.saturating_add(hue / 3),
             b: 255_u8.saturating_sub(hue / 4),
         };
-        let dim = Color::Rgb { r: 75, g: 91, b: 125 };
-        let bright = Color::Rgb { r: 215, g: 226, b: 255 };
+        let dim = Color::Rgb {
+            r: 75,
+            g: 91,
+            b: 125,
+        };
+        let bright = Color::Rgb {
+            r: 215,
+            g: 226,
+            b: 255,
+        };
         let log_rows = height.saturating_sub(8);
         let visible_logs = log_rows.min(12);
 
@@ -107,7 +124,10 @@ pub fn play() -> bool {
             let line = if row == 0 {
                 fit_line(" NIXLEK // SYSTEM BOOT  ::  MOVIEBOX TERMINAL", width)
             } else if row == 2 {
-                fit_line(" [ runtime ] [ providers ] [ download-engine ] [ interface ] [ media ]", width)
+                fit_line(
+                    " [ runtime ] [ providers ] [ download-engine ] [ interface ] [ media ]",
+                    width,
+                )
             } else if row >= 4 && row < 4 + visible_logs {
                 code_line(row - 4 + frame as usize / 2, frame, width)
             } else if row == height.saturating_sub(4) {
@@ -115,12 +135,19 @@ pub fn play() -> bool {
             } else if row == height.saturating_sub(3) {
                 fit_line(&format!("   {}", bar), width)
             } else if row == height.saturating_sub(2) {
-                fit_line("   SYSTEM CHECKS  ::  MODULES  OK  |  SERVICES  READY  |  UI  LOADING", width)
+                fit_line(
+                    "   SYSTEM CHECKS  ::  MODULES  OK  |  SERVICES  READY  |  UI  LOADING",
+                    width,
+                )
             } else {
                 let tick = (frame as usize + row * 11) % width.max(1);
                 let mut background = vec![' '; width];
                 if width > 0 {
-                    background[tick] = if (row + frame as usize) % 2 == 0 { '>' } else { '_' };
+                    background[tick] = if (row + frame as usize) % 2 == 0 {
+                        '>'
+                    } else {
+                        '_'
+                    };
                 }
                 background.into_iter().collect()
             };
@@ -130,7 +157,11 @@ pub fn play() -> bool {
             } else if row == height.saturating_sub(3) {
                 bright
             } else if row >= 4 && row < 4 + visible_logs {
-                if (row + frame as usize) % 4 == 0 { accent } else { dim }
+                if (row + frame as usize) % 4 == 0 {
+                    accent
+                } else {
+                    dim
+                }
             } else {
                 dim
             };
@@ -184,7 +215,12 @@ mod tests {
     #[test]
     fn fitted_lines_never_exceed_the_requested_width() {
         for width in [0, 1, 12, 40, 80, 160] {
-            assert_eq!(fit_line("NIXLEK • BUILT FOR PERFORMANCE", width).chars().count(), width);
+            assert_eq!(
+                fit_line("NIXLEK • BUILT FOR PERFORMANCE", width)
+                    .chars()
+                    .count(),
+                width
+            );
         }
     }
 }
