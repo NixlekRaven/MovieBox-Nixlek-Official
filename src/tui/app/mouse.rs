@@ -471,6 +471,50 @@ impl App {
             return true;
         }
 
+        if self.state.tv_country_picker_popup {
+            let popup = crate::tui::overlay::tv_country_picker_layout(area);
+            if popup.contains(ratatui::layout::Position::new(col, row)) {
+                let inner = Rect {
+                    x: popup.x.saturating_add(1),
+                    y: popup.y.saturating_add(1),
+                    width: popup.width.saturating_sub(2),
+                    height: popup.height.saturating_sub(2),
+                };
+                let list_y = inner.y.saturating_add(1);
+                let list_height = inner.height.saturating_sub(2);
+                let query = self.state.tv_country_search.to_lowercase();
+                let filtered_indices: Vec<usize> = self
+                    .state
+                    .tv_countries
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, country)| {
+                        query.is_empty()
+                            || country.name.to_lowercase().contains(&query)
+                            || country.code.to_lowercase().contains(&query)
+                    })
+                    .map(|(index, _)| index)
+                    .collect();
+
+                if row >= list_y && row < list_y.saturating_add(list_height) {
+                    let visible_index = (row - list_y) as usize;
+                    if let Some(&country_index) = filtered_indices.get(visible_index) {
+                        self.state.tv_country_selected = visible_index;
+                        self.state
+                            .tv_country_list_state
+                            .select(Some(visible_index));
+                        self.action_sender
+                            .send(Action::TvCountrySelect(country_index))
+                            .ok();
+                    }
+                }
+            } else {
+                self.state.tv_country_picker_popup = false;
+                self.state.tv_config_popup = true;
+            }
+            return true;
+        }
+
         if self.state.tv_config_popup {
             let rows = self.state.tv_manager_rows();
             let total_rows = rows.len();
