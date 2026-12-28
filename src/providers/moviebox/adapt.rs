@@ -691,8 +691,31 @@ pub fn is_deprecation_notice_url(url: &str) -> bool {
     lower.contains("1c7de0bd3393702d9191801f15f88f8d")
         || lower.contains("9a0461bc39da389663bf3dbb17091d3f")
         || lower.contains("b164fbfb4347792950bdfbfb563d39d9")
+        || lower.contains("80da52722ee7de7a4303290af6783424")
+        || lower.contains("please_update")
+        || lower.contains("update_app")
         || lower.contains("/notice.mp4")
+        || (lower.contains("aoneroom.com/other/") && lower.contains("upgrade"))
         || (lower.contains("macdn.aoneroom.com") && lower.contains("/other/"))
+}
+
+pub const TRAP_MAX_DURATION_SECS: u64 = 30;
+pub const TRAP_MAX_SIZE_BYTES: u64 = 10_000_000;
+
+/// Detect short placeholder clips even when the provider rotates its notice URL.
+pub fn is_trap_video_entry(url: &str, duration_secs: Option<u64>, size_bytes: Option<u64>) -> bool {
+    if url.trim().is_empty() || is_deprecation_notice_url(url) {
+        return true;
+    }
+    if let Some(duration) = duration_secs {
+        if duration > 0
+            && duration <= TRAP_MAX_DURATION_SECS
+            && size_bytes.is_none_or(|size| size == 0 || size < TRAP_MAX_SIZE_BYTES)
+        {
+            return true;
+        }
+    }
+    false
 }
 
 fn to_dash_mpd(url_str: &str) -> Option<String> {

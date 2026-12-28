@@ -409,7 +409,7 @@ impl DramachiClient {
         &self,
         fid: &str,
         disk: &str,
-    ) -> Result<(String, String), DramachiError> {
+    ) -> Result<(Vec<SourceMirror>, String), DramachiError> {
         let url = format!(
             "{}?interface=getFile&fid={}&findex={}",
             self.base_url,
@@ -426,30 +426,66 @@ impl DramachiClient {
             .host_info
             .ok_or_else(|| DramachiError::Parsing("missing hostInfo in getFile".to_string()))?;
 
-        let file_info = data
-            .file_info
-            .as_ref()
-            .and_then(|f| f.first())
+        let file_infos = data.file_info.as_ref().ok_or(DramachiError::NotFound)?;
+        let primary = file_infos
+            .iter()
+            .find(|item| {
+                item.url
+                    .as_deref()
+                    .is_some_and(|url| !url.trim().is_empty())
+            })
             .ok_or(DramachiError::NotFound)?;
 
-        let raw_url = file_info
-            .url
-            .as_deref()
-            .ok_or_else(|| DramachiError::Parsing("missing url in fileInfo".to_string()))?;
-
-        let filename = file_info
+        let filename = primary
             .filename
             .clone()
-            .or_else(|| file_info.f_title.clone())
+            .or_else(|| primary.f_title.clone())
             .unwrap_or_else(|| format!("{fid}.mkv"));
 
-        let stream_url = format!(
-            "https://{}/cdn/{}",
-            host_info.host.trim_end_matches('/'),
-            raw_url.trim_start_matches('/')
-        );
+        // The API can return more than one fileInfo URL for the same file.
+        // Keep only entries that identify the same filename; other entries may
+        // represent different files and must not be treated as mirrors.
+        let mut mirrors = Vec::new();
+        let mut seen_urls = std::collections::HashSet::new();
+        for item in file_infos {
+            let Some(raw_url) = item
+                .url
+                .as_deref()
+                .map(str::trim)
+                .filter(|url| !url.is_empty())
+            else {
+                continue;
+            };
+            let item_filename = item
+                .filename
+                .as_deref()
+                .or(item.f_title.as_deref())
+                .unwrap_or(&filename);
+            if item_filename != filename || !seen_urls.insert(raw_url.to_string()) {
+                continue;
+            }
 
-        Ok((stream_url, filename))
+            mirrors.push(SourceMirror {
+                label: if mirrors.is_empty() {
+                    "Dramachi CDN".to_string()
+                } else {
+                    format!("Dramachi CDN {}", mirrors.len() + 1)
+                },
+                resolver_url: format!(
+                    "https://{}/cdn/{}",
+                    host_info.host.trim_end_matches('/'),
+                    raw_url.trim_start_matches('/')
+                ),
+                headers: vec![],
+                direct_file: true,
+            });
+        }
+
+        if mirrors.is_empty() {
+            return Err(DramachiError::NotFound);
+        }
+
+        Ok((mirrors, filename))
     }
 
     pub async fn episode_streams(
@@ -535,7 +571,7 @@ impl DramachiClient {
                 let ep_size = ep.size.clone();
                 async move {
                     match self.fetch_file_stream(&ep_fid, &ep_disk).await {
-                        Ok((stream_url, filename)) => {
+                        Ok((mirrors, filename)) => {
                             let quality = ep_quality.filter(|q| !q.is_empty());
                             let size_bytes = crate::providers::models::parse_size_bytes(
                                 ep_size.as_deref().unwrap_or_default(),
@@ -550,12 +586,7 @@ impl DramachiClient {
                                 size_bytes,
                                 season: if season > 0 { Some(season) } else { None },
                                 episode: if episode > 0 { Some(episode) } else { None },
-                                mirrors: vec![SourceMirror {
-                                    label: "Dramachi CDN".to_string(),
-                                    resolver_url: stream_url,
-                                    headers: vec![],
-                                    direct_file: true,
-                                }],
+                                mirrors,
                                 resource_id: Some(ep_fid),
                             })
                         }

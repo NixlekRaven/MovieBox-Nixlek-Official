@@ -210,8 +210,12 @@ pub fn parse_releases(
     let page_language =
         find_metadata(&document, "Audios:").and_then(|value| normalize_language_label(&value));
     let mut grouped: HashMap<String, Release> = HashMap::new();
+    let mut download_items_seen = 0usize;
+    let mut matching_items_seen = 0usize;
+    let mut items_with_mirrors = 0usize;
 
     for item in document.select(item_selector) {
+        download_items_seen += 1;
         let filename = text_of(item.select(filename_selector).next()).unwrap_or_default();
         if filename.is_empty() || is_archive(&filename) {
             continue;
@@ -220,6 +224,7 @@ pub fn parse_releases(
         if season > 0 && parsed_episode != Some((season, episode)) {
             continue;
         }
+        matching_items_seen += 1;
         let mirrors = item
             .select(link_selector)
             .filter_map(|link| {
@@ -242,6 +247,7 @@ pub fn parse_releases(
         if mirrors.is_empty() {
             continue;
         }
+        items_with_mirrors += 1;
         let size_text = item
             .select(size_selector)
             .filter_map(|node| text_of(Some(node)))
@@ -271,6 +277,18 @@ pub fn parse_releases(
             }
         }
     }
+    if download_items_seen == 0 {
+        return Err(FourKHdHubError::Parse(
+            "download section not found; the provider page may have changed or returned an access page"
+                .into(),
+        ));
+    }
+    if matching_items_seen > 0 && items_with_mirrors == 0 {
+        return Err(FourKHdHubError::Parse(
+            "download entries were found, but they contain no usable HTTPS mirror links".into(),
+        ));
+    }
+
     let mut releases = grouped.into_values().collect::<Vec<_>>();
     releases.sort_by(|left, right| {
         right
@@ -669,6 +687,40 @@ mod tests {
             results[0].poster_url.as_deref(),
             Some("https://4khdhub.example/posters/test.jpg")
         );
+    }
+
+    #[test]
+    fn reports_missing_download_section_instead_of_silent_empty_result() {
+        let error = super::parse_releases("<html><body>Access denied</body></html>", 0, 0)
+            .expect_err("missing download section should be diagnosed");
+        assert!(error.to_string().contains("download section not found"));
+    }
+
+    #[test]
+    fn reports_download_entries_without_mirror_links() {
+        let html = r#"
+            <div class="download-item">
+                <span class="file-title">Example.Movie.2024.1080p.mkv</span>
+            </div>
+        "#;
+        let error = super::parse_releases(html, 0, 0)
+            .expect_err("download entry without links should be diagnosed");
+        assert!(error.to_string().contains("no usable HTTPS mirror links"));
+    }
+
+    #[test]
+    fn preserves_empty_result_when_requested_episode_is_not_on_page() {
+        let html = r#"
+            <div id="episodes">
+                <div class="episode-download-item">
+                    <span class="episode-file-title">Example.Show.S01E01.1080p.mkv</span>
+                    <a href="https://mirror.example/file">Mirror</a>
+                </div>
+            </div>
+        "#;
+        let releases = super::parse_releases(html, 1, 2)
+            .expect("a page without the requested episode is not a parser failure");
+        assert!(releases.is_empty());
     }
 
     #[test]

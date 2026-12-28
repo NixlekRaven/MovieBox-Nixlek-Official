@@ -83,8 +83,7 @@ pub enum Action {
     DownloadStream(Option<String>),
     StartDownload(
         Option<String>,
-        Option<String>,
-        Vec<(String, String)>,
+        Vec<crate::providers::models::SourceMirror>,
         Option<u64>,
     ),
     UpdateDownload(Option<f64>, Option<String>),

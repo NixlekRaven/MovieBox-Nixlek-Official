@@ -124,6 +124,15 @@ pub fn is_dash_url(url: &str) -> bool {
     clean.ends_with(".mpd") || clean.contains("/dash/")
 }
 
+pub fn is_download_manifest_url(url: &str) -> bool {
+    let clean = url
+        .split(['?', '#'])
+        .next()
+        .unwrap_or(url)
+        .to_ascii_lowercase();
+    clean.ends_with(".mpd") || clean.ends_with(".m3u8") || clean.contains("/dash/")
+}
+
 pub fn ytdlp_format_selector(max_height: Option<u64>) -> String {
     if let Some(height) = max_height.filter(|&h| h > 0) {
         format!(
@@ -1572,6 +1581,25 @@ pub fn format_mpv_script_opts(
 mod tests {
     use super::*;
     use std::path::PathBuf;
+
+    #[test]
+    fn test_download_manifest_detection_covers_dash_and_hls() {
+        assert!(is_download_manifest_url(
+            "https://cdn.example.com/dash/index.mpd"
+        ));
+        assert!(is_download_manifest_url(
+            "https://cdn.example.com/video.m3u8"
+        ));
+        assert!(is_download_manifest_url(
+            "https://cdn.example.com/path/VIDEO.M3U8?token=abc#segment"
+        ));
+        assert!(!is_download_manifest_url(
+            "https://cdn.example.com/movie.mp4"
+        ));
+        assert!(!is_download_manifest_url(
+            "https://cdn.example.com/movie.mkv?token=abc"
+        ));
+    }
 
     #[test]
     fn test_format_mpv_script_opts_windows_paths() {
