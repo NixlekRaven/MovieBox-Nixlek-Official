@@ -498,6 +498,9 @@ impl App {
                                 crate::tui::state::TvManagerRow::AddPlaylist => {
                                     self.action_sender.send(Action::TvInputToggle(false)).ok();
                                 }
+                                crate::tui::state::TvManagerRow::BrowseCountries => {
+                                    self.action_sender.send(Action::TvBrowseCountries).ok();
+                                }
                                 crate::tui::state::TvManagerRow::Playlist(_) => {}
                             }
                         }
