@@ -378,9 +378,7 @@ impl App {
     }
 
     pub async fn handle_action(&mut self, action: Action) -> Option<()> {
-        if self.state.last_resize_time.is_some()
-            || !matches!(action, Action::Tick | Action::UpdateDownload(..))
-        {
+        if self.state.last_resize_time.is_some() || !matches!(action, Action::UpdateDownload(..)) {
             self.state.dirty = true;
         }
         match action {
@@ -571,11 +569,13 @@ impl App {
         };
 
         if self.draw_resize_badge(frame, content_area) {
+            self.draw_nixlek_watermark(frame, area);
             self.draw_clock_bar(frame, clock_area);
             return;
         }
 
         if self.draw_too_small_gate(frame, content_area) {
+            self.draw_nixlek_watermark(frame, area);
             self.draw_clock_bar(frame, clock_area);
             return;
         }
@@ -630,7 +630,49 @@ impl App {
                     Some("Paused" | "Resuming..." | "Pausing...")
                 ),
         );
+        self.draw_nixlek_watermark(frame, area);
         self.draw_clock_bar(frame, clock_area);
+    }
+
+    fn draw_nixlek_watermark(&self, frame: &mut Frame, area: Rect) {
+        if area.width < 8 || area.height == 0 {
+            return;
+        }
+        use ratatui::{
+            layout::Alignment,
+            style::{Color, Style},
+            text::{Line, Span},
+            widgets::Paragraph,
+        };
+
+        let palette = [
+            Color::Rgb(255, 72, 112),
+            Color::Rgb(255, 166, 64),
+            Color::Rgb(235, 230, 72),
+            Color::Rgb(72, 235, 150),
+            Color::Rgb(72, 190, 255),
+            Color::Rgb(176, 105, 255),
+        ];
+        let phase = (chrono::Local::now().timestamp_millis().max(0) / 180) as usize;
+        let spans = "NIXLEK"
+            .chars()
+            .enumerate()
+            .map(|(index, ch)| {
+                let color = palette[(phase / 3 + index * 2) % palette.len()];
+                Span::styled(ch.to_string(), Style::default().fg(color))
+            })
+            .collect::<Vec<_>>();
+        let watermark_width = 8_u16.min(area.width);
+        let watermark_area = Rect {
+            x: area.x + area.width.saturating_sub(watermark_width),
+            y: area.y,
+            width: watermark_width,
+            height: 1,
+        };
+        frame.render_widget(
+            Paragraph::new(Line::from(spans)).alignment(Alignment::Right),
+            watermark_area,
+        );
     }
 
     fn draw_clock_bar(&self, frame: &mut Frame, area: Rect) {
