@@ -498,11 +498,16 @@ impl App {
 
                 if row >= list_y && row < list_y.saturating_add(list_height) {
                     let visible_index = (row - list_y) as usize;
-                    if let Some(&country_index) = filtered_indices.get(visible_index) {
-                        self.state.tv_country_selected = visible_index;
+                    let selected_index = self
+                        .state
+                        .tv_country_list_state
+                        .offset()
+                        .saturating_add(visible_index);
+                    if let Some(&country_index) = filtered_indices.get(selected_index) {
+                        self.state.tv_country_selected = selected_index;
                         self.state
                             .tv_country_list_state
-                            .select(Some(visible_index));
+                            .select(Some(selected_index));
                         self.action_sender
                             .send(Action::TvCountrySelect(country_index))
                             .ok();
