@@ -119,9 +119,15 @@ impl App {
                 self.state.tv_countries = countries;
                 self.state.tv_countries_loading = false;
                 self.state.tv_country_selected = 0;
-                self.state.tv_country_list_state.select(
-                    if self.state.tv_countries.is_empty() { None } else { Some(0) },
-                );
+                let query = self.state.tv_country_search.to_lowercase();
+                let has_matches = self.state.tv_countries.iter().any(|country| {
+                    query.is_empty()
+                        || country.name.to_lowercase().contains(&query)
+                        || country.code.to_lowercase().contains(&query)
+                });
+                self.state
+                    .tv_country_list_state
+                    .select(if has_matches { Some(0) } else { None });
                 if self.state.tv_countries.is_empty() {
                     self.state.set_status_long("Country catalogue returned no countries.");
                 }
