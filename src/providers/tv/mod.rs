@@ -2,7 +2,7 @@ pub mod catalog;
 pub mod models;
 pub mod parser;
 
-pub use catalog::{country_playlist_url, fetch_countries, TvCountry};
+pub use catalog::{TvCountry, country_playlist_url, fetch_countries};
 pub use models::Channel;
 pub use parser::M3UParser;
 
@@ -24,8 +24,7 @@ mod tests {
     fn default_playlists_use_public_iptv_org_sources() {
         assert_eq!(DEFAULT_PLAYLISTS.len(), 3);
         assert!(DEFAULT_PLAYLISTS.iter().all(|url| {
-            url.starts_with("https://iptv-org.github.io/iptv/")
-                && url.ends_with(".m3u")
+            url.starts_with("https://iptv-org.github.io/iptv/") && url.ends_with(".m3u")
         }));
         assert!(DEFAULT_PLAYLISTS.contains(&"https://iptv-org.github.io/iptv/index.m3u"));
     }
