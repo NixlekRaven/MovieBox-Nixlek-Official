@@ -29,7 +29,7 @@
 
 ## Contents
 
-- [What's New](#-whats-new-in-v0143)
+- [What's New](#-whats-new-in-v0144)
 - [Features](#-features)
 - [Requirements](#requirements)
 - [Installation](#installation)
@@ -38,35 +38,29 @@
 - [Disclaimer](#disclaimer)
 - [License](#license)
 
-## ✨ What's New in v0.1.43
+## ✨ What's New in v0.1.44
 
 <details>
-<summary><strong>View What's New in v0.1.43</strong></summary>
+<summary><strong>View What's New in v0.1.44</strong></summary>
 
-### 🚀 MovieBox H5 integration restored
-- Replaced the failing mobile search route with the working H5-backed search flow.
-- Added isolated guest-token harvesting and token-aware H5 requests.
-- Restored MovieBox catalogue search and result parsing against the current H5 response format.
-- Verified MovieBox search, details, metadata, movie playback, and TV episode playback in the terminal.
+### 📥 Download recovery and reliability
+- Restored resilient MovieBox source recovery across native H5, website, legacy-resource, and UGC fallback paths.
+- Added sequential multi-source attempts when a provider supplies multiple candidate URLs.
+- Improved resumable downloads with destination locking, validator-aware resume checks, safe partial-file recovery, atomic metadata writes, and completion validation.
+- Added HLS manifest-aware routing and automatic yt-dlp / FFmpeg provisioning for supported DASH downloads.
 
-### 🖼️ Artwork experience highlighted
-- Restored artwork in MovieBox search results and details.
-- H5 result cover images now flow through the existing artwork pipeline.
-- Poster and backdrop presentation remain part of the core browsing experience.
-
-### 🔧 Provider compatibility and reliability
-- Improved MovieBox request compatibility and session handling.
-- Preserved provider host fallback and 4KHDHub server compatibility improvements.
-- Added/updated provider regression coverage for the integration.
-
-### ⚠️ Android / Termux support temporarily paused
-- Android / Termux is not supported from v0.1.42 onward.
-- Android / Termux source builds, CI builds, release archives, and installer downloads are disabled while platform issues are addressed.
-- This is a temporary pause, not a permanent discontinuation.
+### 🔧 Provider compatibility
+- Improved 4KHDHub candidate extraction, source ranking, request headers, and diagnostics.
+- Improved DramaChi multi-CDN source handling while preserving provider-specific metadata.
+- Added regression coverage for source recovery and download handling.
 
 ### 🖥️ Supported release platforms
 - Windows 10 / 11 (x64)
 - macOS (Apple Silicon and Intel)
+
+### ⚠️ Android / Termux support temporarily paused
+- Android / Termux remains unsupported while platform issues are addressed.
+- Android / Termux source builds, CI builds, release archives, and installer downloads remain disabled.
 
 </details>
 
@@ -133,7 +127,7 @@ Connect to supported FTP-based media sources and stream content through the app'
 | **Resolution Picker** | Select 4K, 1080p, 720p, 480p, or Auto quality when provided by the source. |
 | **External Players** | Launch streams in supported external media players. |
 | **Subtitles** | Multi-language subtitle selection. |
-| **Downloads** | Temporarily unavailable across all providers while external download gateways are being updated. Streaming remains available. |
+| **Downloads** | Multi-source download recovery, resumable transfers, and provider-aware source handling. |
 | **Navigation** | Keyboard and mouse navigation with a command palette. |
 | **Themes** | Built-in themes for a personalized terminal experience. |
 | **Continue Watching** | Pick up where you left off. |
