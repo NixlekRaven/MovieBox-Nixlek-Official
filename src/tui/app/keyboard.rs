@@ -564,6 +564,7 @@ impl App {
             && key.code == KeyCode::Backspace
             && !self.state.addon_manager_popup
             && !self.state.tv_config_popup
+            && !self.state.tv_country_picker_popup
         {
             self.state.input_mode = InputMode::Editing;
             self.state.favorites_focus = false;
