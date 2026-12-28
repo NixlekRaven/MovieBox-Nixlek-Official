@@ -2410,7 +2410,7 @@ pub fn draw(frame: &mut Frame, area: Rect, state: &mut AppState, theme: &Theme) 
                 state.basic_terminal,
             );
         } else {
-            let mut items = Vec::with_capacity(state.tv_playlists.len() + 1);
+            let mut items = Vec::with_capacity(state.tv_playlists.len() + 2);
 
             for (idx, source) in state.tv_playlists.iter().enumerate() {
                 let is_selected = state.tv_manager_selected == idx;
@@ -2459,6 +2459,20 @@ pub fn draw(frame: &mut Frame, area: Rect, state: &mut AppState, theme: &Theme) 
                 ratatui::text::Span::raw("  "),
             ]));
             items.push(add_item);
+
+            let is_browse_selected = state.tv_manager_selected == state.tv_playlists.len() + 1;
+            let browse_style = if is_browse_selected {
+                theme.text.add_modifier(ratatui::style::Modifier::BOLD)
+            } else {
+                theme.sapphire
+            };
+            items.push(ratatui::widgets::ListItem::new(ratatui::text::Line::from(vec![
+                ratatui::text::Span::raw("  "),
+                ratatui::text::Span::styled("◎ ", browse_style),
+                ratatui::text::Span::styled("Browse countries", browse_style),
+                ratatui::text::Span::raw("  "),
+            ])));
+
             let list = ratatui::widgets::List::new(items)
                 .highlight_style(crate::tui::overlay::selection_style(
                     theme,
@@ -2470,6 +2484,55 @@ pub fn draw(frame: &mut Frame, area: Rect, state: &mut AppState, theme: &Theme) 
             list_state.select(Some(state.tv_manager_selected));
             frame.render_stateful_widget(list, inner_area, &mut list_state);
         }
+    }
+
+    if state.tv_country_picker_popup {
+        let popup_area = crate::tui::overlay::tv_country_picker_layout(area);
+        let title = if state.tv_countries_loading {
+            "Loading countries..."
+        } else if state.tv_countries.is_empty() {
+            "Countries unavailable"
+        } else {
+            "Select Live TV Country"
+        };
+        let inner_area = crate::tui::widgets::ModalFrame::new(title, theme, state.basic_terminal)
+            .render(frame, popup_area, area);
+
+        let items = if state.tv_countries_loading {
+            vec![ratatui::widgets::ListItem::new("Fetching country catalogue...")]
+        } else if state.tv_countries.is_empty() {
+            vec![
+                ratatui::widgets::ListItem::new("No countries loaded."),
+                ratatui::widgets::ListItem::new("Press R to retry or Esc to go back."),
+            ]
+        } else {
+            state
+                .tv_countries
+                .iter()
+                .map(|country| {
+                    let flag = if country.flag.is_empty() {
+                        String::new()
+                    } else {
+                        format!("{} ", country.flag)
+                    };
+                    ratatui::widgets::ListItem::new(format!(
+                        " {}{} ({})",
+                        flag, country.name, country.code
+                    ))
+                })
+                .collect()
+        };
+        let list = ratatui::widgets::List::new(items)
+            .highlight_style(crate::tui::overlay::selection_style(
+                theme,
+                state.basic_terminal,
+            ))
+            .highlight_symbol("› ");
+        frame.render_stateful_widget(
+            list,
+            inner_area,
+            &mut state.tv_country_list_state,
+        );
     }
 
     if state.addon_manager_popup {
