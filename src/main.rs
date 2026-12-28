@@ -124,7 +124,7 @@ async fn main() -> std::io::Result<()> {
         eprintln!("{info}\n{backtrace}");
     }));
 
-    // Run the animated six-second, centered NIXLEK intro inside the terminal on every platform.
+    // Run the animated ten-second, full-terminal NIXLEK startup sequence on every platform.
     let _ = moviebox_tui::intro::play();
 
     let stdout = std::io::stdout();
