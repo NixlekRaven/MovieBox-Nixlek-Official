@@ -837,9 +837,9 @@ impl App {
                             KeyCode::Up if country_count > 0 => {
                                 self.state.tv_country_selected =
                                     self.state.tv_country_selected.saturating_sub(1);
-                                self.state.tv_country_list_state.select(
-                                    Some(self.state.tv_country_selected),
-                                );
+                                self.state
+                                    .tv_country_list_state
+                                    .select(Some(self.state.tv_country_selected));
                             }
                             KeyCode::Down if country_count > 0 => {
                                 self.state.tv_country_selected =
@@ -854,7 +854,9 @@ impl App {
                             }
                             KeyCode::End if country_count > 0 => {
                                 self.state.tv_country_selected = country_count - 1;
-                                self.state.tv_country_list_state.select(Some(country_count - 1));
+                                self.state
+                                    .tv_country_list_state
+                                    .select(Some(country_count - 1));
                             }
                             KeyCode::PageUp if country_count > 0 => {
                                 self.state.tv_country_selected =
@@ -871,8 +873,8 @@ impl App {
                                 );
                             }
                             KeyCode::Enter if country_count > 0 => {
-                                let country_index =
-                                    filtered_indices[self.state.tv_country_selected.min(country_count - 1)];
+                                let country_index = filtered_indices
+                                    [self.state.tv_country_selected.min(country_count - 1)];
                                 self.action_sender
                                     .send(Action::TvCountrySelect(country_index))
                                     .ok();
@@ -886,20 +888,30 @@ impl App {
                                         || country.name.to_lowercase().contains(&updated_query)
                                         || country.code.to_lowercase().contains(&updated_query)
                                 });
-                                self.state.tv_country_list_state.select(
-                                    if has_matches { Some(0) } else { None },
-                                );
+                                self.state.tv_country_list_state.select(if has_matches {
+                                    Some(0)
+                                } else {
+                                    None
+                                });
                             }
-                            KeyCode::Char('r') if key.modifiers.contains(KeyModifiers::CONTROL) => {
+                            KeyCode::Char('r')
+                                if key.modifiers.contains(KeyModifiers::CONTROL) =>
+                            {
                                 self.state.tv_countries.clear();
                                 self.state.tv_countries_loading = false;
                                 self.action_sender.send(Action::TvBrowseCountries).ok();
                             }
-                            KeyCode::Char('u') if key.modifiers.contains(KeyModifiers::CONTROL) => {
+                            KeyCode::Char('u')
+                                if key.modifiers.contains(KeyModifiers::CONTROL) =>
+                            {
                                 self.state.tv_country_search.clear();
                                 self.state.tv_country_selected = 0;
                                 self.state.tv_country_list_state.select(
-                                    if self.state.tv_countries.is_empty() { None } else { Some(0) },
+                                    if self.state.tv_countries.is_empty() {
+                                        None
+                                    } else {
+                                        Some(0)
+                                    },
                                 );
                             }
                             KeyCode::Char(character)
