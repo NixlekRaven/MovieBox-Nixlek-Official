@@ -812,6 +812,64 @@ impl App {
                         return None;
                     }
 
+                    if self.state.tv_country_picker_popup {
+                        let country_count = self.state.tv_countries.len();
+                        match key.code {
+                            KeyCode::Esc | KeyCode::Char('q') | KeyCode::Char('Q') => {
+                                self.state.tv_country_picker_popup = false;
+                                self.state.tv_config_popup = true;
+                            }
+                            KeyCode::Up | KeyCode::Char('k') if country_count > 0 => {
+                                self.state.tv_country_selected =
+                                    self.state.tv_country_selected.saturating_sub(1);
+                                self.state.tv_country_list_state.select(
+                                    Some(self.state.tv_country_selected),
+                                );
+                            }
+                            KeyCode::Down | KeyCode::Char('j') if country_count > 0 => {
+                                self.state.tv_country_selected =
+                                    (self.state.tv_country_selected + 1).min(country_count - 1);
+                                self.state.tv_country_list_state.select(
+                                    Some(self.state.tv_country_selected),
+                                );
+                            }
+                            KeyCode::Home if country_count > 0 => {
+                                self.state.tv_country_selected = 0;
+                                self.state.tv_country_list_state.select(Some(0));
+                            }
+                            KeyCode::End if country_count > 0 => {
+                                self.state.tv_country_selected = country_count - 1;
+                                self.state.tv_country_list_state.select(Some(country_count - 1));
+                            }
+                            KeyCode::PageUp if country_count > 0 => {
+                                self.state.tv_country_selected =
+                                    self.state.tv_country_selected.saturating_sub(10);
+                                self.state.tv_country_list_state.select(
+                                    Some(self.state.tv_country_selected),
+                                );
+                            }
+                            KeyCode::PageDown if country_count > 0 => {
+                                self.state.tv_country_selected =
+                                    (self.state.tv_country_selected + 10).min(country_count - 1);
+                                self.state.tv_country_list_state.select(
+                                    Some(self.state.tv_country_selected),
+                                );
+                            }
+                            KeyCode::Char('r') => {
+                                self.state.tv_countries.clear();
+                                self.state.tv_countries_loading = false;
+                                self.action_sender.send(Action::TvBrowseCountries).ok();
+                            }
+                            KeyCode::Enter | KeyCode::Char(' ') if country_count > 0 => {
+                                self.action_sender
+                                    .send(Action::TvCountrySelect(self.state.tv_country_selected))
+                                    .ok();
+                            }
+                            _ => {}
+                        }
+                        return None;
+                    }
+
                     if self.state.tv_config_popup {
                         if self.state.tv_input_active {
                             match key.code {
