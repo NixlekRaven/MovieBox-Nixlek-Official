@@ -57,13 +57,13 @@ impl FourKHdHubError {
                     "4KHDHub mirror link expired."
                 } else if lower.contains("no mirror links") {
                     "4KHDHub release has no mirror links."
+                } else if lower.contains("failed preflight") {
+                    "4KHDHub mirror links were found, but none passed the availability check."
                 } else if lower.contains("could not be resolved")
                     || lower.contains("resolver(s) failed")
                     || lower.contains("no download candidates")
                 {
                     "4KHDHub mirror links could not be resolved."
-                } else if lower.contains("failed preflight") {
-                    "4KHDHub mirror links were found, but none passed the availability check."
                 } else {
                     "No working 4KHDHub mirrors found."
                 }
