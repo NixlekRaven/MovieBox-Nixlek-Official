@@ -844,9 +844,9 @@ impl App {
                             KeyCode::Down if country_count > 0 => {
                                 self.state.tv_country_selected =
                                     (self.state.tv_country_selected + 1).min(country_count - 1);
-                                self.state.tv_country_list_state.select(
-                                    Some(self.state.tv_country_selected),
-                                );
+                                self.state
+                                    .tv_country_list_state
+                                    .select(Some(self.state.tv_country_selected));
                             }
                             KeyCode::Home if country_count > 0 => {
                                 self.state.tv_country_selected = 0;
@@ -861,16 +861,16 @@ impl App {
                             KeyCode::PageUp if country_count > 0 => {
                                 self.state.tv_country_selected =
                                     self.state.tv_country_selected.saturating_sub(10);
-                                self.state.tv_country_list_state.select(
-                                    Some(self.state.tv_country_selected),
-                                );
+                                self.state
+                                    .tv_country_list_state
+                                    .select(Some(self.state.tv_country_selected));
                             }
                             KeyCode::PageDown if country_count > 0 => {
                                 self.state.tv_country_selected =
                                     (self.state.tv_country_selected + 10).min(country_count - 1);
-                                self.state.tv_country_list_state.select(
-                                    Some(self.state.tv_country_selected),
-                                );
+                                self.state
+                                    .tv_country_list_state
+                                    .select(Some(self.state.tv_country_selected));
                             }
                             KeyCode::Enter if country_count > 0 => {
                                 let country_index = filtered_indices
@@ -894,16 +894,12 @@ impl App {
                                     None
                                 });
                             }
-                            KeyCode::Char('r')
-                                if key.modifiers.contains(KeyModifiers::CONTROL) =>
-                            {
+                            KeyCode::Char('r') if key.modifiers.contains(KeyModifiers::CONTROL) => {
                                 self.state.tv_countries.clear();
                                 self.state.tv_countries_loading = false;
                                 self.action_sender.send(Action::TvBrowseCountries).ok();
                             }
-                            KeyCode::Char('u')
-                                if key.modifiers.contains(KeyModifiers::CONTROL) =>
-                            {
+                            KeyCode::Char('u') if key.modifiers.contains(KeyModifiers::CONTROL) => {
                                 self.state.tv_country_search.clear();
                                 self.state.tv_country_selected = 0;
                                 self.state.tv_country_list_state.select(
@@ -925,9 +921,11 @@ impl App {
                                     country.name.to_lowercase().contains(&updated_query)
                                         || country.code.to_lowercase().contains(&updated_query)
                                 });
-                                self.state.tv_country_list_state.select(
-                                    if has_matches { Some(0) } else { None },
-                                );
+                                self.state.tv_country_list_state.select(if has_matches {
+                                    Some(0)
+                                } else {
+                                    None
+                                });
                             }
                             _ => {}
                         }
