@@ -313,10 +313,10 @@ impl FourKHdHubClient {
                     "mirror resolvers returned no download candidates".to_string()
                 }
             } else {
-                format!(concat!(
-                    "{resolver_failures} mirror resolver(s) failed; ",
-                    "{preflight_failures} of {spawned_preflights} candidate(s) failed preflight"
-                ))
+                format!(
+                    "{} mirror resolver(s) failed; {} of {} candidate(s) failed preflight",
+                    resolver_failures, preflight_failures, spawned_preflights
+                )
             };
             return Err(FourKHdHubError::NoPlayableMirror(format!(
                 "{reason} ({} source link(s) checked)",
