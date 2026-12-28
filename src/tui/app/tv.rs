@@ -92,7 +92,21 @@ impl App {
             }
 
             Action::TvPlaylistAdd(source) => {
-                let source = source.trim().to_string();
+                let input = source.trim();
+                let source = if let Some(code) = input.strip_prefix("country:") {
+                    match crate::providers::tv::country_playlist_url(code) {
+                        Some(url) => url,
+                        None => {
+                            self.state.set_status_long(
+                                "Invalid country code. Use country:BD, country:US, etc.",
+                            );
+                            return None;
+                        }
+                    }
+                } else {
+                    input.to_string()
+                };
+
                 if !source.is_empty()
                     && !self
                         .state
