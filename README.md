@@ -25,15 +25,18 @@
 
 > [!CAUTION]
 > ## ⚠️ UNSTABLE RELEASE — v0.1.43
-> This is an **unstable release**, not a production-stability promise. It introduces the experimental H5-backed MovieBox integration for the featured streaming catalogue. The integration and provider workflow have been researched, assembled, integrated, and tested by **NixlekRaven**. Provider availability, catalogue responses, artwork, and playback may change without notice as external services change.
->
-> **Proprietary project — permission required.** The original code, UI, branding, and documentation are owned by **NixlekRaven**. You may not copy, reuse, modify, recreate, redistribute, republish, repackage, or sublicense these materials without prior written permission. If permission is granted, clear credit to **NixlekRaven** and a link to this repository are required unless the written authorization explicitly waives that condition. Giving credit alone does not grant permission. Public repository visibility does not grant reuse rights. See [LICENSE](LICENSE).
->
-> **Android / Termux remains temporarily unsupported.** Do not use older Android / Termux installation instructions with this version.
+> All provider streaming has been restored.
+> Android / Termux remains **temporarily unsupported**.
+
 
 > [!WARNING]
-> ## ⬇️ Provider downloads temporarily disabled
-> Download mirrors for **all providers are temporarily disabled** because external providers have changed their download-engine gateways and mirror delivery methods. **Nixlek is actively investigating the changes and working on a compatibility fix.** Until a fix is available, **streaming is still available**; only provider-based downloads are unavailable.
+> ## ⬇️ Provider downloads Patched.
+> Download mirrors status (v0.1.43):
+> - MovieBox: Fixed and will be provided soon.
+> - 4KHDHub: Still Investigating.
+> - Dramachi: Fixed and will be provided soon.
+> - CircleFTP (BDIX): Fixed and will be provided soon.
+> - DhakaFlix (BDIX): Fixed and will be provided soon.
 
 ## Contents
 
