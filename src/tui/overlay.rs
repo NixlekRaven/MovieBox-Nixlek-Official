@@ -128,6 +128,19 @@ pub fn tv_config_layout(
     Rect::new(x, y, width, popup_height)
 }
 
+pub fn tv_country_picker_layout(area: Rect) -> Rect {
+    let width = 56u16.min(area.width.saturating_sub(2)).max(28);
+    let height = 16u16.min(area.height.saturating_sub(2)).max(3);
+    let width = width.min(area.width.saturating_sub(2).max(1));
+    let height = height.min(area.height.saturating_sub(2).max(1));
+    Rect::new(
+        area.x + area.width.saturating_sub(width) / 2,
+        area.y + area.height.saturating_sub(height) / 2,
+        width,
+        height,
+    )
+}
+
 pub fn addon_manager_layout(
     area: Rect,
     addons_count: usize,
