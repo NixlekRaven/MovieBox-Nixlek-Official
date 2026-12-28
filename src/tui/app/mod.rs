@@ -490,6 +490,9 @@ impl App {
             TvManagerRow::AddPlaylist => {
                 self.action_sender.send(Action::TvInputToggle(false)).ok();
             }
+            TvManagerRow::BrowseCountries => {
+                self.action_sender.send(Action::TvBrowseCountries).ok();
+            }
         }
     }
 
