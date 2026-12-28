@@ -1,6 +1,8 @@
+pub mod catalog;
 pub mod models;
 pub mod parser;
 
+pub use catalog::{country_playlist_url, fetch_countries, TvCountry};
 pub use models::Channel;
 pub use parser::M3UParser;
 
