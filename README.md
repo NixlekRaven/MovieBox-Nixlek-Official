@@ -25,7 +25,7 @@
 
 > [!CAUTION]
 > ## ⚠️ UNSTABLE RELEASE — v0.1.43
-> All provider streaming has been restored.
+> All provider streaming bugs has been solved.
 > Android / Termux remains **temporarily unsupported**.
 
 
@@ -33,7 +33,7 @@
 > ## ⬇️ Provider downloads Patched.
 > Download mirrors status (v0.1.43):
 > - MovieBox: Fixed and will be provided soon.
-> - 4KHDHub: Still Investigating.
+> - 4KHDHub: Fixed and will be provided soon.
 > - Dramachi: Fixed and will be provided soon.
 > - CircleFTP (BDIX): Fixed and will be provided soon.
 > - DhakaFlix (BDIX): Fixed and will be provided soon.
