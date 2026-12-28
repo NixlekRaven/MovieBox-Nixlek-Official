@@ -97,6 +97,7 @@ impl App {
                 self.state.tv_config_popup = false;
                 self.state.tv_country_picker_popup = true;
                 self.state.tv_country_selected = 0;
+                self.state.tv_country_search.clear();
                 self.state.tv_country_list_state.select(Some(0));
                 if self.state.tv_countries.is_empty() && !self.state.tv_countries_loading {
                     self.state.tv_countries_loading = true;
