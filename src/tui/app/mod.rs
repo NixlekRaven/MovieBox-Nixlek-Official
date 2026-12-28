@@ -386,6 +386,8 @@ impl App {
         let Some(path) = crate::config::tv_path() else {
             return;
         };
+
+        let mut loaded_existing_config = false;
         if path.exists() {
             match std::fs::read_to_string(&path) {
                 Ok(content) => match serde_json::from_str::<Vec<String>>(&content) {
@@ -396,6 +398,7 @@ impl App {
                             .map(|item| item.trim().to_string())
                             .filter(|item| !item.is_empty() && seen.insert(item.clone()))
                             .collect();
+                        loaded_existing_config = true;
                     }
                     Err(e) => {
                         let stamp = std::time::SystemTime::now()
@@ -418,6 +421,16 @@ impl App {
                     );
                 }
             }
+        }
+
+        // Preserve an existing user configuration (including an intentionally empty list).
+        // Only first-time users receive the public iptv-org starter playlists.
+        if !loaded_existing_config {
+            self.state.tv_playlists = crate::providers::tv::DEFAULT_PLAYLISTS
+                .iter()
+                .map(|url| (*url).to_string())
+                .collect();
+            self.save_tv_playlists();
         }
     }
 
