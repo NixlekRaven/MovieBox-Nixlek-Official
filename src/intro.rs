@@ -80,7 +80,8 @@ pub fn play() -> bool {
     for frame in 0..INTRO_FRAMES {
         let progress = ((frame + 1) * 100 / INTRO_FRAMES) as usize;
         let stage_index =
-            ((frame as usize) * STARTUP_STAGES.len() / INTRO_FRAMES).min(STARTUP_STAGES.len() - 1);
+            ((frame as usize) * STARTUP_STAGES.len() / INTRO_FRAMES as usize)
+                .min(STARTUP_STAGES.len() - 1);
         let bar_width = width.saturating_sub(18).min(44).max(4);
         let filled = bar_width * progress / 100;
         let bar = format!(
