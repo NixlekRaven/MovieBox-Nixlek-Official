@@ -152,7 +152,7 @@ impl M3UParser {
                     current_channel.name = line[idx + 1..].trim().to_string();
                 }
             } else if !line.starts_with('#') {
-                current_channel.stream_url = line.to_string();
+                current_channel.stream_url = normalize_stream_url(line);
                 if current_channel.id.is_empty() {
                     current_channel.id = current_channel.name.clone();
                 }
@@ -162,6 +162,28 @@ impl M3UParser {
 
         channels
     }
+}
+
+/// Converts common Markdown autolinks back to a raw URL before handing the
+/// stream address to VLC or another external player.
+fn normalize_stream_url(line: &str) -> String {
+    let line = line.trim();
+
+    // Some playlist mirrors publish Markdown links instead of plain M3U URLs:
+    // [https://example.com/live.m3u8](https://example.com/live.m3u8)
+    if line.starts_with('[') && line.ends_with(')') {
+        if let Some(link_start) = line.find("](") {
+            let target = line[link_start + 2..line.len() - 1].trim();
+            if target.starts_with("https://") || target.starts_with("http://") {
+                return target.to_string();
+            }
+        }
+    }
+
+    line.trim_start_matches('<')
+        .trim_end_matches('>')
+        .trim()
+        .to_string()
 }
 
 fn extract_attr_slice<'a>(line: &'a str, attr_name: &str) -> &'a str {
@@ -237,6 +259,31 @@ http://example.com/discovery.m3u8
         assert_eq!(channels[2].name, "Discovery Channel");
         assert_eq!(channels[2].group, "");
         assert_eq!(channels[2].stream_url, "http://example.com/discovery.m3u8");
+    }
+
+    #[test]
+    fn test_parse_m3u_normalizes_markdown_wrapped_stream_urls() {
+        let parser = M3UParser::new();
+        let content = "#EXTM3U\\n#EXTINF:-1,Cartoon Network\\n[https://cdn.example.com/live/cartoon.m3u8](https://cdn.example.com/live/cartoon.m3u8)\\n";
+        let channels = parser.parse_m3u(content);
+        assert_eq!(channels.len(), 1);
+        assert_eq!(
+            channels[0].stream_url,
+            "https://cdn.example.com/live/cartoon.m3u8"
+        );
+    }
+
+    #[test]
+    fn test_parse_m3u_normalizes_angle_bracket_urls() {
+        let parser = M3UParser::new();
+        let channels = parser.parse_m3u(
+            "#EXTM3U\\n#EXTINF:-1,News\\n<https://cdn.example.com/live/news.m3u8>\\n",
+        );
+        assert_eq!(channels.len(), 1);
+        assert_eq!(
+            channels[0].stream_url,
+            "https://cdn.example.com/live/news.m3u8"
+        );
     }
 
     #[test]
