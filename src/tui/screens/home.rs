@@ -2501,16 +2501,25 @@ pub fn draw(frame: &mut Frame, area: Rect, state: &mut AppState, theme: &Theme) 
         let inner_area = crate::tui::widgets::ModalFrame::new(title, theme, state.basic_terminal)
             .render(frame, popup_area, area);
 
+        let query = state.tv_country_search.to_lowercase();
+        let filtered_countries: Vec<_> = state
+            .tv_countries
+            .iter()
+            .filter(|country| {
+                query.is_empty()
+                    || country.name.to_lowercase().contains(&query)
+                    || country.code.to_lowercase().contains(&query)
+            })
+            .collect();
+
         let items = if state.tv_countries_loading {
             vec![ratatui::widgets::ListItem::new("Fetching country catalogue...")]
         } else if state.tv_countries.is_empty() {
-            vec![
-                ratatui::widgets::ListItem::new("No countries loaded."),
-                ratatui::widgets::ListItem::new("Press R to retry or Esc to go back."),
-            ]
+            vec![ratatui::widgets::ListItem::new("No countries loaded. Press Ctrl+R to retry.")]
+        } else if filtered_countries.is_empty() {
+            vec![ratatui::widgets::ListItem::new("No matching countries. Edit or clear your search.")]
         } else {
-            state
-                .tv_countries
+            filtered_countries
                 .iter()
                 .map(|country| {
                     let flag = if country.flag.is_empty() {
@@ -2527,8 +2536,21 @@ pub fn draw(frame: &mut Frame, area: Rect, state: &mut AppState, theme: &Theme) 
         };
         let picker_chunks = Layout::default()
             .direction(Direction::Vertical)
-            .constraints([Constraint::Min(1), Constraint::Length(1)])
+            .constraints([
+                Constraint::Length(1),
+                Constraint::Min(1),
+                Constraint::Length(1),
+            ])
             .split(inner_area);
+        let search_text = if state.tv_country_search.is_empty() {
+            "Search country or code: (type to filter)".to_string()
+        } else {
+            format!("Search: {}", state.tv_country_search)
+        };
+        frame.render_widget(
+            Paragraph::new(search_text).style(theme.sapphire),
+            picker_chunks[0],
+        );
         let list = ratatui::widgets::List::new(items)
             .highlight_style(crate::tui::overlay::selection_style(
                 theme,
@@ -2537,13 +2559,15 @@ pub fn draw(frame: &mut Frame, area: Rect, state: &mut AppState, theme: &Theme) 
             .highlight_symbol("› ");
         frame.render_stateful_widget(
             list,
-            picker_chunks[0],
+            picker_chunks[1],
             &mut state.tv_country_list_state,
         );
-        let controls = Paragraph::new("↑/↓ select  Enter add  PgUp/PgDn jump  R refresh  Esc back")
-            .style(theme.muted)
-            .alignment(Alignment::Center);
-        frame.render_widget(controls, picker_chunks[1]);
+        let controls = Paragraph::new(
+            "↑/↓ select  Enter add  Type to search  Ctrl+U clear  Ctrl+R refresh  Esc back",
+        )
+        .style(theme.muted)
+        .alignment(Alignment::Center);
+        frame.render_widget(controls, picker_chunks[2]);
     }
 
     if state.addon_manager_popup {
