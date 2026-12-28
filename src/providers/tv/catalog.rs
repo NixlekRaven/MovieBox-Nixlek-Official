@@ -14,7 +14,7 @@ pub struct TvCountry {
 /// Returns the public country-specific playlist URL for a valid iptv-org country code.
 pub fn country_playlist_url(code: &str) -> Option<String> {
     let code = code.trim();
-    if !(2..=3).contains(&code.len())
+    if code.len() != 2
         || !code.bytes().all(|byte| byte.is_ascii_alphabetic())
     {
         return None;
@@ -83,6 +83,7 @@ mod tests {
     fn country_playlist_urls_reject_invalid_codes() {
         assert!(country_playlist_url("").is_none());
         assert!(country_playlist_url("U").is_none());
+        assert!(country_playlist_url("USA").is_none());
         assert!(country_playlist_url("USA!").is_none());
         assert!(country_playlist_url("../bd").is_none());
     }
