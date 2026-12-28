@@ -92,7 +92,6 @@ impl App {
                 }
             }
 
-
             Action::TvBrowseCountries => {
                 self.state.tv_config_popup = false;
                 self.state.tv_country_picker_popup = true;
@@ -108,7 +107,9 @@ impl App {
                                 sender.send(Action::TvCountriesLoaded(countries)).ok();
                             }
                             Err(error) => {
-                                sender.send(Action::TvCountriesFailed(error.to_string())).ok();
+                                sender
+                                    .send(Action::TvCountriesFailed(error.to_string()))
+                                    .ok();
                             }
                         }
                     });
@@ -129,19 +130,26 @@ impl App {
                     .tv_country_list_state
                     .select(if has_matches { Some(0) } else { None });
                 if self.state.tv_countries.is_empty() {
-                    self.state.set_status_long("Country catalogue returned no countries.");
+                    self.state
+                        .set_status_long("Country catalogue returned no countries.");
                 }
             }
 
             Action::TvCountriesFailed(error) => {
                 self.state.tv_countries_loading = false;
-                self.state.set_status_long(format!("Could not load countries: {error}"));
+                self.state
+                    .set_status_long(format!("Could not load countries: {error}"));
             }
 
             Action::TvCountrySelect(index) => {
                 if let Some(country) = self.state.tv_countries.get(index) {
                     if let Some(url) = crate::providers::tv::country_playlist_url(&country.code) {
-                        if !self.state.tv_playlists.iter().any(|existing| existing == &url) {
+                        if !self
+                            .state
+                            .tv_playlists
+                            .iter()
+                            .any(|existing| existing == &url)
+                        {
                             self.state.tv_playlists.push(url);
                             self.save_tv_playlists();
                             self.reload_tv_playlists();
