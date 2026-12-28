@@ -317,6 +317,11 @@ pub struct AppState {
     pub tv_channels: Vec<crate::providers::tv::Channel>,
     pub tv_playlists: Vec<String>,
     pub tv_manager_selected: usize,
+    pub tv_country_picker_popup: bool,
+    pub tv_countries_loading: bool,
+    pub tv_countries: Vec<crate::providers::tv::TvCountry>,
+    pub tv_country_selected: usize,
+    pub tv_country_list_state: ListState,
     pub tv_input_active: bool,
     pub tv_input_buffer: crate::tui::text::TextInputBuffer,
     pub tv_input_is_file: bool,
@@ -493,6 +498,11 @@ impl Default for AppState {
             tv_channels: Vec::new(),
             tv_playlists: Vec::new(),
             tv_manager_selected: 0,
+            tv_country_picker_popup: false,
+            tv_countries_loading: false,
+            tv_countries: Vec::new(),
+            tv_country_selected: 0,
+            tv_country_list_state: ListState::default(),
             tv_input_active: false,
             tv_input_buffer: crate::tui::text::TextInputBuffer::new(),
             tv_input_is_file: false,
@@ -1153,6 +1163,7 @@ pub fn step_list_selection(state: &mut ListState, total_items: usize, step: isiz
 pub enum TvManagerRow {
     Playlist(usize),
     AddPlaylist,
+    BrowseCountries,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -1168,6 +1179,7 @@ impl AppState {
             rows.push(TvManagerRow::Playlist(index));
         }
         rows.push(TvManagerRow::AddPlaylist);
+        rows.push(TvManagerRow::BrowseCountries);
         rows
     }
 
