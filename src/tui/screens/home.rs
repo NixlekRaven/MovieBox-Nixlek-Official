@@ -2469,12 +2469,14 @@ pub fn draw(frame: &mut Frame, area: Rect, state: &mut AppState, theme: &Theme) 
             } else {
                 theme.sapphire
             };
-            items.push(ratatui::widgets::ListItem::new(ratatui::text::Line::from(vec![
-                ratatui::text::Span::raw("  "),
-                ratatui::text::Span::styled("◎ ", browse_style),
-                ratatui::text::Span::styled("Browse countries", browse_style),
-                ratatui::text::Span::raw("  "),
-            ])));
+            items.push(ratatui::widgets::ListItem::new(ratatui::text::Line::from(
+                vec![
+                    ratatui::text::Span::raw("  "),
+                    ratatui::text::Span::styled("◎ ", browse_style),
+                    ratatui::text::Span::styled("Browse countries", browse_style),
+                    ratatui::text::Span::raw("  "),
+                ],
+            )));
 
             let list = ratatui::widgets::List::new(items)
                 .highlight_style(crate::tui::overlay::selection_style(
@@ -2513,11 +2515,17 @@ pub fn draw(frame: &mut Frame, area: Rect, state: &mut AppState, theme: &Theme) 
             .collect();
 
         let items = if state.tv_countries_loading {
-            vec![ratatui::widgets::ListItem::new("Fetching country catalogue...")]
+            vec![ratatui::widgets::ListItem::new(
+                "Fetching country catalogue...",
+            )]
         } else if state.tv_countries.is_empty() {
-            vec![ratatui::widgets::ListItem::new("No countries loaded. Press Ctrl+R to retry.")]
+            vec![ratatui::widgets::ListItem::new(
+                "No countries loaded. Press Ctrl+R to retry.",
+            )]
         } else if filtered_countries.is_empty() {
-            vec![ratatui::widgets::ListItem::new("No matching countries. Edit or clear your search.")]
+            vec![ratatui::widgets::ListItem::new(
+                "No matching countries. Edit or clear your search.",
+            )]
         } else {
             filtered_countries
                 .iter()
@@ -2557,11 +2565,7 @@ pub fn draw(frame: &mut Frame, area: Rect, state: &mut AppState, theme: &Theme) 
                 state.basic_terminal,
             ))
             .highlight_symbol("› ");
-        frame.render_stateful_widget(
-            list,
-            picker_chunks[1],
-            &mut state.tv_country_list_state,
-        );
+        frame.render_stateful_widget(list, picker_chunks[1], &mut state.tv_country_list_state);
         let controls = Paragraph::new(
             "↑/↓ select  Enter add  Type to search  Ctrl+U clear  Ctrl+R refresh  Esc back",
         )
