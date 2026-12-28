@@ -814,20 +814,34 @@ impl App {
                     }
 
                     if self.state.tv_country_picker_popup {
-                        let country_count = self.state.tv_countries.len();
+                        let query = self.state.tv_country_search.to_lowercase();
+                        let filtered_indices: Vec<usize> = self
+                            .state
+                            .tv_countries
+                            .iter()
+                            .enumerate()
+                            .filter(|(_, country)| {
+                                query.is_empty()
+                                    || country.name.to_lowercase().contains(&query)
+                                    || country.code.to_lowercase().contains(&query)
+                            })
+                            .map(|(index, _)| index)
+                            .collect();
+                        let country_count = filtered_indices.len();
+
                         match key.code {
-                            KeyCode::Esc | KeyCode::Char('q') | KeyCode::Char('Q') => {
+                            KeyCode::Esc => {
                                 self.state.tv_country_picker_popup = false;
                                 self.state.tv_config_popup = true;
                             }
-                            KeyCode::Up | KeyCode::Char('k') if country_count > 0 => {
+                            KeyCode::Up if country_count > 0 => {
                                 self.state.tv_country_selected =
                                     self.state.tv_country_selected.saturating_sub(1);
                                 self.state.tv_country_list_state.select(
                                     Some(self.state.tv_country_selected),
                                 );
                             }
-                            KeyCode::Down | KeyCode::Char('j') if country_count > 0 => {
+                            KeyCode::Down if country_count > 0 => {
                                 self.state.tv_country_selected =
                                     (self.state.tv_country_selected + 1).min(country_count - 1);
                                 self.state.tv_country_list_state.select(
@@ -856,15 +870,41 @@ impl App {
                                     Some(self.state.tv_country_selected),
                                 );
                             }
-                            KeyCode::Char('r') => {
+                            KeyCode::Enter if country_count > 0 => {
+                                let country_index =
+                                    filtered_indices[self.state.tv_country_selected.min(country_count - 1)];
+                                self.action_sender
+                                    .send(Action::TvCountrySelect(country_index))
+                                    .ok();
+                            }
+                            KeyCode::Backspace => {
+                                self.state.tv_country_search.pop();
+                                self.state.tv_country_selected = 0;
+                                self.state.tv_country_list_state.select(
+                                    if country_count > 0 { Some(0) } else { None },
+                                );
+                            }
+                            KeyCode::Char('r') if key.modifiers.contains(KeyModifiers::CONTROL) => {
                                 self.state.tv_countries.clear();
                                 self.state.tv_countries_loading = false;
                                 self.action_sender.send(Action::TvBrowseCountries).ok();
                             }
-                            KeyCode::Enter | KeyCode::Char(' ') if country_count > 0 => {
-                                self.action_sender
-                                    .send(Action::TvCountrySelect(self.state.tv_country_selected))
-                                    .ok();
+                            KeyCode::Char('u') if key.modifiers.contains(KeyModifiers::CONTROL) => {
+                                self.state.tv_country_search.clear();
+                                self.state.tv_country_selected = 0;
+                                self.state.tv_country_list_state.select(
+                                    if country_count > 0 { Some(0) } else { None },
+                                );
+                            }
+                            KeyCode::Char(character)
+                                if !key.modifiers.contains(KeyModifiers::CONTROL)
+                                    && !key.modifiers.contains(KeyModifiers::ALT) =>
+                            {
+                                self.state.tv_country_search.push(character);
+                                self.state.tv_country_selected = 0;
+                                self.state.tv_country_list_state.select(
+                                    if country_count > 0 { Some(0) } else { None },
+                                );
                             }
                             _ => {}
                         }
