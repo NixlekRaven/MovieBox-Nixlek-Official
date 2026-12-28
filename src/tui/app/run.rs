@@ -463,7 +463,11 @@ impl App {
             | Action::TvPlaylistRemove(..)
             | Action::TvReloadPlaylists
             | Action::TvInputToggle(..)
-            | Action::TvChannelsLoaded(..) => {
+            | Action::TvChannelsLoaded(..)
+            | Action::TvCountriesLoaded(..)
+            | Action::TvCountriesFailed(..)
+            | Action::TvBrowseCountries
+            | Action::TvCountrySelect(..) => {
                 self.handle_tv(action).await;
             }
 
