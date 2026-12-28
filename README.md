@@ -9,7 +9,11 @@
 [![Windows](https://img.shields.io/badge/platform-Windows%2010%2F11-0078D4?logo=windows)](#requirements)
 [![macOS](https://img.shields.io/badge/platform-macOS-000000?logo=apple)](#requirements)
 [![Android](https://img.shields.io/badge/platform-Android-3DDC84?logo=android&logoColor=white)](#android-termux-support-temporarily-paused)
-[![Rust](https://img.shields.io/badge/Rust-1.90.0-orange?logo=rust)](https://www.rust-lang.org/)
+[![Language](https://img.shields.io/badge/language-Rust-orange?logo=rust)](https://www.rust-lang.org/)
+[![Rust Version](https://img.shields.io/badge/Rust-1.90.0-orange?logo=rust)](https://www.rust-lang.org/)
+[![Ratatui](https://img.shields.io/badge/framework-Ratatui-7E57C2?logo=rust)](https://ratatui.rs/)
+[![Tokio](https://img.shields.io/badge/async-Tokio-000000?logo=rust)](https://tokio.rs/)
+[![Crossterm](https://img.shields.io/badge/terminal-Crossterm-2E8B57?logo=rust)](https://github.com/crossterm-rs/crossterm)
 [![Latest Release](https://img.shields.io/github/v/release/NixlekRaven/MovieBox-Nixlek-Official?display_name=tag&label=latest%20release&color=FF7A00)](https://github.com/NixlekRaven/MovieBox-Nixlek-Official/releases/latest)
 [![License](https://img.shields.io/badge/license-Proprietary-red.svg)](#license)
 
