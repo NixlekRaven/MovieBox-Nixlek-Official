@@ -832,6 +832,7 @@ impl AppState {
             || self.show_sources_popup
             || self.addon_manager_popup
             || self.tv_config_popup
+            || self.tv_country_picker_popup
             || self.player_picker_popup
             || self.subtitle_popup
             || self.is_download_subtitle_popup
