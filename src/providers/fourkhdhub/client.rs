@@ -57,7 +57,10 @@ impl FourKHdHubError {
                     "4KHDHub mirror link expired."
                 } else if lower.contains("no mirror links") {
                     "4KHDHub release has no mirror links."
-                } else if lower.contains("could not be resolved") {
+                } else if lower.contains("could not be resolved")
+                    || lower.contains("resolver(s) failed")
+                    || lower.contains("no download candidates")
+                {
                     "4KHDHub mirror links could not be resolved."
                 } else if lower.contains("failed preflight") {
                     "4KHDHub mirror links were found, but none passed the availability check."
@@ -737,7 +740,8 @@ mod tests {
         );
 
         let resolver = FourKHdHubError::NoPlayableMirror(
-            "2 mirror resolver(s) failed; no download candidates were returned".into(),
+            "2 mirror resolver(s) failed; no download candidates were returned (2 source link(s) checked)"
+                .into(),
         );
         assert_eq!(
             resolver.user_message(),
