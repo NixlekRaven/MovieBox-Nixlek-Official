@@ -2525,6 +2525,10 @@ pub fn draw(frame: &mut Frame, area: Rect, state: &mut AppState, theme: &Theme) 
                 })
                 .collect()
         };
+        let picker_chunks = Layout::default()
+            .direction(Direction::Vertical)
+            .constraints([Constraint::Min(1), Constraint::Length(1)])
+            .split(inner_area);
         let list = ratatui::widgets::List::new(items)
             .highlight_style(crate::tui::overlay::selection_style(
                 theme,
@@ -2533,9 +2537,13 @@ pub fn draw(frame: &mut Frame, area: Rect, state: &mut AppState, theme: &Theme) 
             .highlight_symbol("› ");
         frame.render_stateful_widget(
             list,
-            inner_area,
+            picker_chunks[0],
             &mut state.tv_country_list_state,
         );
+        let controls = Paragraph::new("↑/↓ select  Enter add  PgUp/PgDn jump  R refresh  Esc back")
+            .style(theme.muted)
+            .alignment(Alignment::Center);
+        frame.render_widget(controls, picker_chunks[1]);
     }
 
     if state.addon_manager_popup {
