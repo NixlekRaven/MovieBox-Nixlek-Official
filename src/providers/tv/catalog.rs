@@ -14,9 +14,7 @@ pub struct TvCountry {
 /// Returns the public country-specific playlist URL for a valid iptv-org country code.
 pub fn country_playlist_url(code: &str) -> Option<String> {
     let code = code.trim();
-    if code.len() != 2
-        || !code.bytes().all(|byte| byte.is_ascii_alphabetic())
-    {
+    if code.len() != 2 || !code.bytes().all(|byte| byte.is_ascii_alphabetic()) {
         return None;
     }
 
@@ -28,8 +26,7 @@ pub fn country_playlist_url(code: &str) -> Option<String> {
 
 /// Fetches the current country catalogue. This keeps MovieBox's country list in sync
 /// with iptv-org instead of shipping a stale, manually maintained country-code table.
-pub async fn fetch_countries(
-) -> Result<Vec<TvCountry>, Box<dyn std::error::Error + Send + Sync>> {
+pub async fn fetch_countries() -> Result<Vec<TvCountry>, Box<dyn std::error::Error + Send + Sync>> {
     const CATALOG_URL: &str = "https://iptv-org.github.io/api/countries.json";
     const MAX_CATALOG_BYTES: usize = 2 * 1024 * 1024;
 
@@ -53,9 +50,7 @@ pub async fn fetch_countries(
 
     let mut countries: Vec<TvCountry> = serde_json::from_slice(&body)?;
     countries.retain(|country| country_playlist_url(&country.code).is_some());
-    countries.sort_by(|left, right| {
-        left.name.to_lowercase().cmp(&right.name.to_lowercase())
-    });
+    countries.sort_by(|left, right| left.name.to_lowercase().cmp(&right.name.to_lowercase()));
     Ok(countries)
 }
 
