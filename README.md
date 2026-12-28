@@ -309,7 +309,7 @@ xattr -d com.apple.quarantine "$HOME/.local/bin/moviebox-nixlek"
 | Settings | `d` (Download Folder row) | Reset the download folder to its default | ✓ | ✓ |
 | Settings | `Esc` / `q` | Close settings and save changes | ✓ | ✓ |
 | Update prompt | `u` | Start the supported direct update | ✓ | ✓ |
-| Update prompt | `b` / `s` | Copy the Homebrew / Scoop update command when applicable | ✓ | ✓ |
+| Update prompt | `b` / `s` | Acknowledge the Homebrew / Scoop installation notice when applicable | ✓ | ✓ |
 | Update prompt | `o` | Open the release notes in the default browser | ✓ | ✓ |
 | Update prompt | `Esc` / `q` | Dismiss the update prompt | ✓ | ✓ |
 | Network Monitor | `n` / `Esc` | Close the Network Monitor | ✓ | ✓ |
