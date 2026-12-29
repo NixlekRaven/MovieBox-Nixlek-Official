@@ -4,7 +4,6 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -38,7 +37,7 @@ private fun MovieBoxTvApp() {
         Surface(Modifier.fillMaxSize(), color = Color(0xFF0B0B12)) {
             Row(Modifier.fillMaxSize().padding(48.dp), horizontalArrangement = Arrangement.spacedBy(40.dp)) {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.width(190.dp)) {
-                    Text("MOVIEBOX", color = Color.White, style = MaterialTheme.typography.headlineSmall)
+                    Text("MOVIEBOX NIXLEK", color = Color.White, style = MaterialTheme.typography.headlineSmall)
                     sections.forEachIndexed { index, section ->
                         var focused by remember { mutableStateOf(false) }
                         Surface(
@@ -52,7 +51,7 @@ private fun MovieBoxTvApp() {
                     }
                 }
                 Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
-                    Text("Welcome to MovieBox", color = Color.White, style = MaterialTheme.typography.headlineLarge)
+                    Text("Welcome to MovieBox Nixlek", color = Color.White, style = MaterialTheme.typography.headlineLarge)
                     Text("Discover movies, series, anime and live television.", color = Color(0xFFB8B8C8))
                     Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
                         listOf("Featured", "Continue Watching", "Popular").forEach { title ->
@@ -69,7 +68,7 @@ private fun MovieBoxTvApp() {
                             }
                         }
                     }
-                    Text("Google TV native foundation · Initial development build", color = Color(0xFF77778A))
+                    Text("MovieBox Nixlek for Google TV · Initial development build", color = Color(0xFF77778A))
                 }
             }
         }
