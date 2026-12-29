@@ -26,9 +26,6 @@
 > [!CAUTION]
 > ## ⚠️ Android / Termux status:
 > Android / Termux remains **temporarily unsupported**.
->
-> ## For smooth streaming:
-> Always use HEVC Media source streaming for smooth, non-buffered steaming.
 
 ## Contents
 
