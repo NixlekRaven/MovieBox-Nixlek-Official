@@ -55,9 +55,14 @@ impl App {
                 provider: ProviderKind::MovieBox,
             })
             .collect();
-        self.state
-            .search_results
-            .sort_by(|left, right| left.title.to_lowercase().cmp(&right.title.to_lowercase()));
+        if lower_query == "/list" {
+            self.state
+                .search_results
+                .sort_by(|left, right| left.title.to_lowercase().cmp(&right.title.to_lowercase()));
+            self.state.tv_browse_mode = true;
+        } else {
+            self.state.tv_browse_mode = false;
+        }
         self.state.is_loading = false;
         self.state.has_search_settled = true;
         self.state
