@@ -25,3 +25,10 @@ docs/contributing.md
 MEMORY.md
 # Visual Studio workspace files
 .vs/
+
+# Native Android / Gradle outputs and local SDK or signing material
+.gradle/
+**/build/
+local.properties
+*.jks
+*.keystore
