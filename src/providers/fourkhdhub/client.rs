@@ -779,13 +779,29 @@ mod tests {
     #[test]
     fn rejects_readable_interstitial_and_error_pages() {
         let html = b"<!doctype html><html><body>Access denied</body></html>";
-        let expired = b"Your download link has expired. Generate link again.";
         let challenge = b"Please enable JavaScript and cookies to continue.";
         assert!(looks_like_text_response(html));
-        assert!(contains_mirror_error_marker(
-            &String::from_utf8_lossy(expired).to_ascii_lowercase()
-        ));
         assert!(looks_like_text_response(challenge));
+    }
+
+    #[test]
+    fn recognizes_expired_missing_and_quota_limited_mirror_responses() {
+        for body in [
+            "failed to extract link",
+            "token expired",
+            "file not found",
+            "404 not found",
+            "link has expired",
+            "access denied",
+            "DownloadQuotaExceeded",
+            "quota exceeded",
+            "generate link again",
+        ] {
+            assert!(
+                contains_mirror_error_marker(&body.to_ascii_lowercase()),
+                "expected mirror failure marker to be recognized: {body}"
+            );
+        }
     }
 
     #[test]
