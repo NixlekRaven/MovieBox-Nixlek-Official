@@ -497,8 +497,15 @@ impl FourKHdHubClient {
             for (name, value) in headers {
                 request = request.header(name, value);
             }
-            let response = request.send().await?.error_for_status()?;
-            let mut is_seekable = response.status() == reqwest::StatusCode::PARTIAL_CONTENT;
+            let response = request.send().await?;
+            let mut is_seekable = match classify_preflight_status(response.status()) {
+                Some(seekable) => seekable,
+                None => {
+                    return Err(FourKHdHubError::Network(
+                        response.error_for_status().expect_err("non-success response"),
+                    ));
+                }
+            };
             let mut final_url = response.url().clone();
             hubcloud::validate_playback_url(final_url.as_str())?;
             let content_type = response
@@ -546,8 +553,17 @@ impl FourKHdHubClient {
                     for (name, value) in headers {
                         wrapped_request = wrapped_request.header(name, value);
                     }
-                    let wrapped_response = wrapped_request.send().await?.error_for_status()?;
-                    is_seekable = wrapped_response.status() == reqwest::StatusCode::PARTIAL_CONTENT;
+                    let wrapped_response = wrapped_request.send().await?;
+                    is_seekable = match classify_preflight_status(wrapped_response.status()) {
+                        Some(seekable) => seekable,
+                        None => {
+                            return Err(FourKHdHubError::Network(
+                                wrapped_response
+                                    .error_for_status()
+                                    .expect_err("non-success response"),
+                            ));
+                        }
+                    };
                     final_url = wrapped_response.url().clone();
                     hubcloud::validate_playback_url(final_url.as_str())?;
                     let wrapped_type = wrapped_response
@@ -698,6 +714,16 @@ impl FourKHdHubClient {
     }
 }
 
+/// Classifies successful range-probe responses. HTTP 200 is valid for mirrors
+/// that ignore Range, but it does not establish seek support.
+fn classify_preflight_status(status: reqwest::StatusCode) -> Option<bool> {
+    if !status.is_success() {
+        None
+    } else {
+        Some(status == reqwest::StatusCode::PARTIAL_CONTENT)
+    }
+}
+
 fn contains_mirror_error_marker(body_lower: &str) -> bool {
     [
         "failed to extract link",
@@ -761,6 +787,31 @@ fn build_client() -> reqwest::Client {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn classifies_range_probe_statuses_without_rejecting_range_ignoring_mirrors() {
+        assert_eq!(
+            classify_preflight_status(reqwest::StatusCode::OK),
+            Some(false),
+            "HTTP 200 is usable but not proven seekable"
+        );
+        assert_eq!(
+            classify_preflight_status(reqwest::StatusCode::PARTIAL_CONTENT),
+            Some(true)
+        );
+
+        for status in [
+            reqwest::StatusCode::FORBIDDEN,
+            reqwest::StatusCode::NOT_FOUND,
+            reqwest::StatusCode::RANGE_NOT_SATISFIABLE,
+        ] {
+            assert_eq!(
+                classify_preflight_status(status),
+                None,
+                "HTTP {status} must fail preflight"
+            );
+        }
+    }
 
     #[test]
     fn accepts_binary_media_even_when_mirror_labels_it_as_plain_text() {
