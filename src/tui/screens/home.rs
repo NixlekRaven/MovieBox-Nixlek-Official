@@ -1708,6 +1708,23 @@ pub fn draw(frame: &mut Frame, area: Rect, state: &mut AppState, theme: &Theme) 
             height: vertical_chunks[rows.search].height,
         };
 
+        if state.is_tv_mode && !state.tv_config_popup && !state.tv_country_picker_popup {
+            let browse_area = vertical_chunks[rows.favorites];
+            if browse_area.height > 0 {
+                let label = if state.tv_browse_mode {
+                    "[B] Browse TV Channels  ·  Alphabetical"
+                } else {
+                    "[B] Browse TV Channels"
+                };
+                frame.render_widget(
+                    Paragraph::new(label)
+                        .alignment(Alignment::Center)
+                        .style(theme.accent.add_modifier(Modifier::BOLD)),
+                    Rect { height: 1, ..browse_area },
+                );
+            }
+        }
+
         if !state.tv_config_popup
             && !state.tv_country_picker_popup
             && !state.addon_manager_popup
@@ -1809,6 +1826,23 @@ pub fn draw(frame: &mut Frame, area: Rect, state: &mut AppState, theme: &Theme) 
         search_bar_area = search_bar_area_calc;
         if !state.show_help {
             render_search_bar(frame, search_bar_area, state, theme, view, false);
+        }
+        if state.is_tv_mode && !state.tv_config_popup && !state.tv_country_picker_popup {
+            let browse_area = Rect {
+                y: results_chunk.y.saturating_sub(1),
+                height: 1,
+                ..results_chunk
+            };
+            frame.render_widget(
+                Paragraph::new(if state.tv_browse_mode {
+                    "[B] Browse TV Channels  ·  Alphabetical"
+                } else {
+                    "[B] Browse TV Channels"
+                })
+                .alignment(Alignment::Center)
+                .style(theme.accent.add_modifier(Modifier::BOLD)),
+                browse_area,
+            );
         }
         let list_block = Block::default();
         if !state.search_results.is_empty() {
