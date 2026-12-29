@@ -23,9 +23,10 @@
 
 </div>
 
-> [!CAUTION]
-> ## ⚠️ Android / Termux status:
-> Android / Termux remains **temporarily unsupported**.
+> [!NOTE]
+> ## 📌 Native release coming on:
+> 🔺 **Google TV and Android TV** Support.
+> 🔺 **Android Phones and Tablets** Support.
 
 ## Contents
 
