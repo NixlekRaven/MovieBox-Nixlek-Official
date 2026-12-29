@@ -264,7 +264,7 @@ http://example.com/discovery.m3u8
     #[test]
     fn test_parse_m3u_normalizes_markdown_wrapped_stream_urls() {
         let parser = M3UParser::new();
-        let content = "#EXTM3U\\n#EXTINF:-1,Cartoon Network\\n[https://cdn.example.com/live/cartoon.m3u8](https://cdn.example.com/live/cartoon.m3u8)\\n";
+        let content = "#EXTM3U\n#EXTINF:-1,Cartoon Network\n[https://cdn.example.com/live/cartoon.m3u8](https://cdn.example.com/live/cartoon.m3u8)\n";
         let channels = parser.parse_m3u(content);
         assert_eq!(channels.len(), 1);
         assert_eq!(
@@ -277,7 +277,7 @@ http://example.com/discovery.m3u8
     fn test_parse_m3u_normalizes_angle_bracket_urls() {
         let parser = M3UParser::new();
         let channels = parser
-            .parse_m3u("#EXTM3U\\n#EXTINF:-1,News\\n<https://cdn.example.com/live/news.m3u8>\\n");
+            .parse_m3u("#EXTM3U\n#EXTINF:-1,News\n<https://cdn.example.com/live/news.m3u8>\n");
         assert_eq!(channels.len(), 1);
         assert_eq!(
             channels[0].stream_url,
