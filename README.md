@@ -29,7 +29,7 @@
 
 ## Contents
 
-- [What's New](#-whats-new-in-v0144)
+- [What's New](#-whats-new-in-v0145)
 - [Features](#-features)
 - [Requirements](#requirements)
 - [Installation](#installation)
@@ -38,21 +38,26 @@
 - [Disclaimer](#disclaimer)
 - [License](#license)
 
-## ✨ What's New in v0.1.44
+## ✨ What's New in v0.1.45
 
 <details>
-<summary><strong>View What's New in v0.1.44</strong></summary>
+<summary><strong>View What's New in v0.1.45</strong></summary>
 
-### 📥 Download recovery and reliability
-- Restored resilient MovieBox source recovery across native H5, website, legacy-resource, and UGC fallback paths.
-- Added sequential multi-source attempts when a provider supplies multiple candidate URLs.
-- Improved resumable downloads with destination locking, validator-aware resume checks, safe partial-file recovery, atomic metadata writes, and completion validation.
-- Added HLS manifest-aware routing and automatic yt-dlp / FFmpeg provisioning for supported DASH downloads.
+### 📺 Live TV catalogue and country playlists
+- Added a global Live TV catalogue powered by public iptv-org playlists.
+- Added an alphabetical, searchable country browser with country names, codes, and flags.
+- Added default Global, Bangladesh, and South Asia playlists for first-time setup.
+- Existing user playlist settings are preserved when the catalogue is introduced.
 
-### 🔧 Provider compatibility
-- Improved 4KHDHub candidate extraction, source ranking, request headers, and diagnostics.
-- Improved DramaChi multi-CDN source handling while preserving provider-specific metadata.
-- Added regression coverage for source recovery and download handling.
+### 🔎 Browse TV Channels
+- Added a dedicated **Browse TV Channels** option directly below Search in Live TV mode.
+- Displays loaded channels with artwork and channel names, sorted alphabetically.
+- Reuses the existing artwork cache, fallback artwork, and playback flow.
+- Country tags are intentionally not displayed on channel artwork or browse cards.
+
+### 🛠️ Stream compatibility
+- Improved M3U URL normalization for Markdown-linked and angle-bracket-wrapped stream URLs.
+- Helps ensure external players receive the raw stream URL.
 
 ### 🖥️ Supported release platforms
 - Windows 10 / 11 (x64)
@@ -63,8 +68,6 @@
 - Android / Termux source builds, CI builds, release archives, and installer downloads remain disabled.
 
 </details>
-
-> **Release note:** v0.1.43 is an unstable release and is not presented as production-stable. Report reproducible issues through the repository's GitHub issue tracker.
 
 ## ✨ Features
 
