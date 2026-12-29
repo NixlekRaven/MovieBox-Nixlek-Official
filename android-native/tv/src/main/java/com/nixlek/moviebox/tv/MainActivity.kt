@@ -6,6 +6,7 @@ import androidx.activity.compose.setContent
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -41,8 +42,7 @@ private fun MovieBoxTvApp() {
                     sections.forEachIndexed { index, section ->
                         var focused by remember { mutableStateOf(false) }
                         Surface(
-                            onClick = { selected = index },
-                            modifier = Modifier.onFocusChanged { focused = it.isFocused }.focusable(),
+                            modifier = Modifier.onFocusChanged { focused = it.isFocused }.focusable().clickable { selected = index },
                             color = if (selected == index || focused) Color(0xFF7548D8) else Color.Transparent,
                             shape = RoundedCornerShape(12.dp),
                             border = if (focused) BorderStroke(2.dp, Color.White) else null
