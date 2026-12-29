@@ -4,7 +4,9 @@ plugins {
 }
 android {
     namespace = "com.nixlek.moviebox.tv"
-    compileSdk = 37
+    compileSdk {
+        version = release(37) { minorApiLevel = 1 }
+    }
     defaultConfig {
         applicationId = "com.nixlek.moviebox.tv"
         minSdk = 26
