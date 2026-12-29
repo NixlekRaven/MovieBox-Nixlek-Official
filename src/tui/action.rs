@@ -19,6 +19,7 @@ pub enum Action {
     TvCountriesLoaded(Vec<crate::providers::tv::TvCountry>),
     TvCountriesFailed(String),
     TvBrowseCountries,
+    TvBrowseChannels,
     TvCountrySelect(usize),
     TvPlaylistAdd(String),
     TvPlaylistRemove(usize),
