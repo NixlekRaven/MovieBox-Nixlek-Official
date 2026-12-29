@@ -5,7 +5,6 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
@@ -49,10 +48,10 @@ private fun MovieBoxMobileApp() {
                     modifier = Modifier.padding(padding).padding(horizontal = 24.dp, vertical = 20.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Text("MOVIEBOX", style = MaterialTheme.typography.headlineMedium)
+                    Text("MOVIEBOX NIXLEK", style = MaterialTheme.typography.headlineMedium)
                     Text(tabs[selected], style = MaterialTheme.typography.titleLarge)
                     Text("Your movies, series, anime and live TV — together.")
-                    Text("Native Android foundation · Initial development build")
+                    Text("MovieBox Nixlek for Android · Initial development build")
                 }
             }
         }
