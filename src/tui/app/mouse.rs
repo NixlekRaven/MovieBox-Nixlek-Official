@@ -652,6 +652,17 @@ impl App {
                 return None;
             }
 
+            let browse_area = rows.rects[rows.favorites];
+            if self.state.is_tv_mode
+                && row >= browse_area.top()
+                && row < browse_area.top().saturating_add(1)
+                && col >= browse_area.left()
+                && col < browse_area.right()
+            {
+                self.action_sender.send(Action::TvBrowseChannels).ok();
+                return None;
+            }
+
             if self.state.input_mode == InputMode::Editing
                 && !self.state.search_suggestions.is_empty()
             {
@@ -911,6 +922,15 @@ impl App {
             {
                 return None;
             }
+        }
+
+        if self.state.is_tv_mode
+            && row == results_chunk.y.saturating_sub(1)
+            && col >= results_chunk.left()
+            && col < results_chunk.right()
+        {
+            self.action_sender.send(Action::TvBrowseChannels).ok();
+            return None;
         }
 
         if row >= search_bar_area.y && row < search_bar_area.y + search_bar_area.height {
