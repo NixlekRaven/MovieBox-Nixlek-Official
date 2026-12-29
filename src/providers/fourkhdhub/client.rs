@@ -515,74 +515,74 @@ impl FourKHdHubClient {
                     .await
                     .unwrap_or_default();
                 let body_lower = String::from_utf8_lossy(&body_bytes).to_ascii_lowercase();
-                if body_lower.contains("failed to extract link")
-                    || body_lower.contains("token expired")
-                    || body_lower.contains("file not found")
-                    || body_lower.contains("404 not found")
-                    || body_lower.contains("link has expired")
-                    || body_lower.contains("expired")
-                    || body_lower.contains("access denied")
-                    || body_lower.contains("downloadquotaexceeded")
-                    || body_lower.contains("generate link again")
-                {
-                    return Err(FourKHdHubError::NoPlayableMirror(
-                        "upstream mirror reported expired file link".into(),
-                    ));
-                }
 
-                let wrapped = final_url
-                    .query_pairs()
-                    .find(|(name, _)| name == "link")
-                    .map(|(_, value)| value.into_owned())
-                    .filter(|value| value.starts_with("https://"))
-                    .ok_or_else(|| {
-                        FourKHdHubError::NoPlayableMirror(format!(
-                            "invalid media content type: {content_type}"
-                        ))
-                    })?;
-                hubcloud::validate_playback_url(&wrapped)?;
-                let mut wrapped_request = self
-                    .client
-                    .get(&wrapped)
-                    .header(reqwest::header::RANGE, "bytes=0-8191");
-                for (name, value) in headers {
-                    wrapped_request = wrapped_request.header(name, value);
-                }
-                let wrapped_response = wrapped_request.send().await?.error_for_status()?;
-                is_seekable = wrapped_response.status() == reqwest::StatusCode::PARTIAL_CONTENT;
-                final_url = wrapped_response.url().clone();
-                hubcloud::validate_playback_url(final_url.as_str())?;
-                let wrapped_type = wrapped_response
-                    .headers()
-                    .get(reqwest::header::CONTENT_TYPE)
-                    .and_then(|value| value.to_str().ok())
-                    .unwrap_or_default()
-                    .to_ascii_lowercase();
-                if wrapped_type.contains("text/html")
-                    || wrapped_type.contains("application/zip")
-                    || wrapped_type.contains("text/plain")
-                {
-                    let wrapped_bytes = read_response_prefix(wrapped_response, 64 * 1024)
-                        .await
-                        .unwrap_or_default();
-                    let wrapped_lower =
-                        String::from_utf8_lossy(&wrapped_bytes).to_ascii_lowercase();
-                    if wrapped_lower.contains("failed to extract link")
-                        || wrapped_lower.contains("token expired")
-                        || wrapped_lower.contains("file not found")
-                        || wrapped_lower.contains("404 not found")
-                        || wrapped_lower.contains("expired")
-                        || wrapped_lower.contains("access denied")
-                        || wrapped_lower.contains("downloadquotaexceeded")
-                        || wrapped_lower.contains("generate link again")
-                    {
+                // Some mirrors ignore Range and serve the media as HTTP 200 with
+                // a generic text/plain content type. Only treat it as an error
+                // page when the sampled body actually looks like readable text.
+                let mislabeled_binary = content_type.contains("text/plain")
+                    && !looks_like_text_response(&body_bytes);
+                if !mislabeled_binary {
+                    if contains_mirror_error_marker(&body_lower) {
                         return Err(FourKHdHubError::NoPlayableMirror(
-                            "upstream mirror reported expired file link".into(),
+                            "upstream mirror reported an unavailable file link".into(),
                         ));
                     }
-                    return Err(FourKHdHubError::NoPlayableMirror(format!(
-                        "invalid wrapped media content type: {wrapped_type}"
-                    )));
+
+                    let wrapped = final_url
+                        .query_pairs()
+                        .find(|(name, _)| name == "link")
+                        .map(|(_, value)| value.into_owned())
+                        .filter(|value| value.starts_with("https://"))
+                        .ok_or_else(|| {
+                            FourKHdHubError::NoPlayableMirror(format!(
+                                "invalid media content type: {content_type}"
+                            ))
+                        })?;
+                    hubcloud::validate_playback_url(&wrapped)?;
+                    let mut wrapped_request = self
+                        .client
+                        .get(&wrapped)
+                        .header(reqwest::header::RANGE, "bytes=0-8191");
+                    for (name, value) in headers {
+                        wrapped_request = wrapped_request.header(name, value);
+                    }
+                    let wrapped_response = wrapped_request.send().await?.error_for_status()?;
+                    is_seekable =
+                        wrapped_response.status() == reqwest::StatusCode::PARTIAL_CONTENT;
+                    final_url = wrapped_response.url().clone();
+                    hubcloud::validate_playback_url(final_url.as_str())?;
+                    let wrapped_type = wrapped_response
+                        .headers()
+                        .get(reqwest::header::CONTENT_TYPE)
+                        .and_then(|value| value.to_str().ok())
+                        .unwrap_or_default()
+                        .to_ascii_lowercase();
+                    if wrapped_type.contains("text/html")
+                        || wrapped_type.contains("application/zip")
+                        || wrapped_type.contains("text/plain")
+                    {
+                        let wrapped_bytes = read_response_prefix(wrapped_response, 64 * 1024)
+                            .await
+                            .unwrap_or_default();
+                        let wrapped_lower =
+                            String::from_utf8_lossy(&wrapped_bytes).to_ascii_lowercase();
+                        if contains_mirror_error_marker(&wrapped_lower) {
+                            return Err(FourKHdHubError::NoPlayableMirror(
+                                "upstream mirror reported an unavailable file link".into(),
+                            ));
+                        }
+                        if wrapped_type.contains("text/plain")
+                            && !looks_like_text_response(&wrapped_bytes)
+                        {
+                            // A binary media body with a generic content type is
+                            // usable, but the response did not prove seek support.
+                            is_seekable = false;
+                        } else {
+                            return Err(FourKHdHubError::NoPlayableMirror(format!(
+                                "invalid wrapped media content type: {wrapped_type}"
+                            )));
+                        }
+                    }
                 }
             }
             Ok((final_url.to_string(), is_seekable))
@@ -699,6 +699,41 @@ impl FourKHdHubClient {
     }
 }
 
+fn contains_mirror_error_marker(body_lower: &str) -> bool {
+    [
+        "failed to extract link",
+        "token expired",
+        "file not found",
+        "404 not found",
+        "link has expired",
+        "expired",
+        "access denied",
+        "downloadquotaexceeded",
+        "generate link again",
+        "quota exceeded",
+    ]
+    .iter()
+    .any(|marker| body_lower.contains(marker))
+}
+
+/// Returns true when a sampled response body is predominantly readable text.
+/// This keeps HTML/interstitial/error pages out while allowing binary media
+/// served by mirrors that incorrectly label it as text/plain.
+fn looks_like_text_response(body: &[u8]) -> bool {
+    if body.is_empty() {
+        return true;
+    }
+    let sample = &body[..body.len().min(8 * 1024)];
+    let readable = sample
+        .iter()
+        .filter(|byte| {
+            matches!(**byte, b'\t' | b'\n' | b'\r' | 0x20..=0x7e)
+                || **byte >= 0x80
+        })
+        .count();
+    readable as f32 / sample.len() as f32 >= 0.92
+}
+
 /// Read only a small prefix of an upstream error page. Some mirrors ignore
 /// Range requests; buffering their entire response here could otherwise pull
 /// a full video file into memory during a lightweight playback preflight.
@@ -730,6 +765,34 @@ fn build_client() -> reqwest::Client {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn accepts_binary_media_even_when_mirror_labels_it_as_plain_text() {
+        // Matroska EBML header and an MP4-like binary prefix must not be
+        // mistaken for an HTML/text availability page.
+        let matroska = [0x1a, 0x45, 0xdf, 0xa3, 0x93, 0x42, 0x82, 0x88];
+        let mp4 = [0x00, 0x00, 0x00, 0x18, b'f', b't', b'y', b'p'];
+        assert!(!looks_like_text_response(&matroska));
+        assert!(!looks_like_text_response(&mp4));
+    }
+
+    #[test]
+    fn rejects_readable_interstitial_and_error_pages() {
+        let html = b"<!doctype html><html><body>Access denied</body></html>";
+        let expired = b"Your download link has expired. Generate link again.";
+        let challenge = b"Please enable JavaScript and cookies to continue.";
+        assert!(looks_like_text_response(html));
+        assert!(contains_mirror_error_marker(
+            &String::from_utf8_lossy(expired).to_ascii_lowercase()
+        ));
+        assert!(looks_like_text_response(challenge));
+    }
+
+    #[test]
+    fn does_not_classify_empty_or_short_binary_prefix_as_readable_text() {
+        assert!(looks_like_text_response(&[]));
+        assert!(!looks_like_text_response(&[0x00, 0x01, 0x02, 0x03]));
+    }
 
     #[test]
     fn reports_specific_download_mirror_failure_categories() {
