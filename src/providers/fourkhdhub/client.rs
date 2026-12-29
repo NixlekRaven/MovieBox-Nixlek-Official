@@ -519,8 +519,8 @@ impl FourKHdHubClient {
                 // Some mirrors ignore Range and serve the media as HTTP 200 with
                 // a generic text/plain content type. Only treat it as an error
                 // page when the sampled body actually looks like readable text.
-                let mislabeled_binary = content_type.contains("text/plain")
-                    && !looks_like_text_response(&body_bytes);
+                let mislabeled_binary =
+                    content_type.contains("text/plain") && !looks_like_text_response(&body_bytes);
                 if !mislabeled_binary {
                     if contains_mirror_error_marker(&body_lower) {
                         return Err(FourKHdHubError::NoPlayableMirror(
@@ -547,8 +547,7 @@ impl FourKHdHubClient {
                         wrapped_request = wrapped_request.header(name, value);
                     }
                     let wrapped_response = wrapped_request.send().await?.error_for_status()?;
-                    is_seekable =
-                        wrapped_response.status() == reqwest::StatusCode::PARTIAL_CONTENT;
+                    is_seekable = wrapped_response.status() == reqwest::StatusCode::PARTIAL_CONTENT;
                     final_url = wrapped_response.url().clone();
                     hubcloud::validate_playback_url(final_url.as_str())?;
                     let wrapped_type = wrapped_response
@@ -726,10 +725,7 @@ fn looks_like_text_response(body: &[u8]) -> bool {
     let sample = &body[..body.len().min(8 * 1024)];
     let readable = sample
         .iter()
-        .filter(|byte| {
-            matches!(**byte, b'\t' | b'\n' | b'\r' | 0x20..=0x7e)
-                || **byte >= 0x80
-        })
+        .filter(|byte| matches!(**byte, b'\t' | b'\n' | b'\r' | 0x20..=0x7e) || **byte >= 0x80)
         .count();
     readable as f32 / sample.len() as f32 >= 0.92
 }
