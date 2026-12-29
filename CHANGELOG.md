@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.1.45] - 2026-12-30
+
+### Added
+- Added a global Live TV catalogue using public iptv-org playlists.
+- Added an alphabetical country browser with searchable country names and codes, allowing users to add country-specific playlists.
+- Added a dedicated Browse TV Channels view with channel artwork and names, sorted alphabetically.
+
+### Improved
+- Improved Live TV playlist setup with default global, Bangladesh, and South Asia sources while preserving existing user playlist settings.
+- Improved M3U stream URL parsing to normalize Markdown-linked and angle-bracket-wrapped URLs before playback.
+- Reused the existing channel artwork cache, fallback rendering, and playback flow in the channel browser.
+
+### Verified
+- Passed formatting, build, tests, and smoke checks on Windows x64, macOS Intel, and macOS Apple Silicon.
+- Completed Windows manual testing successfully.
+
 ## [0.1.44] - 2026-12-29
 
 ### Added
