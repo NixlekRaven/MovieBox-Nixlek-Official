@@ -1124,6 +1124,9 @@ impl App {
                                 self.action_sender.send(Action::Submit).ok();
                             }
                         }
+                        KeyCode::Char('b') | KeyCode::Char('B') if self.state.is_tv_mode => {
+                            self.action_sender.send(Action::TvBrowseChannels).ok();
+                        }
                         KeyCode::Char('?') => {
                             self.action_sender.send(Action::ToggleHelp).ok();
                         }
