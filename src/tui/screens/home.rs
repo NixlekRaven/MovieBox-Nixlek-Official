@@ -1720,7 +1720,10 @@ pub fn draw(frame: &mut Frame, area: Rect, state: &mut AppState, theme: &Theme) 
                     Paragraph::new(label)
                         .alignment(Alignment::Center)
                         .style(theme.accent.add_modifier(Modifier::BOLD)),
-                    Rect { height: 1, ..browse_area },
+                    Rect {
+                        height: 1,
+                        ..browse_area
+                    },
                 );
             }
         }
