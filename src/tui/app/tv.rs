@@ -70,6 +70,7 @@ impl App {
                     self.state.set_mode(crate::tui::state::AppMode::Tv);
                     self.state.tv_config_popup = false;
                     self.state.tv_channels.clear();
+                    self.state.tv_browse_mode = false;
                     self.announce_mode();
                     self.load_tv_playlists_from_config();
                     self.reload_tv_playlists();
@@ -90,6 +91,17 @@ impl App {
                     self.state.tv_input_active = false;
                     self.state.tv_input_buffer.clear();
                 }
+            }
+
+            Action::TvBrowseChannels => {
+                self.state.tv_browse_mode = true;
+                self.state.search_query.clear();
+                self.state.input_mode = crate::tui::state::InputMode::Normal;
+                self.apply_tv_search_results("/list", "/list");
+                self.state.set_status_long(format!(
+                    "Browsing {} TV channels alphabetically.",
+                    self.state.search_results.len()
+                ));
             }
 
             Action::TvBrowseCountries => {
