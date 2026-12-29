@@ -1,9 +1,9 @@
-# MovieBox Native Android
+# MovieBox Nixlek — Native Android Apps
 
-This directory contains two independently installable native Android applications backed by one shared core module.
+This directory contains two independently installable native applications under the **MovieBox Nixlek** brand, backed by one shared core module.
 
-- `:mobile` — Android phones and tablets.
-- `:tv` — Google TV / Android TV, with Leanback launcher support and remote-first focus navigation.
+- `:mobile` — MovieBox Nixlek for Android phones and tablets.
+- `:tv` — MovieBox Nixlek for Google TV / Android TV, with Leanback launcher support and remote-first focus navigation.
 - `:core` — shared domain models and the future provider/playback integration boundary.
 
 ## Package identities
@@ -11,7 +11,7 @@ This directory contains two independently installable native Android application
 - Mobile: `com.nixlek.moviebox.android`
 - TV: `com.nixlek.moviebox.tv`
 
-The apps have separate package identities, version codes, APK outputs, and update tracks. Installing or updating one does not replace the other.
+Both apps display the name **MovieBox Nixlek**. They have separate package identities, version codes, APK outputs, and update tracks. Installing or updating one does not replace the other.
 
 ## Architecture decisions
 
