@@ -502,7 +502,9 @@ impl FourKHdHubClient {
                 Some(seekable) => seekable,
                 None => {
                     return Err(FourKHdHubError::Network(
-                        response.error_for_status().expect_err("non-success response"),
+                        response
+                            .error_for_status()
+                            .expect_err("non-success response"),
                     ));
                 }
             };
