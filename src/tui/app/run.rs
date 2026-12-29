@@ -467,6 +467,7 @@ impl App {
             | Action::TvCountriesLoaded(..)
             | Action::TvCountriesFailed(..)
             | Action::TvBrowseCountries
+            | Action::TvBrowseChannels
             | Action::TvCountrySelect(..) => {
                 self.handle_tv(action).await;
             }
