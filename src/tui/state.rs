@@ -315,8 +315,15 @@ pub struct AppState {
     pub tv_enabled: bool,
     pub tv_config_popup: bool,
     pub tv_channels: Vec<crate::providers::tv::Channel>,
+    pub tv_browse_mode: bool,
     pub tv_playlists: Vec<String>,
     pub tv_manager_selected: usize,
+    pub tv_country_picker_popup: bool,
+    pub tv_countries_loading: bool,
+    pub tv_countries: Vec<crate::providers::tv::TvCountry>,
+    pub tv_country_selected: usize,
+    pub tv_country_search: String,
+    pub tv_country_list_state: ListState,
     pub tv_input_active: bool,
     pub tv_input_buffer: crate::tui::text::TextInputBuffer,
     pub tv_input_is_file: bool,
@@ -491,8 +498,15 @@ impl Default for AppState {
             tv_enabled: true,
             tv_config_popup: false,
             tv_channels: Vec::new(),
+            tv_browse_mode: false,
             tv_playlists: Vec::new(),
             tv_manager_selected: 0,
+            tv_country_picker_popup: false,
+            tv_countries_loading: false,
+            tv_countries: Vec::new(),
+            tv_country_selected: 0,
+            tv_country_search: String::new(),
+            tv_country_list_state: ListState::default(),
             tv_input_active: false,
             tv_input_buffer: crate::tui::text::TextInputBuffer::new(),
             tv_input_is_file: false,
@@ -822,6 +836,7 @@ impl AppState {
             || self.show_sources_popup
             || self.addon_manager_popup
             || self.tv_config_popup
+            || self.tv_country_picker_popup
             || self.player_picker_popup
             || self.subtitle_popup
             || self.is_download_subtitle_popup
@@ -1153,6 +1168,7 @@ pub fn step_list_selection(state: &mut ListState, total_items: usize, step: isiz
 pub enum TvManagerRow {
     Playlist(usize),
     AddPlaylist,
+    BrowseCountries,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -1163,11 +1179,12 @@ pub enum AddonManagerRow {
 
 impl AppState {
     pub fn tv_manager_rows(&self) -> Vec<TvManagerRow> {
-        let mut rows = Vec::with_capacity(self.tv_playlists.len() + 1);
+        let mut rows = Vec::with_capacity(self.tv_playlists.len() + 2);
         for index in 0..self.tv_playlists.len() {
             rows.push(TvManagerRow::Playlist(index));
         }
         rows.push(TvManagerRow::AddPlaylist);
+        rows.push(TvManagerRow::BrowseCountries);
         rows
     }
 

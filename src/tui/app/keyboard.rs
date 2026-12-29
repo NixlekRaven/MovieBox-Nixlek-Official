@@ -564,6 +564,7 @@ impl App {
             && key.code == KeyCode::Backspace
             && !self.state.addon_manager_popup
             && !self.state.tv_config_popup
+            && !self.state.tv_country_picker_popup
         {
             self.state.input_mode = InputMode::Editing;
             self.state.favorites_focus = false;
@@ -812,6 +813,125 @@ impl App {
                         return None;
                     }
 
+                    if self.state.tv_country_picker_popup {
+                        let query = self.state.tv_country_search.to_lowercase();
+                        let filtered_indices: Vec<usize> = self
+                            .state
+                            .tv_countries
+                            .iter()
+                            .enumerate()
+                            .filter(|(_, country)| {
+                                query.is_empty()
+                                    || country.name.to_lowercase().contains(&query)
+                                    || country.code.to_lowercase().contains(&query)
+                            })
+                            .map(|(index, _)| index)
+                            .collect();
+                        let country_count = filtered_indices.len();
+
+                        match key.code {
+                            KeyCode::Esc => {
+                                self.state.tv_country_picker_popup = false;
+                                self.state.tv_config_popup = true;
+                            }
+                            KeyCode::Up if country_count > 0 => {
+                                self.state.tv_country_selected =
+                                    self.state.tv_country_selected.saturating_sub(1);
+                                self.state
+                                    .tv_country_list_state
+                                    .select(Some(self.state.tv_country_selected));
+                            }
+                            KeyCode::Down if country_count > 0 => {
+                                self.state.tv_country_selected =
+                                    (self.state.tv_country_selected + 1).min(country_count - 1);
+                                self.state
+                                    .tv_country_list_state
+                                    .select(Some(self.state.tv_country_selected));
+                            }
+                            KeyCode::Home if country_count > 0 => {
+                                self.state.tv_country_selected = 0;
+                                self.state.tv_country_list_state.select(Some(0));
+                            }
+                            KeyCode::End if country_count > 0 => {
+                                self.state.tv_country_selected = country_count - 1;
+                                self.state
+                                    .tv_country_list_state
+                                    .select(Some(country_count - 1));
+                            }
+                            KeyCode::PageUp if country_count > 0 => {
+                                self.state.tv_country_selected =
+                                    self.state.tv_country_selected.saturating_sub(10);
+                                self.state
+                                    .tv_country_list_state
+                                    .select(Some(self.state.tv_country_selected));
+                            }
+                            KeyCode::PageDown if country_count > 0 => {
+                                self.state.tv_country_selected =
+                                    (self.state.tv_country_selected + 10).min(country_count - 1);
+                                self.state
+                                    .tv_country_list_state
+                                    .select(Some(self.state.tv_country_selected));
+                            }
+                            KeyCode::Enter if country_count > 0 => {
+                                let country_index = filtered_indices
+                                    [self.state.tv_country_selected.min(country_count - 1)];
+                                self.action_sender
+                                    .send(Action::TvCountrySelect(country_index))
+                                    .ok();
+                            }
+                            KeyCode::Backspace => {
+                                self.state.tv_country_search.pop();
+                                self.state.tv_country_selected = 0;
+                                let updated_query = self.state.tv_country_search.to_lowercase();
+                                let has_matches = self.state.tv_countries.iter().any(|country| {
+                                    updated_query.is_empty()
+                                        || country.name.to_lowercase().contains(&updated_query)
+                                        || country.code.to_lowercase().contains(&updated_query)
+                                });
+                                self.state.tv_country_list_state.select(if has_matches {
+                                    Some(0)
+                                } else {
+                                    None
+                                });
+                            }
+                            KeyCode::Char('r') if key.modifiers.contains(KeyModifiers::CONTROL) => {
+                                self.state.tv_countries.clear();
+                                self.state.tv_countries_loading = false;
+                                self.action_sender.send(Action::TvBrowseCountries).ok();
+                            }
+                            KeyCode::Char('u') if key.modifiers.contains(KeyModifiers::CONTROL) => {
+                                self.state.tv_country_search.clear();
+                                self.state.tv_country_selected = 0;
+                                self.state.tv_country_list_state.select(
+                                    if self.state.tv_countries.is_empty() {
+                                        None
+                                    } else {
+                                        Some(0)
+                                    },
+                                );
+                            }
+                            KeyCode::Char(character)
+                                if !key.modifiers.contains(KeyModifiers::CONTROL)
+                                    && !key.modifiers.contains(KeyModifiers::ALT) =>
+                            {
+                                self.state.tv_country_search.push(character);
+                                self.state.tv_country_selected = 0;
+                                let updated_query = self.state.tv_country_search.to_lowercase();
+                                let has_matches = self.state.tv_countries.iter().any(|country| {
+                                    country.name.to_lowercase().contains(&updated_query)
+                                        || country.code.to_lowercase().contains(&updated_query)
+                                });
+                                self.state.tv_country_list_state.select(if has_matches {
+                                    Some(0)
+                                } else {
+                                    None
+                                });
+                            }
+                            _ => {}
+                        }
+                        return None;
+                    }
+
                     if self.state.tv_config_popup {
                         if self.state.tv_input_active {
                             match key.code {
@@ -1003,6 +1123,9 @@ impl App {
                             } else {
                                 self.action_sender.send(Action::Submit).ok();
                             }
+                        }
+                        KeyCode::Char('b') | KeyCode::Char('B') if self.state.is_tv_mode => {
+                            self.action_sender.send(Action::TvBrowseChannels).ok();
                         }
                         KeyCode::Char('?') => {
                             self.action_sender.send(Action::ToggleHelp).ok();

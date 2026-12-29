@@ -1708,7 +1708,28 @@ pub fn draw(frame: &mut Frame, area: Rect, state: &mut AppState, theme: &Theme) 
             height: vertical_chunks[rows.search].height,
         };
 
+        if state.is_tv_mode && !state.tv_config_popup && !state.tv_country_picker_popup {
+            let browse_area = vertical_chunks[rows.favorites];
+            if browse_area.height > 0 {
+                let label = if state.tv_browse_mode {
+                    "[B] Browse TV Channels  ·  Alphabetical"
+                } else {
+                    "[B] Browse TV Channels"
+                };
+                frame.render_widget(
+                    Paragraph::new(label)
+                        .alignment(Alignment::Center)
+                        .style(theme.accent.add_modifier(Modifier::BOLD)),
+                    Rect {
+                        height: 1,
+                        ..browse_area
+                    },
+                );
+            }
+        }
+
         if !state.tv_config_popup
+            && !state.tv_country_picker_popup
             && !state.addon_manager_popup
             && !update_active
             && !state.show_settings_popup
@@ -1722,6 +1743,7 @@ pub fn draw(frame: &mut Frame, area: Rect, state: &mut AppState, theme: &Theme) 
 
         if state.landing_deck_visible()
             && !state.tv_config_popup
+            && !state.tv_country_picker_popup
             && !state.addon_manager_popup
             && !update_active
             && !state.show_settings_popup
@@ -1807,6 +1829,23 @@ pub fn draw(frame: &mut Frame, area: Rect, state: &mut AppState, theme: &Theme) 
         search_bar_area = search_bar_area_calc;
         if !state.show_help {
             render_search_bar(frame, search_bar_area, state, theme, view, false);
+        }
+        if state.is_tv_mode && !state.tv_config_popup && !state.tv_country_picker_popup {
+            let browse_area = Rect {
+                y: results_chunk.y.saturating_sub(1),
+                height: 1,
+                ..results_chunk
+            };
+            frame.render_widget(
+                Paragraph::new(if state.tv_browse_mode {
+                    "[B] Browse TV Channels  ·  Alphabetical"
+                } else {
+                    "[B] Browse TV Channels"
+                })
+                .alignment(Alignment::Center)
+                .style(theme.accent.add_modifier(Modifier::BOLD)),
+                browse_area,
+            );
         }
         let list_block = Block::default();
         if !state.search_results.is_empty() {
@@ -2368,6 +2407,7 @@ pub fn draw(frame: &mut Frame, area: Rect, state: &mut AppState, theme: &Theme) 
     }
 
     if !state.tv_config_popup
+        && !state.tv_country_picker_popup
         && !state.addon_manager_popup
         && !state.show_settings_popup
         && !state.show_help
@@ -2410,7 +2450,7 @@ pub fn draw(frame: &mut Frame, area: Rect, state: &mut AppState, theme: &Theme) 
                 state.basic_terminal,
             );
         } else {
-            let mut items = Vec::with_capacity(state.tv_playlists.len() + 1);
+            let mut items = Vec::with_capacity(state.tv_playlists.len() + 2);
 
             for (idx, source) in state.tv_playlists.iter().enumerate() {
                 let is_selected = state.tv_manager_selected == idx;
@@ -2459,6 +2499,22 @@ pub fn draw(frame: &mut Frame, area: Rect, state: &mut AppState, theme: &Theme) 
                 ratatui::text::Span::raw("  "),
             ]));
             items.push(add_item);
+
+            let is_browse_selected = state.tv_manager_selected == state.tv_playlists.len() + 1;
+            let browse_style = if is_browse_selected {
+                theme.text.add_modifier(ratatui::style::Modifier::BOLD)
+            } else {
+                theme.sapphire
+            };
+            items.push(ratatui::widgets::ListItem::new(ratatui::text::Line::from(
+                vec![
+                    ratatui::text::Span::raw("  "),
+                    ratatui::text::Span::styled("◎ ", browse_style),
+                    ratatui::text::Span::styled("Browse countries", browse_style),
+                    ratatui::text::Span::raw("  "),
+                ],
+            )));
+
             let list = ratatui::widgets::List::new(items)
                 .highlight_style(crate::tui::overlay::selection_style(
                     theme,
@@ -2470,6 +2526,89 @@ pub fn draw(frame: &mut Frame, area: Rect, state: &mut AppState, theme: &Theme) 
             list_state.select(Some(state.tv_manager_selected));
             frame.render_stateful_widget(list, inner_area, &mut list_state);
         }
+    }
+
+    if state.tv_country_picker_popup {
+        let popup_area = crate::tui::overlay::tv_country_picker_layout(area);
+        let title = if state.tv_countries_loading {
+            "Loading countries..."
+        } else if state.tv_countries.is_empty() {
+            "Countries unavailable"
+        } else {
+            "Select Live TV Country"
+        };
+        let inner_area = crate::tui::widgets::ModalFrame::new(title, theme, state.basic_terminal)
+            .render(frame, popup_area, area);
+
+        let query = state.tv_country_search.to_lowercase();
+        let filtered_countries: Vec<_> = state
+            .tv_countries
+            .iter()
+            .filter(|country| {
+                query.is_empty()
+                    || country.name.to_lowercase().contains(&query)
+                    || country.code.to_lowercase().contains(&query)
+            })
+            .collect();
+
+        let items = if state.tv_countries_loading {
+            vec![ratatui::widgets::ListItem::new(
+                "Fetching country catalogue...",
+            )]
+        } else if state.tv_countries.is_empty() {
+            vec![ratatui::widgets::ListItem::new(
+                "No countries loaded. Press Ctrl+R to retry.",
+            )]
+        } else if filtered_countries.is_empty() {
+            vec![ratatui::widgets::ListItem::new(
+                "No matching countries. Edit or clear your search.",
+            )]
+        } else {
+            filtered_countries
+                .iter()
+                .map(|country| {
+                    let flag = if country.flag.is_empty() {
+                        String::new()
+                    } else {
+                        format!("{} ", country.flag)
+                    };
+                    ratatui::widgets::ListItem::new(format!(
+                        " {}{} ({})",
+                        flag, country.name, country.code
+                    ))
+                })
+                .collect()
+        };
+        let picker_chunks = Layout::default()
+            .direction(Direction::Vertical)
+            .constraints([
+                Constraint::Length(1),
+                Constraint::Min(1),
+                Constraint::Length(1),
+            ])
+            .split(inner_area);
+        let search_text = if state.tv_country_search.is_empty() {
+            "Search country or code: (type to filter)".to_string()
+        } else {
+            format!("Search: {}", state.tv_country_search)
+        };
+        frame.render_widget(
+            Paragraph::new(search_text).style(theme.sapphire),
+            picker_chunks[0],
+        );
+        let list = ratatui::widgets::List::new(items)
+            .highlight_style(crate::tui::overlay::selection_style(
+                theme,
+                state.basic_terminal,
+            ))
+            .highlight_symbol("› ");
+        frame.render_stateful_widget(list, picker_chunks[1], &mut state.tv_country_list_state);
+        let controls = Paragraph::new(
+            "↑/↓ select  Enter add  Type to search  Ctrl+U clear  Ctrl+R refresh  Esc back",
+        )
+        .style(theme.muted)
+        .alignment(Alignment::Center);
+        frame.render_widget(controls, picker_chunks[2]);
     }
 
     if state.addon_manager_popup {

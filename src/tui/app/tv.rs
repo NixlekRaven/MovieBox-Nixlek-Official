@@ -22,6 +22,7 @@ impl App {
         self.state.is_resolving_playback = false;
         self.state.is_waiting_for_download_stream = false;
         self.state.tv_input_active = false;
+        self.state.tv_country_picker_popup = false;
         self.state.tv_input_buffer.clear();
         self.state.tv_input_is_file = false;
         self.state.show_overview_modal = false;
@@ -69,6 +70,7 @@ impl App {
                     self.state.set_mode(crate::tui::state::AppMode::Tv);
                     self.state.tv_config_popup = false;
                     self.state.tv_channels.clear();
+                    self.state.tv_browse_mode = false;
                     self.announce_mode();
                     self.load_tv_playlists_from_config();
                     self.reload_tv_playlists();
@@ -91,8 +93,111 @@ impl App {
                 }
             }
 
+            Action::TvBrowseChannels => {
+                self.state.tv_browse_mode = true;
+                self.state.search_query.clear();
+                self.state.input_mode = crate::tui::state::InputMode::Normal;
+                self.apply_tv_search_results("/list", "/list");
+                self.state.set_status_long(format!(
+                    "Browsing {} TV channels alphabetically.",
+                    self.state.search_results.len()
+                ));
+            }
+
+            Action::TvBrowseCountries => {
+                self.state.tv_config_popup = false;
+                self.state.tv_country_picker_popup = true;
+                self.state.tv_country_selected = 0;
+                self.state.tv_country_search.clear();
+                self.state.tv_country_list_state.select(Some(0));
+                if self.state.tv_countries.is_empty() && !self.state.tv_countries_loading {
+                    self.state.tv_countries_loading = true;
+                    let sender = self.action_sender.clone();
+                    tokio::spawn(async move {
+                        match crate::providers::tv::fetch_countries().await {
+                            Ok(countries) => {
+                                sender.send(Action::TvCountriesLoaded(countries)).ok();
+                            }
+                            Err(error) => {
+                                sender
+                                    .send(Action::TvCountriesFailed(error.to_string()))
+                                    .ok();
+                            }
+                        }
+                    });
+                }
+            }
+
+            Action::TvCountriesLoaded(countries) => {
+                self.state.tv_countries = countries;
+                self.state.tv_countries_loading = false;
+                self.state.tv_country_selected = 0;
+                let query = self.state.tv_country_search.to_lowercase();
+                let has_matches = self.state.tv_countries.iter().any(|country| {
+                    query.is_empty()
+                        || country.name.to_lowercase().contains(&query)
+                        || country.code.to_lowercase().contains(&query)
+                });
+                self.state
+                    .tv_country_list_state
+                    .select(if has_matches { Some(0) } else { None });
+                if self.state.tv_countries.is_empty() {
+                    self.state
+                        .set_status_long("Country catalogue returned no countries.");
+                }
+            }
+
+            Action::TvCountriesFailed(error) => {
+                self.state.tv_countries_loading = false;
+                self.state
+                    .set_status_long(format!("Could not load countries: {error}"));
+            }
+
+            Action::TvCountrySelect(index) => {
+                if let Some(country) = self.state.tv_countries.get(index) {
+                    if let Some(url) = crate::providers::tv::country_playlist_url(&country.code) {
+                        if !self
+                            .state
+                            .tv_playlists
+                            .iter()
+                            .any(|existing| existing == &url)
+                        {
+                            self.state.tv_playlists.push(url);
+                            self.save_tv_playlists();
+                            self.reload_tv_playlists();
+                            self.state.set_status_long(format!(
+                                "Added {} Live TV playlist.",
+                                country.name
+                            ));
+                        } else {
+                            self.state.set_status_long(format!(
+                                "{} playlist is already added.",
+                                country.name
+                            ));
+                        }
+                    }
+                }
+                self.state.tv_country_picker_popup = false;
+                self.state.tv_config_popup = true;
+                self.state.tv_manager_selected = self.state.tv_playlists.len() + 1;
+            }
+
             Action::TvPlaylistAdd(source) => {
-                let source = source.trim().to_string();
+                let input = source.trim();
+                let source = if let Some(code) = input.strip_prefix("country:") {
+                    match crate::providers::tv::country_playlist_url(code) {
+                        Some(url) => url,
+                        None => {
+                            self.state.set_status_long(
+                                "Invalid country code. Use country:BD, country:US, etc.",
+                            );
+                            return None;
+                        }
+                    }
+                } else {
+                    input.to_string()
+                };
+
                 if !source.is_empty()
                     && !self
                         .state

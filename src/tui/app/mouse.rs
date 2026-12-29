@@ -471,6 +471,55 @@ impl App {
             return true;
         }
 
+        if self.state.tv_country_picker_popup {
+            let popup = crate::tui::overlay::tv_country_picker_layout(area);
+            if popup.contains(ratatui::layout::Position::new(col, row)) {
+                let inner = Rect {
+                    x: popup.x.saturating_add(1),
+                    y: popup.y.saturating_add(1),
+                    width: popup.width.saturating_sub(2),
+                    height: popup.height.saturating_sub(2),
+                };
+                let list_y = inner.y.saturating_add(1);
+                let list_height = inner.height.saturating_sub(2);
+                let query = self.state.tv_country_search.to_lowercase();
+                let filtered_indices: Vec<usize> = self
+                    .state
+                    .tv_countries
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, country)| {
+                        query.is_empty()
+                            || country.name.to_lowercase().contains(&query)
+                            || country.code.to_lowercase().contains(&query)
+                    })
+                    .map(|(index, _)| index)
+                    .collect();
+
+                if row >= list_y && row < list_y.saturating_add(list_height) {
+                    let visible_index = (row - list_y) as usize;
+                    let selected_index = self
+                        .state
+                        .tv_country_list_state
+                        .offset()
+                        .saturating_add(visible_index);
+                    if let Some(&country_index) = filtered_indices.get(selected_index) {
+                        self.state.tv_country_selected = selected_index;
+                        self.state
+                            .tv_country_list_state
+                            .select(Some(selected_index));
+                        self.action_sender
+                            .send(Action::TvCountrySelect(country_index))
+                            .ok();
+                    }
+                }
+            } else {
+                self.state.tv_country_picker_popup = false;
+                self.state.tv_config_popup = true;
+            }
+            return true;
+        }
+
         if self.state.tv_config_popup {
             let rows = self.state.tv_manager_rows();
             let total_rows = rows.len();
@@ -497,6 +546,9 @@ impl App {
                             match r {
                                 crate::tui::state::TvManagerRow::AddPlaylist => {
                                     self.action_sender.send(Action::TvInputToggle(false)).ok();
+                                }
+                                crate::tui::state::TvManagerRow::BrowseCountries => {
+                                    self.action_sender.send(Action::TvBrowseCountries).ok();
                                 }
                                 crate::tui::state::TvManagerRow::Playlist(_) => {}
                             }
@@ -597,6 +649,17 @@ impl App {
 
             if row == rows.rects[rows.mode_row].y {
                 self.handle_home_bottom_bar_click(col, area.width);
+                return None;
+            }
+
+            let browse_area = rows.rects[rows.favorites];
+            if self.state.is_tv_mode
+                && row >= browse_area.top()
+                && row < browse_area.top().saturating_add(1)
+                && col >= browse_area.left()
+                && col < browse_area.right()
+            {
+                self.action_sender.send(Action::TvBrowseChannels).ok();
                 return None;
             }
 
@@ -859,6 +922,15 @@ impl App {
             {
                 return None;
             }
+        }
+
+        if self.state.is_tv_mode
+            && row == results_chunk.y.saturating_sub(1)
+            && col >= results_chunk.left()
+            && col < results_chunk.right()
+        {
+            self.action_sender.send(Action::TvBrowseChannels).ok();
+            return None;
         }
 
         if row >= search_bar_area.y && row < search_bar_area.y + search_bar_area.height {
