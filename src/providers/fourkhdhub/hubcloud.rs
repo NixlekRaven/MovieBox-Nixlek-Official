@@ -184,8 +184,7 @@ pub async fn resolve_fuckingfast(
         || response.headers().contains_key("cf-mitigated")
     {
         return Err(FourKHdHubError::Parse(
-            "FuckingFast requires a browser challenge; automatic resolution is unavailable"
-                .into(),
+            "FuckingFast requires a browser challenge; automatic resolution is unavailable".into(),
         ));
     }
     let response = response.error_for_status()?;
@@ -202,7 +201,9 @@ pub async fn resolve_fuckingfast(
         .ok_or_else(|| FourKHdHubError::Parse("FuckingFast download action missing".into()))?;
 
     if endpoint.scheme() != "https"
-        || endpoint.host_str().is_none_or(|endpoint_host| endpoint_host != host)
+        || endpoint
+            .host_str()
+            .is_none_or(|endpoint_host| endpoint_host != host)
         || !endpoint.path().contains("/go")
     {
         return Err(FourKHdHubError::InvalidUrl(endpoint.to_string()));
@@ -235,14 +236,19 @@ pub async fn resolve_fuckingfast(
         .headers()
         .get("HX-Redirect")
         .and_then(|value| value.to_str().ok())
-        .ok_or_else(|| FourKHdHubError::Parse("FuckingFast did not return a direct-link redirect".into()))?;
+        .ok_or_else(|| {
+            FourKHdHubError::Parse("FuckingFast did not return a direct-link redirect".into())
+        })?;
     let direct = page_referer
         .join(direct)
         .map_err(|_| FourKHdHubError::InvalidUrl(direct.into()))?;
     let direct = validate_playback_url(direct.as_str())?;
     let headers = vec![
         ("Referer".to_string(), page_referer.to_string()),
-        ("User-Agent".to_string(), crate::net::DEFAULT_BROWSER_USER_AGENT.to_string()),
+        (
+            "User-Agent".to_string(),
+            crate::net::DEFAULT_BROWSER_USER_AGENT.to_string(),
+        ),
     ];
     Ok(vec![(direct, "FuckingFast".to_string(), headers)])
 }
