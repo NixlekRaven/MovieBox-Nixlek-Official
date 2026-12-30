@@ -33,13 +33,13 @@ pub async fn resolve(
             .ok_or_else(|| FourKHdHubError::Parse("HubCloud resolver link missing".into()))?
     };
 
-    let resolver_html = client
+    let resolver_response = client
         .get(&resolver_url)
         .send()
         .await?
-        .error_for_status()?
-        .text()
-        .await?;
+        .error_for_status()?;
+    let resolver_referer = resolver_response.url().to_string();
+    let resolver_html = resolver_response.text().await?;
     let resolver = Html::parse_document(&resolver_html);
 
     let mut candidates = extract_script_pixeldrain_urls(&resolver_html)
@@ -87,9 +87,10 @@ pub async fn resolve(
             query_keys
         );
     }
+    let candidate_headers = vec![("Referer".to_string(), resolver_referer)];
     let mut resolved = candidates
         .into_iter()
-        .map(|(_, url, label)| (url, label, Vec::new()))
+        .map(|(_, url, label)| (url, label, candidate_headers.clone()))
         .collect::<Vec<_>>();
     resolved.dedup_by(|left, right| left.0 == right.0);
     if resolved.is_empty() {
