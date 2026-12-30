@@ -194,15 +194,17 @@ pub async fn resolve_fuckingfast(
     let response = response.error_for_status()?;
     let page_referer = response.url().clone();
     let html = response.text().await?;
-    let document = Html::parse_document(&html);
-    let hx_selector = Selector::parse("[hx-post]")
-        .map_err(|_| FourKHdHubError::Parse("invalid HTMX selector".into()))?;
-    let endpoint = document
-        .select(&hx_selector)
-        .filter_map(|node| node.value().attr("hx-post"))
-        .find(|raw| raw.contains("/go"))
-        .and_then(|raw| page_referer.join(raw).ok())
-        .ok_or_else(|| FourKHdHubError::Parse("FuckingFast download action missing".into()))?;
+    let endpoint = {
+        let document = Html::parse_document(&html);
+        let hx_selector = Selector::parse("[hx-post]")
+            .map_err(|_| FourKHdHubError::Parse("invalid HTMX selector".into()))?;
+        document
+            .select(&hx_selector)
+            .filter_map(|node| node.value().attr("hx-post"))
+            .find(|raw| raw.contains("/go"))
+            .and_then(|raw| page_referer.join(raw).ok())
+            .ok_or_else(|| FourKHdHubError::Parse("FuckingFast download action missing".into()))?
+    };
 
     if endpoint.scheme() != "https"
         || endpoint
