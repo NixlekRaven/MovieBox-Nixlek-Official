@@ -30,7 +30,7 @@
 
 > [!IMPORTANT]
 > ## Streaming issue for source 2160p / 4K:
-> 🔻4kHDHub Moviebox-Nixlek server **DOWN**. <br>
+> 🔻4kHDHub Moviebox-Nixlek server **PATCHED** again. <br>
 > 🚧 We are trying to fix this issue ASAP.
 
 ## Contents
