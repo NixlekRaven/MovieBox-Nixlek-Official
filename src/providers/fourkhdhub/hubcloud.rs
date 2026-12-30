@@ -480,7 +480,10 @@ fn is_resolver_mirror_candidate(raw_url: &str, label: &str) -> bool {
     let host = url.host_str().unwrap_or_default().to_ascii_lowercase();
     let label = label.to_ascii_lowercase();
     let host_is_or_subdomain_of = |domain: &str| {
-        host == domain || host.strip_suffix(domain).is_some_and(|prefix| prefix.ends_with('.'))
+        host == domain
+            || host
+                .strip_suffix(domain)
+                .is_some_and(|prefix| prefix.ends_with('.'))
     };
     let known_file_host = [
         "pixeldrain.com",
