@@ -8,8 +8,6 @@
 
 </div>
 
-MovieBox-Nixlek is a Windows-focused customization of [mesamirh/MovieBox-Tui](https://github.com/mesamirh/MovieBox-Tui). The upstream project and contributor notices remain credited in this fork.
-
 ## Features
 
 - Movie, series, anime, drama, and community addon streaming.
