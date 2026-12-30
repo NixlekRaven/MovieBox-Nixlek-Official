@@ -833,13 +833,26 @@ fn preflight_failure_category(error: &FourKHdHubError) -> &'static str {
 }
 
 fn safe_storage_error_code(body: &str) -> Option<&'static str> {
+    // R2/S3-compatible endpoints can return different XML codes for invalid
+    // presigned URLs, request timestamps, bucket/object routing, or permissions.
+    // Keep this an allowlist: never emit arbitrary upstream XML into the log.
     const KNOWN_CODES: &[(&str, &str)] = &[
         ("SignatureDoesNotMatch", "signature_mismatch"),
+        ("AuthorizationQueryParametersError", "invalid_signed_query"),
         ("RequestExpired", "request_expired"),
+        ("ExpiredRequest", "request_expired"),
+        ("RequestTimeTooSkewed", "request_time_skewed"),
         ("ExpiredToken", "expired_token"),
         ("InvalidToken", "invalid_token"),
+        ("InvalidAccessKeyId", "invalid_access_key"),
+        ("InvalidArgument", "invalid_argument"),
+        ("InvalidRequest", "invalid_request"),
+        ("Unauthorized", "unauthorized"),
         ("AccessDenied", "access_denied"),
+        ("NoSuchBucket", "missing_bucket"),
         ("NoSuchKey", "missing_object"),
+        ("NoSuchVersion", "missing_version"),
+        ("MethodNotAllowed", "method_not_allowed"),
     ];
     KNOWN_CODES
         .iter()
@@ -929,6 +942,22 @@ mod tests {
         assert_eq!(
             super::safe_storage_error_code("<Code>AccessDenied</Code>"),
             Some("access_denied")
+        );
+        assert_eq!(
+            super::safe_storage_error_code("<Code>AuthorizationQueryParametersError</Code>"),
+            Some("invalid_signed_query")
+        );
+        assert_eq!(
+            super::safe_storage_error_code("<Code>RequestTimeTooSkewed</Code>"),
+            Some("request_time_skewed")
+        );
+        assert_eq!(
+            super::safe_storage_error_code("<Code>InvalidAccessKeyId</Code>"),
+            Some("invalid_access_key")
+        );
+        assert_eq!(
+            super::safe_storage_error_code("<Code>NoSuchBucket</Code>"),
+            Some("missing_bucket")
         );
         assert_eq!(
             super::safe_storage_error_code("<Secret>private-value</Secret>"),
