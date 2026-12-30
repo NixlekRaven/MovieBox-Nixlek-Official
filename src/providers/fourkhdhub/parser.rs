@@ -443,18 +443,22 @@ fn parse_season_episode(value: &str) -> Option<(usize, usize)> {
 }
 
 fn detect_quality(value: &str) -> Option<String> {
-    let lower = value.to_ascii_lowercase();
-    if lower.contains("2160p")
-        || lower.contains("2160")
-        || lower.contains("4k")
-        || lower.contains("uhd")
-    {
+    // Match complete filename tokens only. Broad substring checks misclassify
+    // 1080p files from the "4kHdHub" provider because its brand contains "4k".
+    let tokens = value
+        .to_ascii_lowercase()
+        .split(|character: char| !character.is_ascii_alphanumeric())
+        .map(str::to_string)
+        .collect::<std::collections::HashSet<_>>();
+    let has_any = |markers: &[&str]| markers.iter().any(|marker| tokens.contains(*marker));
+
+    if has_any(&["2160p", "2160", "4k", "uhd"]) {
         Some("2160p".to_string())
-    } else if lower.contains("1080p") || lower.contains("1080") || lower.contains("fhd") {
+    } else if has_any(&["1080p", "1080", "fhd"]) {
         Some("1080p".to_string())
-    } else if lower.contains("720p") || lower.contains("720") || lower.contains("hd") {
+    } else if has_any(&["720p", "720", "hd"]) {
         Some("720p".to_string())
-    } else if lower.contains("480p") || lower.contains("480") || lower.contains("sd") {
+    } else if has_any(&["480p", "480", "sd"]) {
         Some("480p".to_string())
     } else {
         None
@@ -779,5 +783,23 @@ mod tests {
         assert_eq!(detect_quality("Film.720p.HD.x264").as_deref(), Some("720p"));
         assert_eq!(detect_quality("Old.Show.480p.SD").as_deref(), Some("480p"));
         assert_eq!(detect_quality("Unknown.Release.Title"), None);
+    }
+
+    #[test]
+    fn provider_brand_name_does_not_override_the_release_resolution() {
+        use super::detect_quality;
+
+        assert_eq!(
+            detect_quality("Movie.2026.1080p.WEB-DL.4kHdHub.Com.mkv").as_deref(),
+            Some("1080p")
+        );
+        assert_eq!(
+            detect_quality("Movie.2026.2160p.WEB-DL.4kHdHub.Com.mkv").as_deref(),
+            Some("2160p")
+        );
+        assert_eq!(
+            detect_quality("Movie.2026.4K.UHD.BluRay.mkv").as_deref(),
+            Some("2160p")
+        );
     }
 }
