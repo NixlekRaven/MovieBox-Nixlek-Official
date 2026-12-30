@@ -30,7 +30,7 @@
 
 > [!IMPORTANT]
 > ## Streaming issue for 4k:
-> 🔻4K Server is facing issue to fetch from 4kHDHub website server. <br>
+> 🔻4kHDHub Moviebox-Nixlek server **DOWN**. <br>
 > 🚧 We are trying to fix this issue ASAP.
 
 ## Contents
