@@ -277,7 +277,17 @@ impl FourKHdHubClient {
                             }
                             preflight_tasks.push(async move {
                                 let (playable_url, is_seekable) =
-                                    this.preflight_with_seekable(&url, &merged).await?;
+                                    match this.preflight_with_seekable(&url, &merged).await {
+                                        Ok(result) => result,
+                                        Err(error) => {
+                                            log::debug!(
+                                                "4KHDHub download mirror preflight rejected {} ({})",
+                                                crate::logging::sanitize_url(&url),
+                                                preflight_failure_category(&error)
+                                            );
+                                            return Err(error);
+                                        }
+                                    };
                                 let resolved_score =
                                     cand_score.min(hubcloud::score(&playable_url, &label, intent));
                                 Ok::<_, FourKHdHubError>((
@@ -417,7 +427,17 @@ impl FourKHdHubClient {
                             }
                             preflight_tasks.push(async move {
                                 let (playable_url, is_seekable) =
-                                    this.preflight_with_seekable(&url, &merged).await?;
+                                    match this.preflight_with_seekable(&url, &merged).await {
+                                        Ok(result) => result,
+                                        Err(error) => {
+                                            log::debug!(
+                                                "4KHDHub playback mirror preflight rejected {} ({})",
+                                                crate::logging::sanitize_url(&url),
+                                                preflight_failure_category(&error)
+                                            );
+                                            return Err(error);
+                                        }
+                                    };
                                 let resolved_score =
                                     cand_score.min(hubcloud::score(&playable_url, &label, intent));
                                 Ok::<_, FourKHdHubError>((
@@ -511,7 +531,34 @@ impl FourKHdHubClient {
                 request = request.header(name, value);
             }
             let response = request.send().await?;
-            let mut is_seekable = match classify_preflight_status(response.status()) {
+            let status = response.status();
+            let response_headers = response.headers();
+            let content_type = response_headers
+                .get(reqwest::header::CONTENT_TYPE)
+                .and_then(|value| value.to_str().ok())
+                .unwrap_or("unknown");
+            let content_range = response_headers
+                .get(reqwest::header::CONTENT_RANGE)
+                .and_then(|value| value.to_str().ok())
+                .unwrap_or("absent");
+            let accept_ranges = response_headers
+                .get(reqwest::header::ACCEPT_RANGES)
+                .and_then(|value| value.to_str().ok())
+                .unwrap_or("absent");
+            let content_length = response_headers
+                .get(reqwest::header::CONTENT_LENGTH)
+                .and_then(|value| value.to_str().ok())
+                .unwrap_or("unknown");
+            log::debug!(
+                "4KHDHub preflight response host={} status={} type={} content_range={} accept_ranges={} content_length={}",
+                crate::logging::sanitize_url(response.url().as_str()),
+                status,
+                content_type,
+                content_range,
+                accept_ranges,
+                content_length
+            );
+            let mut is_seekable = match classify_preflight_status(status) {
                 Some(seekable) => seekable,
                 None => {
                     return Err(FourKHdHubError::Network(
@@ -747,6 +794,28 @@ fn validate_preflight_url(raw: &str) -> Result<String, FourKHdHubError> {
 #[cfg(not(test))]
 fn validate_preflight_url(raw: &str) -> Result<String, FourKHdHubError> {
     hubcloud::validate_playback_url(raw)
+}
+
+fn preflight_failure_category(error: &FourKHdHubError) -> &'static str {
+    match error {
+        FourKHdHubError::Network(error) if error.is_timeout() => "timeout",
+        FourKHdHubError::Network(error) if error.status().is_some() => "http_status",
+        FourKHdHubError::Network(_) => "network",
+        FourKHdHubError::InvalidUrl(_) => "invalid_url",
+        FourKHdHubError::Parse(_) => "resolver_parse",
+        FourKHdHubError::NoPlayableMirror(reason) => {
+            let reason = reason.to_ascii_lowercase();
+            if reason.contains("timed out") || reason.contains("timeout") {
+                "timeout"
+            } else if reason.contains("content type") {
+                "unexpected_content_type"
+            } else if reason.contains("expired") || reason.contains("quota") {
+                "expired_or_quota"
+            } else {
+                "mirror_rejected"
+            }
+        }
+    }
 }
 
 fn classify_preflight_status(status: reqwest::StatusCode) -> Option<bool> {
