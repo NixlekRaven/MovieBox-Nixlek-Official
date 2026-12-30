@@ -174,10 +174,21 @@ pub async fn resolve_fuckingfast(
 
     let response = client
         .get(page.as_str())
-        .header(reqwest::header::ACCEPT, "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
+        .header(
+            reqwest::header::ACCEPT,
+            "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+        )
         .send()
-        .await?
-        .error_for_status()?;
+        .await?;
+    if response.status() == reqwest::StatusCode::FORBIDDEN
+        || response.headers().contains_key("cf-mitigated")
+    {
+        return Err(FourKHdHubError::Parse(
+            "FuckingFast requires a browser challenge; automatic resolution is unavailable"
+                .into(),
+        ));
+    }
+    let response = response.error_for_status()?;
     let page_referer = response.url().clone();
     let html = response.text().await?;
     let document = Html::parse_document(&html);
@@ -186,11 +197,13 @@ pub async fn resolve_fuckingfast(
     let endpoint = document
         .select(&hx_selector)
         .filter_map(|node| node.value().attr("hx-post"))
-        .find_map(|raw| page_referer.join(raw).ok())
+        .find(|raw| raw.contains("/go"))
+        .and_then(|raw| page_referer.join(raw).ok())
         .ok_or_else(|| FourKHdHubError::Parse("FuckingFast download action missing".into()))?;
 
     if endpoint.scheme() != "https"
         || endpoint.host_str().is_none_or(|endpoint_host| endpoint_host != host)
+        || !endpoint.path().contains("/go")
     {
         return Err(FourKHdHubError::InvalidUrl(endpoint.to_string()));
     }
@@ -198,9 +211,26 @@ pub async fn resolve_fuckingfast(
     let download_response = client
         .post(endpoint)
         .header("HX-Request", "true")
+        .header("HX-Current-URL", page_referer.as_str())
+        .header(
+            reqwest::header::ORIGIN,
+            format!("{}://{}", page_referer.scheme(), host),
+        )
         .header(reqwest::header::REFERER, page_referer.as_str())
+        .header(reqwest::header::ACCEPT, "*/*")
+        .header(reqwest::header::ACCEPT_LANGUAGE, "en-US,en;q=0.9")
+        .header("Sec-Fetch-Dest", "empty")
+        .header("Sec-Fetch-Mode", "cors")
+        .header("Sec-Fetch-Site", "same-origin")
         .send()
         .await?;
+    if download_response.status() == reqwest::StatusCode::FORBIDDEN
+        || download_response.headers().contains_key("cf-mitigated")
+    {
+        return Err(FourKHdHubError::Parse(
+            "FuckingFast download action requires browser verification".into(),
+        ));
+    }
     let direct = download_response
         .headers()
         .get("HX-Redirect")
