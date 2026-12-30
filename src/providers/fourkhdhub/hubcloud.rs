@@ -496,21 +496,18 @@ fn is_resolver_mirror_candidate(raw_url: &str, label: &str) -> bool {
         "workers.dev",
         "snvhost.com",
         "gofile.io",
-        "hubcloud.ist",
-        "hubcloud.one",
-        "hubcloud.fans",
-        "hubcloud.cx",
     ]
     .iter()
     .any(|domain| host_is_or_subdomain_of(domain))
         || host.starts_with("fuckingfast.")
         // HubCloud rotates public TLDs. Match only when "hubcloud" is the
         // registrable domain label immediately before the final TLD.
-        || host
-            .split('.')
-            .rev()
-            .nth(1)
-            .is_some_and(|label| label == "hubcloud");
+        || (host.split('.').count() >= 3
+            && host
+                .split('.')
+                .rev()
+                .nth(1)
+                .is_some_and(|label| label == "hubcloud"));
     let mirror_label = [
         "download",
         "watch online",
@@ -656,12 +653,22 @@ mod tests {
             "https://snvhost.com/file/abc",
             "Direct"
         ));
-        assert!(is_resolver_mirror_candidate(
+        // HubCloud apex domains are resolver/landing pages, not media files.
+        assert!(!is_resolver_mirror_candidate(
             "https://hubcloud.mov/file/abc",
             "Direct"
         ));
+        assert!(!is_resolver_mirror_candidate(
+            "https://hubcloud.cx/",
+            "Download"
+        ));
+        // Pixel subdomains are the direct mirror family.
         assert!(is_resolver_mirror_candidate(
             "https://pixel.hubcloud.ist/file/abc",
+            "Direct"
+        ));
+        assert!(is_resolver_mirror_candidate(
+            "https://pixel.hubcloud.mov/file/abc",
             "Direct"
         ));
         assert!(!is_resolver_mirror_candidate(
