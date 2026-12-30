@@ -24,9 +24,14 @@
 </div>
 
 > [!NOTE]
-> ## 📌 Native release coming on:
-> 🔺 **Google TV and Android TV** Support.
+> ## 📌 Native App's coming on:
+> 🔺 **Google TV and Android TV** Support. <br>
 > 🔺 **Android Phones and Tablets** Support.
+
+> [!IMPORTANT]
+> ## Streaming issue for 4k:
+> 🔻4K Server is facing issue to fetch from 4kHDHub website server. <br>
+> 🚧 We are trying to fix this issue ASAP.
 
 ## Contents
 
