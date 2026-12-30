@@ -518,6 +518,12 @@ fn is_resolver_mirror_candidate(raw_url: &str, label: &str) -> bool {
                 .rev()
                 .nth(1)
                 .is_some_and(|label| label == "hubcloud"));
+    let hubcloud_apex = host.split('.').count() == 2
+        && host
+            .split('.')
+            .rev()
+            .nth(1)
+            .is_some_and(|label| label == "hubcloud");
     let mirror_label = [
         "download",
         "watch online",
@@ -531,7 +537,7 @@ fn is_resolver_mirror_candidate(raw_url: &str, label: &str) -> bool {
     ]
     .iter()
     .any(|part| label.contains(part));
-    known_file_host || mirror_label
+    known_file_host || (mirror_label && !hubcloud_apex)
 }
 
 /// Emit safe resolver diagnostics without logging signed URL paths or query values.
