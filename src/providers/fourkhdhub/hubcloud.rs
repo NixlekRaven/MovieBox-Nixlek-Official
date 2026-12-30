@@ -84,10 +84,26 @@ pub async fn resolve(
         );
     }
     let candidate_headers = vec![("Referer".to_string(), resolver_referer)];
-    let mut resolved = candidates
-        .into_iter()
-        .map(|(_, url, label)| (url, label, candidate_headers.clone()))
-        .collect::<Vec<_>>();
+    let mut resolved = Vec::new();
+    for (_, url, label) in candidates {
+        let host = Url::parse(&url)
+            .ok()
+            .and_then(|parsed| parsed.host_str().map(str::to_ascii_lowercase))
+            .unwrap_or_default();
+        if matches!(host.as_str(), "fuckingfast.net" | "fuckingfast.co") {
+            match resolve_fuckingfast(client, &url).await {
+                Ok(mut direct) => resolved.append(&mut direct),
+                Err(error) => log::warn!(
+                    "4KHDHub FuckingFast resolver failed host={} reason={}",
+                    crate::logging::sanitize_url(&url),
+                    error
+                ),
+            }
+        } else {
+            resolved.push((url, label, candidate_headers.clone()));
+        }
+    }
+    resolved.sort_by_key(|(url, label, _)| score(url, label, intent));
     resolved.dedup_by(|left, right| left.0 == right.0);
     if resolved.is_empty() {
         Err(FourKHdHubError::NoPlayableMirror(
@@ -138,6 +154,67 @@ pub async fn resolve_greenmotors(
     } else {
         validate_playback_url(&target_url).map(|url| vec![(url, "Direct".to_string(), Vec::new())])
     }
+}
+
+/// Resolve a FuckingFast landing page using its HTMX download action.
+/// The landing page is not a media URL: its hx-post endpoint returns the
+/// actual file URL in the HX-Redirect response header.
+pub async fn resolve_fuckingfast(
+    client: &reqwest::Client,
+    page_url: &str,
+) -> Result<Vec<(String, String, Vec<(String, String)>)>, FourKHdHubError> {
+    let page = Url::parse(page_url).map_err(|_| FourKHdHubError::InvalidUrl(page_url.into()))?;
+    let host = page.host_str().unwrap_or_default().to_ascii_lowercase();
+    if page.scheme() != "https" || !matches!(host.as_str(), "fuckingfast.net" | "fuckingfast.co") {
+        return Err(FourKHdHubError::InvalidUrl(page_url.into()));
+    }
+    if page.path() == "/" || page.path().trim_matches('/').is_empty() {
+        return Err(FourKHdHubError::InvalidUrl(page_url.into()));
+    }
+
+    let response = client
+        .get(page.as_str())
+        .header(reqwest::header::ACCEPT, "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
+        .send()
+        .await?
+        .error_for_status()?;
+    let page_referer = response.url().clone();
+    let html = response.text().await?;
+    let document = Html::parse_document(&html);
+    let hx_selector = Selector::parse("[hx-post]")
+        .map_err(|_| FourKHdHubError::Parse("invalid HTMX selector".into()))?;
+    let endpoint = document
+        .select(&hx_selector)
+        .filter_map(|node| node.value().attr("hx-post"))
+        .find_map(|raw| page_referer.join(raw).ok())
+        .ok_or_else(|| FourKHdHubError::Parse("FuckingFast download action missing".into()))?;
+
+    if endpoint.scheme() != "https"
+        || endpoint.host_str().is_none_or(|endpoint_host| endpoint_host != host)
+    {
+        return Err(FourKHdHubError::InvalidUrl(endpoint.to_string()));
+    }
+
+    let download_response = client
+        .post(endpoint)
+        .header("HX-Request", "true")
+        .header(reqwest::header::REFERER, page_referer.as_str())
+        .send()
+        .await?;
+    let direct = download_response
+        .headers()
+        .get("HX-Redirect")
+        .and_then(|value| value.to_str().ok())
+        .ok_or_else(|| FourKHdHubError::Parse("FuckingFast did not return a direct-link redirect".into()))?;
+    let direct = page_referer
+        .join(direct)
+        .map_err(|_| FourKHdHubError::InvalidUrl(direct.into()))?;
+    let direct = validate_playback_url(direct.as_str())?;
+    let headers = vec![
+        ("Referer".to_string(), page_referer.to_string()),
+        ("User-Agent".to_string(), crate::net::DEFAULT_BROWSER_USER_AGENT.to_string()),
+    ];
+    Ok(vec![(direct, "FuckingFast".to_string(), headers)])
 }
 
 fn validate_greenmotors_url(raw: &str) -> Result<(), FourKHdHubError> {
@@ -656,6 +733,27 @@ mod tests {
             ),
             4
         );
+    }
+
+    #[test]
+    fn recognizes_fuckingfast_landing_pages_only_on_supported_hosts() {
+        let valid = Url::parse("https://fuckingfast.net/abc123").unwrap();
+        let root = Url::parse("https://fuckingfast.net/").unwrap();
+        let attacker = Url::parse("https://fuckingfast.net.attacker.test/abc123").unwrap();
+        assert_eq!(valid.host_str(), Some("fuckingfast.net"));
+        assert_eq!(root.path(), "/");
+        assert_ne!(attacker.host_str(), Some("fuckingfast.net"));
+    }
+
+    #[test]
+    fn extracts_htmx_download_endpoint_from_fuckingfast_markup() {
+        let html = r#"<html><button hx-post="/download/abc123">Download</button></html>"#;
+        let document = Html::parse_document(html);
+        let selector = Selector::parse("[hx-post]").unwrap();
+        let endpoint = document
+            .select(&selector)
+            .find_map(|node| node.value().attr("hx-post"));
+        assert_eq!(endpoint, Some("/download/abc123"));
     }
 
     #[test]
