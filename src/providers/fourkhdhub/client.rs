@@ -722,7 +722,9 @@ impl FourKHdHubClient {
 fn validate_preflight_url(raw: &str) -> Result<String, FourKHdHubError> {
     let url = Url::parse(raw).map_err(|_| FourKHdHubError::InvalidUrl(raw.into()))?;
     if url.scheme() == "http"
-        && url.host_str().is_some_and(|host| host == "127.0.0.1" || host == "::1")
+        && url
+            .host_str()
+            .is_some_and(|host| host == "127.0.0.1" || host == "::1")
     {
         return Ok(url.to_string());
     }
