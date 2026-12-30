@@ -36,9 +36,10 @@ pub async fn resolve(
     let resolver_response = client.get(&resolver_url).send().await?.error_for_status()?;
     let resolver_referer = resolver_response.url().to_string();
     let resolver_html = resolver_response.text().await?;
-    let resolver = Html::parse_document(&resolver_html);
+    let mut candidates = {
+        let resolver = Html::parse_document(&resolver_html);
 
-    let mut candidates = extract_script_pixeldrain_urls(&resolver_html)
+        let mut candidates = extract_script_pixeldrain_urls(&resolver_html)
         .into_iter()
         .map(|url| {
             (
@@ -48,30 +49,33 @@ pub async fn resolve(
             )
         })
         .collect::<Vec<_>>();
-    candidates.extend(
-        resolver
-            .select(&SEL_LINKS)
-            .filter_map(|node| {
-                let href = node.value().attr("href")?;
-                let label = node.text().collect::<String>();
-                if let Some(unwrapped) = unwrap_watch_online_url(href)
-                    && let Ok(valid) = validate_playback_url(&unwrapped)
+        candidates.extend(
+            resolver
+                .select(&SEL_LINKS)
+                .filter_map(|node| {
+                    let href = node.value().attr("href")?;
+                    let label = node.text().collect::<String>();
+                    if let Some(unwrapped) = unwrap_watch_online_url(href)
+                        && let Ok(valid) = validate_playback_url(&unwrapped)
                 {
-                    return Some((
-                        score(&valid, "Watch Online", intent),
-                        valid,
-                        "Watch Online".to_string(),
-                    ));
-                }
-                let url = validate_playback_url(href).ok()?;
+                        return Some((
+                            score(&valid, "Watch Online", intent),
+                            valid,
+                            "Watch Online".to_string(),
+                        ));
+                    }
+                    let url = validate_playback_url(href).ok()?;
                 let url = pixeldrain_api_url(&url).unwrap_or(url);
-                if !is_resolver_mirror_candidate(&url, &label) {
-                    return None;
+                    if !is_resolver_mirror_candidate(&url, &label) {
+                        return None;
                 }
-                Some((score(&url, &label, intent), url, clean_label(&label)))
-            })
-            .collect::<Vec<_>>(),
-    );
+                    Some((score(&url, &label, intent), url, clean_label(&label)))
+                })
+                .collect::<Vec<_>>(),
+        );
+        candidates
+    };
+
     candidates.sort_by_key(|candidate| candidate.0);
     for (_, candidate_url, label) in &candidates {
         let (endpoint_hint, query_keys) = candidate_endpoint_hint(candidate_url);
