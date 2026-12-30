@@ -674,8 +674,7 @@ fn candidate_endpoint_hint(raw: &str) -> (&'static str, String) {
         "snvhost-root-page"
     } else if host.starts_with("fuckingfast.") {
         "fuckingfast-page"
-    } else if host.ends_with(".r2.cloudflarestorage.com")
-        && query_keys.contains("X-Amz-Signature")
+    } else if host.ends_with(".r2.cloudflarestorage.com") && query_keys.contains("X-Amz-Signature")
     {
         "r2-presigned-object"
     } else if path == "/" {
@@ -824,7 +823,10 @@ mod tests {
             "fuckingfast-page"
         );
         assert_eq!(
-            candidate_endpoint_hint("https://bucket.r2.cloudflarestorage.com/key?X-Amz-Signature=redacted").0,
+            candidate_endpoint_hint(
+                "https://bucket.r2.cloudflarestorage.com/key?X-Amz-Signature=redacted"
+            )
+            .0,
             "r2-presigned-object"
         );
     }
