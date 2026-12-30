@@ -33,11 +33,7 @@ pub async fn resolve(
             .ok_or_else(|| FourKHdHubError::Parse("HubCloud resolver link missing".into()))?
     };
 
-    let resolver_response = client
-        .get(&resolver_url)
-        .send()
-        .await?
-        .error_for_status()?;
+    let resolver_response = client.get(&resolver_url).send().await?.error_for_status()?;
     let resolver_referer = resolver_response.url().to_string();
     let resolver_html = resolver_response.text().await?;
     let resolver = Html::parse_document(&resolver_html);
