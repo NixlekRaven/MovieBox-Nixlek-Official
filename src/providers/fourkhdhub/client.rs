@@ -15,6 +15,21 @@ const HOST_POOL: &[&str] = &[
     "https://4khdhub.one/",
 ];
 const BROWSER_UA: &str = crate::net::DEFAULT_BROWSER_USER_AGENT;
+// A release can expose several resolver mirrors, each with multiple file hosts.
+// Six candidates was too restrictive and could reject a valid later mirror.
+const MAX_PREFLIGHT_CANDIDATES: usize = 24;
+
+fn reserve_preflight_candidate(
+    spawned: &mut usize,
+    seen: &mut std::collections::HashSet<String>,
+    url: &str,
+) -> bool {
+    if *spawned >= MAX_PREFLIGHT_CANDIDATES || !seen.insert(url.to_string()) {
+        return false;
+    }
+    *spawned += 1;
+    true
+}
 
 #[derive(thiserror::Error, Debug)]
 pub enum FourKHdHubError {
@@ -248,10 +263,9 @@ impl FourKHdHubClient {
                         Ok(mut cand_list) => {
                         cand_list.sort_by_key(|(url, label, _)| hubcloud::score(url, label, intent));
                         for (url, label, headers) in cand_list {
-                            if spawned_preflights >= 6 || !seen.insert(url.clone()) {
+                            if !reserve_preflight_candidate(&mut spawned_preflights, &mut seen, &url) {
                                 continue;
                             }
-                            spawned_preflights += 1;
                             let cand_score = hubcloud::score(&url, &label, intent);
                             let this = self.clone();
                             let mut merged = headers;
@@ -383,10 +397,9 @@ impl FourKHdHubClient {
                     if let Ok(mut cand_list) = resolve_res {
                         cand_list.sort_by_key(|(url, label, _)| hubcloud::score(url, label, intent));
                         for (url, label, headers) in cand_list {
-                            if spawned_preflights >= 6 || !seen.insert(url.clone()) {
+                            if !reserve_preflight_candidate(&mut spawned_preflights, &mut seen, &url) {
                                 continue;
                             }
-                            spawned_preflights += 1;
                             let cand_score = hubcloud::score(&url, &label, intent);
                             let this = self.clone();
                             let mut merged = headers;
@@ -806,6 +819,34 @@ fn build_client() -> reqwest::Client {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn preflight_candidate_budget_includes_candidates_after_the_first_six() {
+        let mut spawned = 0;
+        let mut seen = std::collections::HashSet::new();
+
+        for index in 0..7 {
+            let url = format!("https://mirror{index}.example/video.mkv");
+            assert!(reserve_preflight_candidate(&mut spawned, &mut seen, &url));
+        }
+        assert_eq!(spawned, 7);
+
+        assert!(!reserve_preflight_candidate(
+            &mut spawned,
+            &mut seen,
+            "https://mirror6.example/video.mkv"
+        ));
+        for index in 7..MAX_PREFLIGHT_CANDIDATES {
+            let url = format!("https://mirror{index}.example/video.mkv");
+            assert!(reserve_preflight_candidate(&mut spawned, &mut seen, &url));
+        }
+        assert_eq!(spawned, MAX_PREFLIGHT_CANDIDATES);
+        assert!(!reserve_preflight_candidate(
+            &mut spawned,
+            &mut seen,
+            "https://last.example/video.mkv"
+        ));
+    }
+
     use super::*;
 
     #[test]
