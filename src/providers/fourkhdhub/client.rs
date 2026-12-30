@@ -917,7 +917,7 @@ mod tests {
                     let mut request = [0u8; 2048];
                     let _ = stream.read(&mut request).await;
                     let response = format!(
-                        "HTTP/1.1 {status}\\r\\nContent-Type: {content_type}\\r\\nContent-Length: {}\\r\\nAccept-Ranges: bytes\\r\\nConnection: close\\r\\n\\r\\n",
+                        "HTTP/1.1 {status}\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\nAccept-Ranges: bytes\r\nConnection: close\r\n\r\n",
                         body.len()
                     );
                     let _ = stream.write_all(response.as_bytes()).await;
