@@ -661,8 +661,24 @@ fn candidate_endpoint_hint(raw: &str) -> (&'static str, String) {
     let Ok(url) = Url::parse(raw) else {
         return ("invalid-url", String::new());
     };
+    let host = url.host_str().unwrap_or_default().to_ascii_lowercase();
     let path = url.path().to_ascii_lowercase();
-    let hint = if path == "/" {
+    let query_keys = url
+        .query_pairs()
+        .map(|(key, _)| key.into_owned())
+        .collect::<Vec<_>>()
+        .join(",");
+    let hint = if host == "gofile.io" && path.starts_with("/d/") {
+        "gofile-share-page"
+    } else if host == "snvhost.com" && path == "/" {
+        "snvhost-root-page"
+    } else if host.starts_with("fuckingfast.") {
+        "fuckingfast-page"
+    } else if host.ends_with(".r2.cloudflarestorage.com")
+        && query_keys.contains("X-Amz-Signature")
+    {
+        "r2-presigned-object"
+    } else if path == "/" {
         "root-page"
     } else if path.starts_with("/drive/") {
         "hubcloud-drive-page"
@@ -678,11 +694,6 @@ fn candidate_endpoint_hint(raw: &str) -> (&'static str, String) {
     } else {
         "nested-page"
     };
-    let query_keys = url
-        .query_pairs()
-        .map(|(key, _)| key.into_owned())
-        .collect::<Vec<_>>()
-        .join(",");
     (hint, query_keys)
 }
 
@@ -796,6 +807,26 @@ mod tests {
             .select(&selector)
             .find_map(|node| node.value().attr("hx-post"));
         assert_eq!(endpoint, Some("/download/abc123"));
+    }
+
+    #[test]
+    fn classifies_known_mirror_landing_pages_and_signed_storage_routes() {
+        assert_eq!(
+            candidate_endpoint_hint("https://gofile.io/d/AbCdEf12").0,
+            "gofile-share-page"
+        );
+        assert_eq!(
+            candidate_endpoint_hint("https://snvhost.com/").0,
+            "snvhost-root-page"
+        );
+        assert_eq!(
+            candidate_endpoint_hint("https://fuckingfast.net/abc123").0,
+            "fuckingfast-page"
+        );
+        assert_eq!(
+            candidate_endpoint_hint("https://bucket.r2.cloudflarestorage.com/key?X-Amz-Signature=redacted").0,
+            "r2-presigned-object"
+        );
     }
 
     #[test]
