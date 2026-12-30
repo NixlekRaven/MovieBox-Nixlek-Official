@@ -886,6 +886,81 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn preflight_checks_real_http_status_and_content_type_combinations() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+        async fn probe_response(
+            status: &'static str,
+            content_type: &'static str,
+            body: &'static [u8],
+        ) -> Result<(String, bool), FourKHdHubError> {
+            let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let addr = listener.local_addr().unwrap();
+            tokio::spawn(async move {
+                if let Ok((mut stream, _)) = listener.accept().await {
+                    let mut request = [0u8; 2048];
+                    let _ = stream.read(&mut request).await;
+                    let response = format!(
+                        "HTTP/1.1 {status}\\r\\nContent-Type: {content_type}\\r\\nContent-Length: {}\\r\\nAccept-Ranges: bytes\\r\\nConnection: close\\r\\n\\r\\n",
+                        body.len()
+                    );
+                    let _ = stream.write_all(response.as_bytes()).await;
+                    let _ = stream.write_all(body).await;
+                }
+            });
+
+            let client = FourKHdHubClient {
+                client: build_client(),
+                hosts: Arc::new(vec![Url::parse(&format!("http://{addr}/")).unwrap()]),
+                active_base_idx: Arc::new(AtomicUsize::new(0)),
+                canonical_base: Arc::new(RwLock::new(None)),
+                page_cache: Arc::new(Mutex::new(None)),
+            };
+            client
+                .preflight_with_seekable(&format!("http://{addr}/video.mkv"), &[])
+                .await
+        }
+
+        let binary = &[0x1a, 0x45, 0xdf, 0xa3, 0x93, 0x42, 0x82, 0x88][..];
+        let (url, seekable) = probe_response("206 Partial Content", "video/x-matroska", binary)
+            .await
+            .expect("206 media response should pass");
+        assert!(url.contains("/video.mkv"));
+        assert!(seekable, "206 proves range support");
+
+        let (_, seekable) = probe_response("200 OK", "video/mp4", binary)
+            .await
+            .expect("200 media response should pass when Range is ignored");
+        assert!(!seekable, "200 does not prove range support");
+
+        let (_, seekable) = probe_response("200 OK", "text/plain", binary)
+            .await
+            .expect("binary media mislabeled as text/plain should pass");
+        assert!(!seekable);
+
+        for body in [
+            &b"<!doctype html><html><body>Access denied</body></html>"[..],
+            &b"Please enable JavaScript and cookies to continue."[..],
+        ] {
+            assert!(
+                probe_response("200 OK", "text/html", body).await.is_err(),
+                "HTML/interstitial response must fail preflight"
+            );
+        }
+
+        for status in [
+            "403 Forbidden",
+            "404 Not Found",
+            "416 Range Not Satisfiable",
+        ] {
+            assert!(
+                probe_response(status, "video/mp4", binary).await.is_err(),
+                "{status} must fail preflight"
+            );
+        }
+    }
+
+    #[tokio::test]
     async fn rejects_non_fourkhdhub_release() {
         let client = FourKHdHubClient::new().expect("client creation");
         let release = Release {
