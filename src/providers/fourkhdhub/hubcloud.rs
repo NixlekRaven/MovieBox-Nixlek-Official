@@ -77,6 +77,16 @@ pub async fn resolve(
             .collect::<Vec<_>>(),
     );
     candidates.sort_by_key(|candidate| candidate.0);
+    for (_, candidate_url, label) in &candidates {
+        let (endpoint_hint, query_keys) = candidate_endpoint_hint(candidate_url);
+        log::info!(
+            "4KHDHub resolver candidate label={} host={} endpoint={} query_keys={}",
+            label,
+            crate::logging::sanitize_url(candidate_url),
+            endpoint_hint,
+            query_keys
+        );
+    }
     let mut resolved = candidates
         .into_iter()
         .map(|(_, url, label)| (url, label, Vec::new()))
@@ -522,6 +532,36 @@ fn is_resolver_mirror_candidate(raw_url: &str, label: &str) -> bool {
     .iter()
     .any(|part| label.contains(part));
     known_file_host || mirror_label
+}
+
+/// Emit safe resolver diagnostics without logging signed URL paths or query values.
+fn candidate_endpoint_hint(raw: &str) -> (&'static str, String) {
+    let Ok(url) = Url::parse(raw) else {
+        return ("invalid-url", String::new());
+    };
+    let path = url.path().to_ascii_lowercase();
+    let hint = if path == "/" {
+        "root-page"
+    } else if path.starts_with("/drive/") {
+        "hubcloud-drive-page"
+    } else if path.starts_with("/api/file/") {
+        "file-api"
+    } else if path.contains("/download") {
+        "download-route"
+    } else if [".mkv", ".mp4", ".webm", ".avi", ".mov", ".m4v"]
+        .iter()
+        .any(|extension| path.ends_with(extension))
+    {
+        "media-file"
+    } else {
+        "nested-page"
+    };
+    let query_keys = url
+        .query_pairs()
+        .map(|(key, _)| key.into_owned())
+        .collect::<Vec<_>>()
+        .join(",");
+    (hint, query_keys)
 }
 
 fn clean_label(label: &str) -> String {
