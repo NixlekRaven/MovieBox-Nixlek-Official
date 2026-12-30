@@ -4,7 +4,7 @@
 
 **Windows-focused MovieBox terminal application maintained by Nixlek.**
 
-[Main repository](https://github.com/NixlekRaven/MovieBox-Nixlek) · [Installation](installation.md) · [Controls](controls.md)
+[Main repository](https://github.com/NixlekRaven/MovieBox-Nixlek-Official) · [Installation](installation.md) · [Controls](controls.md)
 
 </div>
 
