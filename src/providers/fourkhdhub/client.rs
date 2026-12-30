@@ -489,7 +489,7 @@ impl FourKHdHubClient {
         headers: &[(String, String)],
     ) -> Result<(String, bool), FourKHdHubError> {
         let probe = async {
-            hubcloud::validate_playback_url(url)?;
+            validate_preflight_url(url)?;
             let mut request = self
                 .client
                 .get(url)
@@ -509,7 +509,7 @@ impl FourKHdHubClient {
                 }
             };
             let mut final_url = response.url().clone();
-            hubcloud::validate_playback_url(final_url.as_str())?;
+            validate_preflight_url(final_url.as_str())?;
             let content_type = response
                 .headers()
                 .get(reqwest::header::CONTENT_TYPE)
@@ -547,7 +547,7 @@ impl FourKHdHubClient {
                                 "invalid media content type: {content_type}"
                             ))
                         })?;
-                    hubcloud::validate_playback_url(&wrapped)?;
+                    validate_preflight_url(&wrapped)?;
                     let mut wrapped_request = self
                         .client
                         .get(&wrapped)
@@ -718,6 +718,22 @@ impl FourKHdHubClient {
 
 /// Classifies successful range-probe responses. HTTP 200 is valid for mirrors
 /// that ignore Range, but it does not establish seek support.
+#[cfg(test)]
+fn validate_preflight_url(raw: &str) -> Result<String, FourKHdHubError> {
+    let url = Url::parse(raw).map_err(|_| FourKHdHubError::InvalidUrl(raw.into()))?;
+    if url.scheme() == "http"
+        && url.host_str().is_some_and(|host| host == "127.0.0.1" || host == "::1")
+    {
+        return Ok(url.to_string());
+    }
+    hubcloud::validate_playback_url(raw)
+}
+
+#[cfg(not(test))]
+fn validate_preflight_url(raw: &str) -> Result<String, FourKHdHubError> {
+    hubcloud::validate_playback_url(raw)
+}
+
 fn classify_preflight_status(status: reqwest::StatusCode) -> Option<bool> {
     if !status.is_success() {
         None
