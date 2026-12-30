@@ -558,6 +558,20 @@ impl FourKHdHubClient {
                 accept_ranges,
                 content_length
             );
+            if status == reqwest::StatusCode::UNAUTHORIZED
+                && content_type.to_ascii_lowercase().contains("xml")
+            {
+                let body = response.text().await.unwrap_or_default();
+                let reason = safe_storage_error_code(&body).unwrap_or("unknown_storage_error");
+                log::warn!(
+                    "4KHDHub storage authorization rejected host={} reason={}",
+                    crate::logging::sanitize_url(url),
+                    reason
+                );
+                return Err(FourKHdHubError::NoPlayableMirror(format!(
+                    "storage authorization failed ({reason})"
+                )));
+            }
             let mut is_seekable = match classify_preflight_status(status) {
                 Some(seekable) => seekable,
                 None => {
@@ -816,6 +830,20 @@ fn preflight_failure_category(error: &FourKHdHubError) -> &'static str {
             }
         }
     }
+}
+
+fn safe_storage_error_code(body: &str) -> Option<&'static str> {
+    const KNOWN_CODES: &[(&str, &str)] = &[
+        ("SignatureDoesNotMatch", "signature_mismatch"),
+        ("RequestExpired", "request_expired"),
+        ("ExpiredToken", "expired_token"),
+        ("InvalidToken", "invalid_token"),
+        ("AccessDenied", "access_denied"),
+        ("NoSuchKey", "missing_object"),
+    ];
+    KNOWN_CODES
+        .iter()
+        .find_map(|(needle, safe)| body.contains(needle).then_some(*safe))
 }
 
 fn classify_preflight_status(status: reqwest::StatusCode) -> Option<bool> {
