@@ -917,6 +917,26 @@ fn build_client() -> reqwest::Client {
 #[cfg(test)]
 mod tests {
     #[test]
+    fn storage_error_logging_exposes_only_allowlisted_error_codes() {
+        assert_eq!(
+            super::safe_storage_error_code("<Code>SignatureDoesNotMatch</Code>"),
+            Some("signature_mismatch")
+        );
+        assert_eq!(
+            super::safe_storage_error_code("<Code>RequestExpired</Code>"),
+            Some("request_expired")
+        );
+        assert_eq!(
+            super::safe_storage_error_code("<Code>AccessDenied</Code>"),
+            Some("access_denied")
+        );
+        assert_eq!(
+            super::safe_storage_error_code("<Secret>private-value</Secret>"),
+            None
+        );
+    }
+
+    #[test]
     fn preflight_candidate_budget_includes_candidates_after_the_first_six() {
         let mut spawned = 0;
         let mut seen = std::collections::HashSet::new();
