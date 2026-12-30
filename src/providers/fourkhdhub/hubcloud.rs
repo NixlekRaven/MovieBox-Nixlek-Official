@@ -500,7 +500,11 @@ fn is_resolver_mirror_candidate(raw_url: &str, label: &str) -> bool {
     ]
     .iter()
     .any(|domain| host_is_or_subdomain_of(domain))
-        || host.starts_with("fuckingfast.");
+        || host.starts_with("fuckingfast.")
+        // HubCloud rotates its public TLDs; accept the exact hubcloud label
+        // and its subdomains without matching lookalike domains.
+        || host.starts_with("hubcloud.")
+        || host.contains(".hubcloud.");
     let mirror_label = [
         "download",
         "watch online",
@@ -645,6 +649,18 @@ mod tests {
         assert!(is_resolver_mirror_candidate(
             "https://snvhost.com/file/abc",
             "Direct"
+        ));
+        assert!(is_resolver_mirror_candidate(
+            "https://hubcloud.mov/file/abc",
+            "Direct"
+        ));
+        assert!(is_resolver_mirror_candidate(
+            "https://pixel.hubcloud.ist/file/abc",
+            "Direct"
+        ));
+        assert!(!is_resolver_mirror_candidate(
+            "https://hubcloud.example.attacker.test/file/abc",
+            "Unknown"
         ));
     }
 
