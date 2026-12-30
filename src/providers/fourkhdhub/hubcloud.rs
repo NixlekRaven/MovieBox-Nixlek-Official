@@ -479,21 +479,28 @@ fn is_resolver_mirror_candidate(raw_url: &str, label: &str) -> bool {
     };
     let host = url.host_str().unwrap_or_default().to_ascii_lowercase();
     let label = label.to_ascii_lowercase();
+    let host_is_or_subdomain_of = |domain: &str| {
+        host == domain || host.strip_suffix(domain).is_some_and(|prefix| prefix.ends_with('.'))
+    };
     let known_file_host = [
-        "pixeldrain.",
+        "pixeldrain.com",
+        "pixeldrain.dev",
         "googleusercontent.com",
         "googlevideo.com",
         "storage.googleapis.com",
         "cloudflarestorage.com",
-        ".r2.dev",
-        ".workers.dev",
-        "fuckingfast.",
-        "snvhost.",
+        "r2.dev",
+        "workers.dev",
+        "snvhost.com",
         "gofile.io",
-        "hubcloud.",
+        "hubcloud.ist",
+        "hubcloud.one",
+        "hubcloud.fans",
+        "hubcloud.cx",
     ]
     .iter()
-    .any(|part| host.contains(part));
+    .any(|domain| host_is_or_subdomain_of(domain))
+        || host.starts_with("fuckingfast.");
     let mirror_label = [
         "download",
         "watch online",
@@ -614,6 +621,14 @@ mod tests {
         assert!(!is_resolver_mirror_candidate(
             "https://google.com/",
             "Google"
+        ));
+        assert!(!is_resolver_mirror_candidate(
+            "https://pixeldrain.dev.attacker.example/file",
+            "Unknown"
+        ));
+        assert!(!is_resolver_mirror_candidate(
+            "https://notpixeldrain.dev.attacker.example/file",
+            "Unknown"
         ));
     }
 
