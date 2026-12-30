@@ -67,10 +67,12 @@ pub async fn resolve(
                         "Watch Online".to_string(),
                     ));
                 }
-                validate_playback_url(href).ok().map(|url| {
-                    let url = pixeldrain_api_url(&url).unwrap_or(url);
-                    (score(&url, &label, intent), url, clean_label(&label))
-                })
+                let url = validate_playback_url(href).ok()?;
+                let url = pixeldrain_api_url(&url).unwrap_or(url);
+                if !is_resolver_mirror_candidate(&url, &label) {
+                    return None;
+                }
+                Some((score(&url, &label, intent), url, clean_label(&label)))
             })
             .collect::<Vec<_>>(),
     );
@@ -468,6 +470,46 @@ pub fn score(url: &str, label: &str, intent: ResolutionIntent) -> u8 {
     }
 }
 
+/// HubCloud resolver pages contain navigation, social, analytics, and challenge
+/// links alongside actual mirror buttons. Only keep recognized file-host families
+/// or anchors whose visible label explicitly identifies a mirror/download action.
+fn is_resolver_mirror_candidate(raw_url: &str, label: &str) -> bool {
+    let Ok(url) = Url::parse(raw_url) else {
+        return false;
+    };
+    let host = url.host_str().unwrap_or_default().to_ascii_lowercase();
+    let label = label.to_ascii_lowercase();
+    let known_file_host = [
+        "pixeldrain.",
+        "googleusercontent.com",
+        "googlevideo.com",
+        "storage.googleapis.com",
+        "cloudflarestorage.com",
+        ".r2.dev",
+        ".workers.dev",
+        "fuckingfast.",
+        "snvhost.",
+        "gofile.io",
+        "hubcloud.",
+    ]
+    .iter()
+    .any(|part| host.contains(part));
+    let mirror_label = [
+        "download",
+        "watch online",
+        "stream",
+        "mirror",
+        "server",
+        "pixeldrain",
+        "fsl",
+        "10gbps",
+        "drive",
+    ]
+    .iter()
+    .any(|part| label.contains(part));
+    known_file_host || mirror_label
+}
+
 fn clean_label(label: &str) -> String {
     let clean = label.split_whitespace().collect::<Vec<_>>().join(" ");
     if clean.is_empty() {
@@ -557,6 +599,38 @@ mod tests {
             ),
             4
         );
+    }
+
+    #[test]
+    fn filters_unrelated_resolver_page_anchors() {
+        assert!(!is_resolver_mirror_candidate(
+            "https://one.one.one.one/",
+            "Cloudflare"
+        ));
+        assert!(!is_resolver_mirror_candidate(
+            "https://t.me/example",
+            "Telegram"
+        ));
+        assert!(!is_resolver_mirror_candidate(
+            "https://google.com/",
+            "Google"
+        ));
+    }
+
+    #[test]
+    fn retains_recognized_mirror_hosts_and_labeled_download_buttons() {
+        assert!(is_resolver_mirror_candidate(
+            "https://pixeldrain.dev/api/file/abc?download",
+            ""
+        ));
+        assert!(is_resolver_mirror_candidate(
+            "https://cdn.example.net/file?id=123",
+            "Download [Server: 10Gbps]"
+        ));
+        assert!(is_resolver_mirror_candidate(
+            "https://snvhost.com/file/abc",
+            "Direct"
+        ));
     }
 
     #[test]
