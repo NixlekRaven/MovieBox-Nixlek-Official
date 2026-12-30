@@ -280,7 +280,7 @@ impl FourKHdHubClient {
                                     match this.preflight_with_seekable(&url, &merged).await {
                                         Ok(result) => result,
                                         Err(error) => {
-                                            log::debug!(
+                                            log::warn!(
                                                 "4KHDHub download mirror preflight rejected {} ({})",
                                                 crate::logging::sanitize_url(&url),
                                                 preflight_failure_category(&error)
@@ -430,7 +430,7 @@ impl FourKHdHubClient {
                                     match this.preflight_with_seekable(&url, &merged).await {
                                         Ok(result) => result,
                                         Err(error) => {
-                                            log::debug!(
+                                            log::warn!(
                                                 "4KHDHub playback mirror preflight rejected {} ({})",
                                                 crate::logging::sanitize_url(&url),
                                                 preflight_failure_category(&error)
@@ -549,7 +549,7 @@ impl FourKHdHubClient {
                 .get(reqwest::header::CONTENT_LENGTH)
                 .and_then(|value| value.to_str().ok())
                 .unwrap_or("unknown");
-            log::debug!(
+            log::info!(
                 "4KHDHub preflight response host={} status={} type={} content_range={} accept_ranges={} content_length={}",
                 crate::logging::sanitize_url(response.url().as_str()),
                 status,
