@@ -29,7 +29,7 @@
 > 📱 **Android Phones and Tablets** Support.
 
 > [!IMPORTANT]
-> ## Streaming issue for 4k:
+> ## Streaming issue for source 2160p / 4K:
 > 🔻4kHDHub Moviebox-Nixlek server **DOWN**. <br>
 > 🚧 We are trying to fix this issue ASAP.
 
