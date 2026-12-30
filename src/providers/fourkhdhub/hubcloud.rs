@@ -40,15 +40,15 @@ pub async fn resolve(
         let resolver = Html::parse_document(&resolver_html);
 
         let mut candidates = extract_script_pixeldrain_urls(&resolver_html)
-        .into_iter()
-        .map(|url| {
-            (
-                score(&url, "PixelDrain", intent),
-                url,
-                "PixelDrain".to_string(),
-            )
-        })
-        .collect::<Vec<_>>();
+            .into_iter()
+            .map(|url| {
+                (
+                    score(&url, "PixelDrain", intent),
+                    url,
+                    "PixelDrain".to_string(),
+                )
+            })
+            .collect::<Vec<_>>();
         candidates.extend(
             resolver
                 .select(&SEL_LINKS)
@@ -57,7 +57,7 @@ pub async fn resolve(
                     let label = node.text().collect::<String>();
                     if let Some(unwrapped) = unwrap_watch_online_url(href)
                         && let Ok(valid) = validate_playback_url(&unwrapped)
-                {
+                    {
                         return Some((
                             score(&valid, "Watch Online", intent),
                             valid,
@@ -65,10 +65,10 @@ pub async fn resolve(
                         ));
                     }
                     let url = validate_playback_url(href).ok()?;
-                let url = pixeldrain_api_url(&url).unwrap_or(url);
+                    let url = pixeldrain_api_url(&url).unwrap_or(url);
                     if !is_resolver_mirror_candidate(&url, &label) {
                         return None;
-                }
+                    }
                     Some((score(&url, &label, intent), url, clean_label(&label)))
                 })
                 .collect::<Vec<_>>(),
