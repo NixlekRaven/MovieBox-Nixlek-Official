@@ -589,9 +589,9 @@ fn extract_script_resolver_urls(html: &str) -> Vec<String> {
         cursor = literal_end + quote.len_utf8();
 
         if literal.len() < 24
-            || !literal
-                .bytes()
-                .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'+' | b'/' | b'=' | b'-' | b'_'))
+            || !literal.bytes().all(|byte| {
+                byte.is_ascii_alphanumeric() || matches!(byte, b'+' | b'/' | b'=' | b'-' | b'_')
+            })
         {
             continue;
         }
