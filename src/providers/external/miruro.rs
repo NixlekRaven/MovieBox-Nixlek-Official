@@ -74,13 +74,19 @@ impl MiruroClient {
                 let servers = provider.get("servers").and_then(Value::as_array).cloned().unwrap_or_default();
                 for server in servers {
                     let headers_obj = server.get("headers").and_then(Value::as_object);
-                    let mut headers = vec![("User-Agent".into(),UA.into()),("Referer".into(),format!("{BASE}/")),("Origin".into(),BASE.into())];
+                    let mut headers = vec![("User-Agent".into(),UA.into())];
                     if let Some(object) = headers_obj {
                         for (name,value) in object {
                             if let Some(value) = value.as_str() {
-                                if !headers.iter().any(|(n,_)| n.eq_ignore_ascii_case(name)) { headers.push((name.clone(),value.to_string())); }
+                                headers.push((name.clone(),value.to_string()));
                             }
                         }
+                    }
+                    if !headers.iter().any(|(name,_)| name.eq_ignore_ascii_case("Referer")) {
+                        headers.push(("Referer".into(),format!("{BASE}/")));
+                    }
+                    if !headers.iter().any(|(name,_)| name.eq_ignore_ascii_case("Origin")) {
+                        headers.push(("Origin".into(),BASE.into()));
                     }
                     let streams = server.get("streams").and_then(Value::as_array).cloned().unwrap_or_default();
                     for stream in streams {
