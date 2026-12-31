@@ -5,7 +5,6 @@ use super::{validate_media_url, ResolvedExternalSource};
 use crate::providers::models::{MediaType, ProviderError};
 use base64::{engine::general_purpose::STANDARD, Engine as _};
 use reqwest::Client;
-use serde_json::Value;
 use std::time::Duration;
 
 const API: &str = "https://api.speedracelight.com";
@@ -171,16 +170,6 @@ fn acc_seed(value: &str) -> u32 {
         acc = rotl(acc ^ (byte as u32).wrapping_mul(F[index & 15]), 5);
     }
     mix(acc)
-}
-fn rc4_sbox(seed: &str) -> Vec<u32> {
-    let bytes = seed.as_bytes();
-    let mut state: Vec<u32> = (0..256).collect();
-    let mut j = 0usize;
-    for i in 0..256 {
-        j = (j + state[i] as usize + bytes[i % bytes.len()] as usize) & 255;
-        state.swap(i, j);
-    }
-    state
 }
 fn build_state(seed: &str, media_id: u32) -> (Vec<u32>, u32) {
     if ((seed.len() * (seed.len() + 1)) & 1) == 1 {
