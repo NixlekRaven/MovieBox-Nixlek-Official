@@ -247,7 +247,8 @@ async fn download_inner<F>(
     cancel: Arc<AtomicBool>,
     mut report: F,
 ) -> Result<DownloadOutcome, DownloadError>
-where    F: FnMut(DownloadProgress),
+where
+    F: FnMut(DownloadProgress),
 {
     let partial = sidecar_path(destination, "part");
     let metadata_path = sidecar_path(destination, "part.json");
@@ -499,7 +500,8 @@ where    F: FnMut(DownloadProgress),
                         });
                         last_report = Instant::now();
                     }
-                }                Ok(Ok(None)) => {
+                }
+                Ok(Ok(None)) => {
                     file.flush().await?;
                     file.get_mut().sync_data().await?;
                     if unknown_total_partial && metadata.total.is_none() {
@@ -753,6 +755,7 @@ async fn download_segment(
 ) -> Result<(), DownloadError> {
     let expected = end - start + 1;
     let mut last_error = None;
+
     for attempt in 1..=MAX_ATTEMPTS {
         if cancel.load(Ordering::Relaxed) {
             return Err(DownloadError::Paused);
@@ -999,7 +1002,8 @@ fn parse_content_range(value: &str) -> Result<(u64, u64, Option<u64>), DownloadE
     let (start, end) = range
         .split_once('-')
         .ok_or_else(|| DownloadError::InvalidRange(value.into()))?;
-    let start = start        .parse()
+    let start = start
+        .parse()
         .map_err(|_| DownloadError::InvalidRange(value.into()))?;
     let end = end
         .parse()
@@ -1248,7 +1252,8 @@ mod tests {
                     let mut buf = [0u8; 2048];
                     let Ok(n) = socket.read(&mut buf).await else {
                         return;
-                    };                    let req = String::from_utf8_lossy(&buf[..n]);
+                    };
+                    let req = String::from_utf8_lossy(&buf[..n]);
                     let mut range_header = None;
                     for line in req.lines() {
                         if let Some(val) = line
@@ -1497,7 +1502,8 @@ mod tests {
         let destination = dir.join("video.mp4");
 
         tokio::fs::write(&destination, b"old version")
-            .await            .unwrap();
+            .await
+            .unwrap();
         tokio::fs::write(&partial, b"new version").await.unwrap();
         tokio::fs::write(&metadata, b"{}").await.unwrap();
 
