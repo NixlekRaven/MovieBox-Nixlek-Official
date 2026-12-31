@@ -26,12 +26,13 @@ impl FlixHqzClient {
         Self { client }
     }
 
-    pub async fn resolve(&self, tmdb_id: u64, media_type: MediaType, season: Option<usize>, episode: Option<usize>) -> Result<Vec<ResolvedExternalSource>, ProviderError> {
+    pub async fn resolve(&self, tmdb_id: u64, media_type: MediaType, _season: Option<usize>, _episode: Option<usize>) -> Result<Vec<ResolvedExternalSource>, ProviderError> {
         if tmdb_id == 0 { return Err(ProviderError::NotFound); }
         let mut last_error = None;
         for base in BASES {
             let response = match self.client
-                .get(format!("{base}/api/{}/{tmdb_id}", if media_type == MediaType::Movie { "movie" } else { "tv" }))
+                .get(format!("{base}/api/movie/{tmdb_id}"))
+                .query(&[("id", tmdb_id.to_string()), ("type", if media_type == MediaType::Movie { "movie".to_string() } else { "tv".to_string() })])
                 .header(reqwest::header::USER_AGENT, USER_AGENT)
                 .header(reqwest::header::REFERER, format!("{base}/"))
                 .header(reqwest::header::ORIGIN, base)
