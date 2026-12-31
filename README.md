@@ -41,7 +41,7 @@
 >
 > ♻️ Status: Investigate the shared 4K mirror-resolution path for other websites.
 >
-> + Expected upcoming Websites we are trying to input:
+> ### *Expected upcoming Websites we are trying to input:*
 > - Videasy
 > - HdBox
 > - FlixHQz
