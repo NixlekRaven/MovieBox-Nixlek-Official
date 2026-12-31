@@ -87,10 +87,13 @@ impl VidCoreClient {
                         break;
                     }
                 };
-                let payload: Value = response
-                    .json()
-                    .await
-                    .map_err(|error| ProviderError::Parsing(error.to_string()))?;
+                let payload: Value = match response.json().await {
+                    Ok(payload) => payload,
+                    Err(error) => {
+                        last_error = Some(ProviderError::Parsing(error.to_string()));
+                        break;
+                    }
+                };
                 let groups = payload
                     .get("sources")
                     .and_then(Value::as_array)
