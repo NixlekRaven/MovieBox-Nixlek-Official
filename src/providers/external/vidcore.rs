@@ -174,9 +174,9 @@ impl VidCoreClient {
                                 if validate_media_url(url).is_ok() {
                                     let label = sub.get("label").or_else(|| sub.get("lang"))
                                         .and_then(Value::as_str).unwrap_or("Subtitle");
-                                    if let Some(first) = output.last_mut() {
-                                        if !first.subtitles.iter().any(|(existing, _)| existing == label) {
-                                            first.subtitles.push((label.to_string(), url.to_string()));
+                                    for source in &mut output {
+                                        if !source.subtitles.iter().any(|(existing, _)| existing == label) {
+                                            source.subtitles.push((label.to_string(), url.to_string()));
                                         }
                                     }
                                 }
