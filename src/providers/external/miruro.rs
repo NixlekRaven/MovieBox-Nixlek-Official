@@ -209,7 +209,7 @@ fn hydrate_value(raw: &Value, flat: &[Value], chunks: &HashMap<i64,Value>, visit
             if tag == "Promise" && array.len() > 1 {
                 let promise_id = hydrate_ref(&array[1],flat,chunks,visiting,depth+1)?.as_i64().ok_or(ProviderError::NotFound)?;
                 if visiting.contains(&promise_id) { return Err(ProviderError::Parsing("Miruro promise cycle".into())); }
-                let chunk = chunks.get(&promise_id).ok_or(ProviderError::NotFound)?;
+                let Some(chunk) = chunks.get(&promise_id) else { return Ok(Value::Null); };
                 visiting.push(promise_id);
                 let result = hydrate_flat(chunk,chunks,visiting,depth+1);
                 visiting.pop();
