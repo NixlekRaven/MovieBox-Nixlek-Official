@@ -1082,7 +1082,12 @@ mod tests {
         ));
         for index in 7..(MAX_PREFLIGHT_CANDIDATES - 2) {
             let url = format!("https://mirror{index}.example/video.mkv");
-            assert!(reserve_preflight_candidate(&mut spawned, &mut seen, &url, &[]));
+            assert!(reserve_preflight_candidate(
+                &mut spawned,
+                &mut seen,
+                &url,
+                &[]
+            ));
         }
         assert_eq!(spawned, MAX_PREFLIGHT_CANDIDATES);
         assert!(!reserve_preflight_candidate(
