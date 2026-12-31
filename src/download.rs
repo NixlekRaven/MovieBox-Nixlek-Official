@@ -310,8 +310,16 @@ where
             offset,
             response.status(),
             response.content_length(),
-            response.headers().get(CONTENT_RANGE).and_then(|value| value.to_str().ok()).unwrap_or("missing"),
-            response.headers().get(ACCEPT_RANGES).and_then(|value| value.to_str().ok()).unwrap_or("missing"),
+            response
+                .headers()
+                .get(CONTENT_RANGE)
+                .and_then(|value| value.to_str().ok())
+                .unwrap_or("missing"),
+            response
+                .headers()
+                .get(ACCEPT_RANGES)
+                .and_then(|value| value.to_str().ok())
+                .unwrap_or("missing"),
         );
 
         if response.status() == StatusCode::RANGE_NOT_SATISFIABLE
@@ -844,7 +852,10 @@ async fn download_segment(
             }
         };
         if response.status() != StatusCode::PARTIAL_CONTENT {
-            let error = DownloadError::InvalidRange(format!("worker expected HTTP 206, received {}", response.status()));
+            let error = DownloadError::InvalidRange(format!(
+                "worker expected HTTP 206, received {}",
+                response.status()
+            ));
             log::warn!(
                 "download segment rejected host={} segment={} attempt={} range={}..{} status={}",
                 crate::logging::sanitize_url(url),
@@ -879,7 +890,9 @@ async fn download_segment(
                 total,
                 content_range,
             );
-            return Err(DownloadError::InvalidRange(format!("worker requested {requested_start}-{end}/{total}, received {content_range}")));
+            return Err(DownloadError::InvalidRange(format!(
+                "worker requested {requested_start}-{end}/{total}, received {content_range}"
+            )));
         }
 
         let mut raw_file = tokio::fs::OpenOptions::new()
@@ -961,7 +974,10 @@ async fn download_segment(
                         written,
                         expected,
                     );
-                    last_error = Some(DownloadError::Incomplete { downloaded: written, expected });
+                    last_error = Some(DownloadError::Incomplete {
+                        downloaded: written,
+                        expected,
+                    });
                     break;
                 }
                 Ok(Err(error)) => {
