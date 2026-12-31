@@ -52,7 +52,7 @@ impl MultiEmbedClient {
             if let Some(value) = node.value().attr("onclick") {
                 if let Some(start) = value.find("https://streamsrcs.2embed.cc/xps") {
                     let tail = &value[start..];
-                    let end = tail.find(['\'', '"', ')']).unwrap_or(tail.len());
+                    let end = tail.find(|ch: char| ch == '\'' || ch == '"' || ch == ')').unwrap_or(tail.len());
                     xps_url = Some(tail[..end].to_string());
                     break;
                 }
