@@ -3,7 +3,7 @@
 //! is checked before parsing so stale or invalid seeds never yield fake URLs.
 use super::{validate_media_url, ResolvedExternalSource};
 use crate::providers::models::{MediaType, ProviderError};
-use base64::{engine::general_purpose::URL_SAFE, Engine as _};
+use base64::{engine::general_purpose::STANDARD, Engine as _};
 use reqwest::Client;
 use serde_json::Value;
 use std::time::Duration;
@@ -209,7 +209,9 @@ fn next_word(state: &mut [u32], acc: &mut u32, counter: u32) -> u32 {
     *acc
 }
 fn decrypt_payload(payload: &str, seed: &str, media_id: u32) -> Result<String, ProviderError> {
-    let bytes = URL_SAFE.decode(payload).or_else(|_| base64::engine::general_purpose::STANDARD.decode(payload))
+    let mut normalized = payload.replace('-', "+").replace('_', "/");
+    while normalized.len() % 4 != 0 { normalized.push('='); }
+    let bytes = STANDARD.decode(normalized)
         .map_err(|_| ProviderError::Parsing("Videasy payload is not valid base64".into()))?;
     if bytes.len() < MAGIC.len() { return Err(ProviderError::Parsing("Videasy payload is truncated".into())); }
     let (mut state, mut acc) = build_state(seed, media_id);
