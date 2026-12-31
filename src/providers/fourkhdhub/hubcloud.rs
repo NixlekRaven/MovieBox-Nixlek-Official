@@ -73,6 +73,8 @@ pub async fn resolve(
                 })
                 .collect::<Vec<_>>(),
         );
+        // Explicitly drop the non-Send scraper DOM before the async resolver loop.
+        drop(resolver);
         (script_urls, candidates)
     };
 
