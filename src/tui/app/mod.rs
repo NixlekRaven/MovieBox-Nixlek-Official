@@ -199,6 +199,15 @@ impl App {
         state.dramachi_enabled = config.dramachi_enabled;
         state.bdix_circleftp_enabled = config.bdix_circleftp_enabled;
         state.bdix_dhakaflix_enabled = config.bdix_dhakaflix_enabled;
+        state.videasy_enabled = config.videasy_enabled;
+        state.hdbox_enabled = config.hdbox_enabled;
+        state.flixhqz_enabled = config.flixhqz_enabled;
+        state.hdtoday_enabled = config.hdtoday_enabled;
+        state.sflix_enabled = config.sflix_enabled;
+        state.multiembed_enabled = config.multiembed_enabled;
+        state.vidcore_enabled = config.vidcore_enabled;
+        state.hianime_enabled = config.hianime_enabled;
+        state.miruro_enabled = config.miruro_enabled;
         state.bdix_probed = config.bdix_probed;
         state.streaming_enabled = config.streaming_enabled;
         state.tv_enabled = config.tv_enabled;
@@ -337,6 +346,15 @@ impl App {
             dramachi_enabled: self.state.dramachi_enabled,
             bdix_circleftp_enabled: self.state.bdix_circleftp_enabled,
             bdix_dhakaflix_enabled: self.state.bdix_dhakaflix_enabled,
+            videasy_enabled: self.state.videasy_enabled,
+            hdbox_enabled: self.state.hdbox_enabled,
+            flixhqz_enabled: self.state.flixhqz_enabled,
+            hdtoday_enabled: self.state.hdtoday_enabled,
+            sflix_enabled: self.state.sflix_enabled,
+            multiembed_enabled: self.state.multiembed_enabled,
+            vidcore_enabled: self.state.vidcore_enabled,
+            hianime_enabled: self.state.hianime_enabled,
+            miruro_enabled: self.state.miruro_enabled,
             bdix_probed: self.state.bdix_probed,
             streaming_enabled: self.state.streaming_enabled,
             tv_enabled: self.state.tv_enabled,
