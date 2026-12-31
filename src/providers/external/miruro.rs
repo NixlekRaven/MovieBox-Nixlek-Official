@@ -18,18 +18,44 @@ impl MiruroClient {
         Self { client: crate::net::http_client_builder().timeout(Duration::from_secs(20)).build().unwrap_or_default() }
     }
     async fn data(&self, path: &str, query: &[(&str,String)]) -> Result<Vec<Value>, ProviderError> {
-        let mut url = format!("{BASE}{}/__data.json", path.trim_end_matches('/'));
-        if !query.is_empty() {
-            let qs = url::form_urlencoded::Serializer::new(String::new()).extend_pairs(query.iter().map(|(k,v)| (*k,v.as_str()))).finish();
-            url.push('?'); url.push_str(&qs);
+        let mut current_path = path.to_string();
+        let mut current_query = query.iter()
+            .map(|(key,value)| (key.to_string(),value.clone()))
+            .collect::<Vec<_>>();
+        for _ in 0..3 {
+            let mut url = format!("{BASE}{}/__data.json", current_path.trim_end_matches('/'));
+            if !current_query.is_empty() {
+                let qs = url::form_urlencoded::Serializer::new(String::new())
+                    .extend_pairs(current_query.iter().map(|(key,value)| (key.as_str(),value.as_str())))
+                    .finish();
+                url.push('?');
+                url.push_str(&qs);
+            }
+            let body = self.client.get(&url).header(reqwest::header::USER_AGENT, UA)
+                .header(reqwest::header::REFERER, format!("{BASE}/"))
+                .header(reqwest::header::ACCEPT, "application/json, */*;q=0.8")
+                .send().await.map_err(|e| ProviderError::Network(e.to_string()))?
+                .error_for_status().map_err(|e| ProviderError::Unavailable(e.to_string()))?
+                .text().await.map_err(|e| ProviderError::Network(e.to_string()))?;
+            let head: Value = serde_json::from_str(body.lines().next().unwrap_or_default())
+                .map_err(|e| ProviderError::Parsing(e.to_string()))?;
+            match head.get("type").and_then(Value::as_str) {
+                Some("redirect") => {
+                    let location = head.get("location").and_then(Value::as_str).ok_or(ProviderError::NotFound)?;
+                    let base = Url::parse(&format!("{BASE}/")).map_err(|e| ProviderError::Parsing(e.to_string()))?;
+                    let target = base.join(location).map_err(|e| ProviderError::Parsing(e.to_string()))?;
+                    if target.host_str() != Some("miruro.cx") {
+                        return Err(ProviderError::Unavailable("Miruro returned an off-site redirect".into()));
+                    }
+                    current_path = target.path().to_string();
+                    current_query = target.query_pairs().into_owned().collect();
+                }
+                Some("data") => return parse_devalue_lines(&body),
+                Some("error") => return Err(ProviderError::Unavailable("Miruro page returned a SvelteKit error".into())),
+                _ => return Err(ProviderError::Parsing("unknown Miruro data response".into())),
+            }
         }
-        let body = self.client.get(&url).header(reqwest::header::USER_AGENT, UA)
-            .header(reqwest::header::REFERER, format!("{BASE}/"))
-            .header(reqwest::header::ACCEPT, "application/json, */*;q=0.8")
-            .send().await.map_err(|e| ProviderError::Network(e.to_string()))?
-            .error_for_status().map_err(|e| ProviderError::Unavailable(e.to_string()))?
-            .text().await.map_err(|e| ProviderError::Network(e.to_string()))?;
-        parse_devalue_lines(&body)
+        Err(ProviderError::Unavailable("Miruro redirected too many times".into()))
     }
     fn identity(value: &str) -> Result<(String,String), ProviderError> {
         let clean = value.trim();
