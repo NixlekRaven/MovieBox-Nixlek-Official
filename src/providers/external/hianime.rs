@@ -1,4 +1,5 @@
 //! HiAnime catalog and ZokoAnime HLS resolver.
+use super::normalize_headers;
 use crate::providers::{
     models::{CatalogItem, Episode, MediaDetails, MediaType, ProviderError, ProviderKind, ProviderMediaId, Release, Season, SourceMirror},
     Provider, ProviderCapabilities, ReleaseProvider,
@@ -108,6 +109,7 @@ impl HiAnimeClient {
                     .map(|url| url.to_string()).unwrap_or_else(|_| subtitle.src.clone());
                 headers.push(("X-MovieBox-Subtitle".into(), subtitle_url));
             }
+            let headers = normalize_headers(headers);
             let mirror = SourceMirror { label: format!("HiAnime · {}", server.value().attr("data-type").unwrap_or("sub")), resolver_url: payload.src, headers, direct_file: false };
             mirrors.push(mirror);
             if !mirrors.is_empty() { break; }
