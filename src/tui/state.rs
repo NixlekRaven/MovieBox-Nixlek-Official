@@ -83,7 +83,7 @@ impl SettingsCategory {
 
     pub fn row_count(self) -> usize {
         match self {
-            Self::General => 3,
+            Self::General => 4,
             Self::ContentModes => 3,
             Self::Appearance => 2,
             Self::StorageInfo => 5,
@@ -227,6 +227,7 @@ pub struct AppState {
     pub settings_category: SettingsCategory,
     pub settings_selected_row: usize,
     pub settings_download_dir_input: Option<crate::tui::text::TextInputBuffer>,
+    pub settings_tmdb_api_key_input: Option<crate::tui::text::TextInputBuffer>,
     pub show_sources_popup: bool,
     pub sources_list_state: ListState,
 
@@ -424,6 +425,7 @@ impl Default for AppState {
             settings_category: SettingsCategory::General,
             settings_selected_row: 0,
             settings_download_dir_input: None,
+            settings_tmdb_api_key_input: None,
             show_sources_popup: false,
             sources_list_state: ListState::default(),
 
