@@ -151,6 +151,7 @@ impl MiruroClient {
                             .or_else(|_| Url::parse(BASE).and_then(|base| base.join(file).map(|url| url.to_string())))
                             .unwrap_or_else(|_| file.to_string()))
                 } else { None };
+                if track_name == "ssub" && subtitle_url.is_none() { continue; }
                 let servers = provider.get("servers").and_then(Value::as_array).cloned().unwrap_or_default();
                 for server in servers {
                     let headers_obj = server.get("headers").and_then(Value::as_object);
