@@ -119,7 +119,7 @@ impl Provider for MovieTvProvider {
             detail.seasons.iter().filter(|s| s.season_number > 0).map(|s| Season {
                 number: s.season_number,
                 episodes: (1..=s.episode_count.unwrap_or(0)).map(|number| Episode {
-                    season: s.season_number, number, title: None, overview: None,
+                    season: s.season_number, number, title: Some(format!("Episode {number}")), overview: None,
                 }).collect(),
             }).collect()
         } else { Vec::new() };
