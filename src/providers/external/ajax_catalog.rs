@@ -184,3 +184,8 @@ pub fn hdtoday_client() -> AjaxCatalogClient {
 pub fn sflix_client() -> AjaxCatalogClient {
     AjaxCatalogClient::new(&["https://sflix.ps", "https://sflix2.to"], "SFlix")
 }
+
+fn normalize_slug(value: &str) -> String {
+    value.chars().filter(|character| character.is_ascii_alphanumeric())
+        .flat_map(char::to_lowercase).collect()
+}
