@@ -117,6 +117,23 @@ impl HdBoxClient {
             let normalized = json!({"url":url,"label":"HdBox · Auto","type":"application/vnd.apple.mpegurl"});
             if let Ok(source) = source_from_json(&normalized, "HdBox", &inherited) { sources.push(source); }
         }
+        if sources.is_empty() {
+            let slug = url::form_urlencoded::byte_serialize(resolved_slug.as_bytes()).collect::<String>();
+            let source_type = if is_tv { "%2Fshow%2Fdetail" } else { "%2Fmovie%2Fdetail" };
+            let fallback_url = format!(
+                "{PLAYER_BASE}/api/source/{subject_id}?slug={slug}&s={}&e={}&type={source_type}",
+                if is_tv { season_num.to_string() } else { String::new() },
+                if is_tv { episode_num.to_string() } else { String::new() },
+            );
+            let normalized = json!({
+                "url": fallback_url,
+                "label": "HdBox · Auto",
+                "type": "application/vnd.apple.mpegurl"
+            });
+            if let Ok(source) = source_from_json(&normalized, "HdBox", &inherited) {
+                sources.push(source);
+            }
+        }
         if let Some(subtitles) = data.get("subtitles").and_then(Value::as_array) {
             for subtitle in subtitles {
                 if let Some(url) = subtitle.get("url").or_else(|| subtitle.get("file")).and_then(Value::as_str) {
