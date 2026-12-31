@@ -1,7 +1,7 @@
 //! Shared AJAX player resolver used by HDToday and SFlix.
 use super::{source_from_json, ResolvedExternalSource};
 use crate::providers::models::{MediaType, ProviderError};
-use reqwest::Client;
+use reqwest::{Client, Url};
 use scraper::{Html, Selector};
 use serde_json::Value;
 use std::time::Duration;
@@ -132,7 +132,15 @@ impl AjaxCatalogClient {
                     Ok(value) => value,
                     Err(_) => continue,
                 };
-                let Some(url) = source_data.get("link").and_then(Value::as_str) else { continue };
+                let Some(raw_url) = source_data.get("link").and_then(Value::as_str) else { continue };
+                let url = if let Ok(absolute) = Url::parse(raw_url) {
+                    absolute.to_string()
+                } else {
+                    match Url::parse(base).and_then(|origin| origin.join(raw_url)) {
+                        Ok(url) => url.to_string(),
+                        Err(_) => continue,
+                    }
+                };
                 let quality = source_data.get("quality").or_else(|| source_data.get("label"))
                     .or_else(|| source_data.get("name")).and_then(Value::as_str)
                     .unwrap_or("Auto");
