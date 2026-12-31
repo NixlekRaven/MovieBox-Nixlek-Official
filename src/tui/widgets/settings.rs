@@ -237,6 +237,7 @@ fn has_active_settings_popup(state: &AppState) -> bool {
         || state.player_picker_popup
         || state.show_browse_popup
         || state.settings_download_dir_input.is_some()
+        || state.settings_tmdb_api_key_input.is_some()
 }
 
 struct SettingRow<'a> {
@@ -339,7 +340,7 @@ fn render_row(
 }
 
 fn render_general_settings(frame: &mut Frame, area: Rect, state: &AppState, theme: &Theme) {
-    let row_rects = settings_row_rects_in_area(area, 3);
+    let row_rects = settings_row_rects_in_area(area, 4);
     let has_active_popup = has_active_settings_popup(state);
 
     if let Some(&row_area) = row_rects.first() {
@@ -459,6 +460,41 @@ fn render_general_settings(frame: &mut Frame, area: Rect, state: &AppState, them
                 is_selected,
                 has_active_popup,
                 label: "Download Folder",
+                value_spans,
+            },
+            theme,
+            state.basic_terminal,
+        );
+    }
+
+    if let Some(&row_area) = row_rects.get(3) {
+        let is_selected = state.settings_selected_row == 3;
+        let value = if let Some(input) = &state.settings_tmdb_api_key_input {
+            "*".repeat(input.as_str().chars().count())
+        } else if state.tmdb_api_key.as_deref().is_some_and(|key| !key.trim().is_empty())
+            || std::env::var("TMDB_API_KEY").is_ok_and(|key| !key.trim().is_empty())
+        {
+            "Configured".to_string()
+        } else {
+            "Not set".to_string()
+        };
+        let value_spans = vec![Span::styled(
+            value,
+            if has_active_popup {
+                theme.muted
+            } else if state.basic_terminal {
+                theme.text_dim
+            } else {
+                theme.subtext1
+            },
+        )];
+        render_row(
+            frame,
+            row_area,
+            SettingRow {
+                is_selected,
+                has_active_popup,
+                label: "TMDB API Key",
                 value_spans,
             },
             theme,
