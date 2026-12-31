@@ -6,6 +6,8 @@
 pub mod ajax_catalog;
 pub mod hdbox;
 pub mod movie_tv;
+pub mod multiembed;
+pub mod videasy;
 pub mod flixhqz;
 pub mod tmdb;
 pub mod vidcore;
