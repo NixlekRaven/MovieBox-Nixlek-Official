@@ -53,7 +53,48 @@ pub async fn resolve(
         // variable (sometimes base64-encoded after "r="). Anchor-only
         // extraction misses this FSL/R2 candidate on newer resolver pages.
         for url in extract_script_resolver_urls(&resolver_html) {
-            if !candidates.iter().any(|(_, existing, _)| existing == &url) {
+            if is_hubcloud_intermediate_url(&url) {
+                // HubCloud's script URL is often an intermediate vcloud.php page,
+                // not the media object itself. Fetch that page and inspect its
+                // actual mirror buttons (FSL Server, S3 Server, FSLv2, etc.).
+                // This mirrors the public HubCloud extraction flow without
+                // executing JavaScript or bypassing browser challenges.
+                if let Ok(response) = client
+                    .get(&url)
+                    .header(reqwest::header::REFERER, &resolver_referer)
+                    .send()
+                    .await
+                    && let Ok(response) = response.error_for_status()
+                {
+                    let nested_referer = response.url().to_string();
+                    if let Ok(nested_html) = response.text().await {
+                        let nested_document = Html::parse_document(&nested_html);
+                        for node in nested_document.select(&SEL_LINKS) {
+                            let Some(raw_href) = node.value().attr("href") else {
+                                continue;
+                            };
+                            let Ok(absolute) = Url::parse(raw_href)
+                                .or_else(|_| Url::parse(&nested_referer)?.join(raw_href))
+                            else {
+                                continue;
+                            };
+                            let label = node.text().collect::<String>();
+                            let Ok(candidate_url) = validate_playback_url(absolute.as_str()) else {
+                                continue;
+                            };
+                            if is_resolver_mirror_candidate(&candidate_url, &label)
+                                && !candidates.iter().any(|(_, existing, _)| existing == &candidate_url)
+                            {
+                                candidates.push((
+                                    score(&candidate_url, &label, intent),
+                                    candidate_url,
+                                    clean_label(&label),
+                                ));
+                            }
+                        }
+                    }
+                }
+            } else if !candidates.iter().any(|(_, existing, _)| existing == &url) {
                 candidates.push((
                     score(&url, "Script resolver", intent),
                     url,
@@ -378,6 +419,31 @@ fn unwrap_watch_online_url(raw: &str) -> Option<String> {
         }
     }
     None
+}
+
+fn is_hubcloud_intermediate_url(raw: &str) -> bool {
+    let Ok(url) = Url::parse(raw) else {
+        return false;
+    };
+    if url.scheme() != "https" {
+        return false;
+    }
+    let host = url.host_str().unwrap_or_default().to_ascii_lowercase();
+    let is_hubcloud_host = host.split('.').count() >= 2
+        && host
+            .split('.')
+            .rev()
+            .nth(1)
+            .is_some_and(|label| label == "hubcloud");
+    if !is_hubcloud_host {
+        return false;
+    }
+    let path = url.path().to_ascii_lowercase();
+    path.ends_with("/vcloud.php")
+        || path.ends_with("/testzip.php")
+        || path.ends_with("/drive.php")
+        || path.starts_with("/re/")
+        || (path == "/" && url.query_pairs().any(|(key, _)| key == "id"))
 }
 
 fn extract_script_resolver_urls(html: &str) -> Vec<String> {
@@ -875,6 +941,25 @@ mod tests {
             extract_script_resolver_urls(&spaced_r_html),
             vec![target.to_string()]
         );
+    }
+
+    #[test]
+    fn identifies_hubcloud_script_targets_as_intermediate_pages() {
+        assert!(is_hubcloud_intermediate_url(
+            "https://hubcloud.cx/vcloud.php?id=abc123"
+        ));
+        assert!(is_hubcloud_intermediate_url(
+            "https://hubcloud.mov/testzip.php?id=abc123"
+        ));
+        assert!(!is_hubcloud_intermediate_url(
+            "https://bucket.r2.cloudflarestorage.com/object/video.mkv"
+        ));
+        assert!(!is_hubcloud_intermediate_url(
+            "https://hubcloud.cx/drive/abc123"
+        ));
+        assert!(!is_hubcloud_intermediate_url(
+            "https://hubcloud.cx.attacker.test/vcloud.php?id=abc123"
+        ));
     }
 
     #[test]
