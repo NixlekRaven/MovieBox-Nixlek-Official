@@ -197,7 +197,7 @@ impl VideasyClient {
             }
             if sources.len() >= 8 { break; }
         }
-        if let Some(first) = sources.first_mut() { first.subtitles = subtitles; }
+        for source in &mut sources { source.subtitles = subtitles.clone(); }
         if sources.is_empty() { return Err(ProviderError::NotFound); }
         Ok(sources)
     }
