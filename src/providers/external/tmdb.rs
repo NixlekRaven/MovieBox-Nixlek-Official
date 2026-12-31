@@ -27,6 +27,7 @@ pub struct TmdbMatch {
     pub release_date: Option<String>,
     pub first_air_date: Option<String>,
     pub media_type: Option<String>,
+    pub poster_path: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
