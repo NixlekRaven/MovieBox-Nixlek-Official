@@ -350,6 +350,16 @@ impl App {
                         fallback_client.clone()
                     });
                 let is_manifest = crate::player::is_download_manifest_url(&link);
+                log::info!(
+                    "download source attempt provider={} index={}/{} label={} host={} endpoint={} manifest={}",
+                    provider,
+                    source_index + 1,
+                    source_count,
+                    source_label,
+                    crate::logging::sanitize_url(&link),
+                    if link.contains("pixeldrain.") { "pixeldrain-file-api" } else { "direct-or-resolved" },
+                    is_manifest
+                );
                 sender
                     .send(Action::SetStatus(format!(
                         "Trying source {}/{}: {}",
@@ -658,8 +668,11 @@ impl App {
                                 return;
                             }
                             log::error!(
-                                "download of {} failed: {error}",
-                                crate::logging::sanitize_url(&link)
+                                "download source failed provider={} label={} host={} reason={}",
+                                provider,
+                                source_label,
+                                crate::logging::sanitize_url(&link),
+                                error
                             );
                             source_errors.push(format!("{source_label}: {}", error.user_message()));
                         }
