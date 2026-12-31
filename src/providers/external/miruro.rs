@@ -209,7 +209,37 @@ fn hydrate_value(raw: &Value, flat: &[Value], chunks: &HashMap<i64,Value>, visit
                 visiting.pop();
                 return result;
             }
-            if tag == "Date" && array.len() > 1 { return hydrate_ref(&array[1],flat,chunks,visiting,depth+1); }
+            if tag == "Date" || tag == "URL" || tag == "BigInt" {
+                if array.len() > 1 { return hydrate_ref(&array[1],flat,chunks,visiting,depth+1); }
+                return Ok(Value::Null);
+            }
+            if tag == "Object" && array.len() == 2 {
+                return hydrate_ref(&array[1],flat,chunks,visiting,depth+1);
+            }
+            if tag == "Set" {
+                let mut values = Vec::new();
+                for reference in array.iter().skip(1) {
+                    values.push(hydrate_ref(reference,flat,chunks,visiting,depth+1)?);
+                }
+                return Ok(Value::Array(values));
+            }
+            if tag == "Map" || tag == "null" {
+                let mut values = Map::new();
+                let mut index = 1;
+                while index + 1 < array.len() {
+                    let key_value = if tag == "null" {
+                        array[index].clone()
+                    } else {
+                        hydrate_ref(&array[index],flat,chunks,visiting,depth+1)?
+                    };
+                    let key = key_value.as_str().map(str::to_string)
+                        .unwrap_or_else(|| key_value.to_string());
+                    let value = hydrate_ref(&array[index+1],flat,chunks,visiting,depth+1)?;
+                    values.insert(key,value);
+                    index += 2;
+                }
+                return Ok(Value::Object(values));
+            }
             return Ok(Value::Null);
         }
         let mut result = Vec::new();
