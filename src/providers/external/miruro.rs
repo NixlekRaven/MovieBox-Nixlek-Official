@@ -5,7 +5,7 @@ use crate::providers::{
 };
 use reqwest::Client;
 use serde_json::{Map, Value};
-use std::{collections::HashMap, time::Duration};
+use std::{collections::{HashMap, HashSet}, time::Duration};
 
 const BASE: &str = "https://miruro.cx";
 const UA: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
@@ -202,9 +202,11 @@ impl Provider for MiruroClient {
         let root = nodes.into_iter().find(|node| node.get("items").is_some()).ok_or(ProviderError::NotFound)?;
         let items = root.get("items").and_then(Value::as_array).ok_or(ProviderError::NotFound)?;
         let mut out = Vec::new();
+        let mut seen_ids = HashSet::new();
         for item in items {
             let id = item.get("id").and_then(Value::as_str).unwrap_or("");
-            if id.len() < 16 { continue; }
+            if id.len() < 16 || !seen_ids.insert(id.to_string()) { continue; }
+            if item.get("status").and_then(Value::as_str) == Some("NOT_YET_RELEASED") { continue; }
             let title_obj = item.get("title");
             let title = title_obj.and_then(|v| v.get("english")).and_then(Value::as_str)
                 .or_else(|| title_obj.and_then(|v| v.get("romaji")).and_then(Value::as_str))
