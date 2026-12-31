@@ -6,7 +6,7 @@ use crate::providers::models::{MediaType, ProviderError};
 use base64::{engine::general_purpose::STANDARD, Engine as _};
 use reqwest::Client;
 use serde_json::Value;
-use std::time::Duration;
+use std::{collections::HashMap, sync::Arc, time::{Duration, Instant}};
 
 const API: &str = "https://api.speedracelight.com";
 const TMDB_PROXY: &str = "https://db.speedracelight.com/3";
@@ -26,7 +26,10 @@ const PROVIDERS: [(&str, &str); 5] = [
 ];
 
 #[derive(Debug, Clone)]
-pub struct VideasyClient { client: Client }
+pub struct VideasyClient {
+    client: Client,
+    seed_cache: Arc<tokio::sync::Mutex<HashMap<u64, (String, Instant)>>>,
+}
 
 impl Default for VideasyClient { fn default() -> Self { Self::new() } }
 
@@ -34,7 +37,7 @@ impl VideasyClient {
     pub fn new() -> Self {
         let client = crate::net::http_client_builder()
             .timeout(Duration::from_secs(20)).build().unwrap_or_default();
-        Self { client }
+        Self { client, seed_cache: Arc::new(tokio::sync::Mutex::new(HashMap::new())) }
     }
 
     async fn json(&self, url: String) -> Result<Value, ProviderError> {
@@ -42,6 +45,35 @@ impl VideasyClient {
             .send().await.map_err(|e| ProviderError::Network(e.to_string()))?
             .error_for_status().map_err(|e| ProviderError::Unavailable(e.to_string()))?
             .json().await.map_err(|e| ProviderError::Parsing(e.to_string()))
+    }
+
+    async fn get_seed(&self, tmdb_id: u64) -> Result<String, ProviderError> {
+        {
+            let cache = self.seed_cache.lock().await;
+            if let Some((seed, expires_at)) = cache.get(&tmdb_id) {
+                if Instant::now() + Duration::from_secs(5) < *expires_at {
+                    return Ok(seed.clone());
+                }
+            }
+        }
+        let mut last_error = None;
+        for attempt in 0..4u64 {
+            match self.json(format!("{API}/seed?mediaId={tmdb_id}")).await {
+                Ok(payload) => {
+                    if let Some(seed) = payload.get("seed").and_then(Value::as_str) {
+                        let ttl = payload.get("ttlMs").and_then(Value::as_u64).unwrap_or(30_000);
+                        self.seed_cache.lock().await.insert(
+                            tmdb_id, (seed.to_string(), Instant::now() + Duration::from_millis(ttl))
+                        );
+                        return Ok(seed.to_string());
+                    }
+                    last_error = Some(ProviderError::Unavailable("Videasy seed endpoint returned no seed".into()));
+                }
+                Err(error) => last_error = Some(error),
+            }
+            tokio::time::sleep(Duration::from_millis(400 * (attempt + 1))).await;
+        }
+        Err(last_error.unwrap_or(ProviderError::NotFound))
     }
 
     pub async fn resolve(
@@ -62,9 +94,7 @@ impl VideasyClient {
             .and_then(Value::as_str).and_then(|date| date.get(..4)).unwrap_or("");
         let imdb = metadata.get("imdb_id").or_else(|| metadata.pointer("/external_ids/imdb_id"))
             .and_then(Value::as_str).unwrap_or("");
-        let seed_data = self.json(format!("{API}/seed?mediaId={tmdb_id}")).await?;
-        let seed = seed_data.get("seed").and_then(Value::as_str)
-            .ok_or_else(|| ProviderError::Unavailable("Videasy did not return a decryption seed".into()))?;
+        let seed = self.get_seed(tmdb_id).await?;
 
         let mut sources = Vec::new();
         let mut seen = std::collections::HashSet::new();
