@@ -166,8 +166,8 @@ pub async fn resolve(
             nested_scripts.len()
         );
         for (raw_href, label) in nested_links {
-            let Ok(absolute) = Url::parse(&raw_href)
-                .or_else(|_| Url::parse(&nested_referer)?.join(&raw_href))
+            let Ok(absolute) =
+                Url::parse(&raw_href).or_else(|_| Url::parse(&nested_referer)?.join(&raw_href))
             else {
                 continue;
             };
