@@ -41,7 +41,10 @@ impl MovieBoxService {
             .unwrap_or_default();
 
         let mut external_movie_tv = std::collections::HashMap::new();
-        if let Some(api_key) = config.tmdb_api_key.as_deref().filter(|key| !key.trim().is_empty()) {
+        let configured_tmdb_key = config.tmdb_api_key.clone()
+            .filter(|key| !key.trim().is_empty())
+            .or_else(|| std::env::var("TMDB_API_KEY").ok().filter(|key| !key.trim().is_empty()));
+        if let Some(api_key) = configured_tmdb_key.as_deref() {
             let providers = [
                 (ProviderKind::Videasy, crate::providers::external::ExternalProvider::Videasy, config.videasy_enabled),
                 (ProviderKind::HdBox, crate::providers::external::ExternalProvider::HdBox, config.hdbox_enabled),
