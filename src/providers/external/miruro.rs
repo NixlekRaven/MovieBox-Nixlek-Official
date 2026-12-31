@@ -235,9 +235,10 @@ impl ReleaseProvider for MiruroClient {
     async fn episode_streams(&self, id: &str, _season: usize, episode: usize) -> Result<Vec<Release>, ProviderError> {
         let (anime_id,slug) = Self::identity(id)?;
         let mirrors = self.resolve_episode(&anime_id,&slug,episode).await?;
+        let language = if mirrors.first().is_some_and(|mirror| mirror.label.to_ascii_lowercase().contains("· dub")) { "English" } else { "Japanese" };
         Ok(vec![Release {
             provider: ProviderKind::Miruro, filename: format!("Episode {episode}"), quality: Some("Auto".into()),
-            codec: None, language: Some("Japanese".into()), size_bytes: None, season: Some(1), episode: Some(episode),
+            codec: None, language: Some(language.into()), size_bytes: None, season: Some(1), episode: Some(episode),
             mirrors, resource_id: None,
         }])
     }
