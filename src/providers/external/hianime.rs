@@ -94,11 +94,20 @@ impl HiAnimeClient {
             let payload: EmbedPayload = serde_json::from_slice(&bytes).map_err(|e| ProviderError::Parsing(e.to_string()))?;
             if !payload.src.starts_with("http") { continue; }
             let embed_origin = reqwest::Url::parse(&embed_url).ok().map(|u| format!("{}://{}",u.scheme(),u.host_str().unwrap_or_default())).unwrap_or_else(|| BASE.into());
-            let headers = vec![
+            let mut headers = vec![
                 ("User-Agent".into(), UA.into()),
                 ("Referer".into(), format!("{embed_origin}/")),
                 ("Origin".into(), embed_origin.clone()),
             ];
+            if let Some(subtitle) = payload.subtitles.iter()
+                .find(|subtitle| subtitle.default)
+                .or_else(|| payload.subtitles.first())
+            {
+                let subtitle_url = reqwest::Url::parse(&subtitle.src)
+                    .or_else(|_| reqwest::Url::parse(&embed_url)?.join(&subtitle.src))
+                    .map(|url| url.to_string()).unwrap_or_else(|_| subtitle.src.clone());
+                headers.push(("X-MovieBox-Subtitle".into(), subtitle_url));
+            }
             let mirror = SourceMirror { label: format!("HiAnime · {}", server.value().attr("data-type").unwrap_or("sub")), resolver_url: payload.src, headers, direct_file: false };
             mirrors.push(mirror);
             if !mirrors.is_empty() { break; }
@@ -111,7 +120,19 @@ impl HiAnimeClient {
 #[derive(Debug, Deserialize)]
 struct Fragment { #[serde(default)] html: String }
 #[derive(Debug, Deserialize)]
-struct EmbedPayload { src: String }
+struct EmbedPayload {
+    src: String,
+    #[serde(default)]
+    subtitles: Vec<EmbedSubtitle>,
+}
+#[derive(Debug, Deserialize)]
+struct EmbedSubtitle {
+    lang: Option<String>,
+    label: Option<String>,
+    src: String,
+    #[serde(default)]
+    default: bool,
+}
 #[derive(Debug, Clone)]
 struct EpisodeRow { id: String, number: usize, title: Option<String> }
 
