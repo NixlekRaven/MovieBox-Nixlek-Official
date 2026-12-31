@@ -145,7 +145,7 @@ impl ReleaseProvider for MovieTvProvider {
         for source in sources {
             let quality = source_quality(&source.label);
             let mirror = source.into_mirror();
-            if let Some((_, mirrors)) = groups.iter_mut().find(|(existing, _)| *existing == quality) {
+            if let Some((_, mirrors)) = groups.iter_mut().find(|(existing, _)| existing.as_ref() == quality.as_ref()) {
                 mirrors.push(mirror);
             } else {
                 groups.push((quality, vec![mirror]));
