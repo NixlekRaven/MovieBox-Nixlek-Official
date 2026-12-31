@@ -99,7 +99,8 @@ impl MultiEmbedClient {
             }
         }
         if let Some(sub_url) = sub_url {
-            if let Ok(subtitle_data) = self.json(&sub_url, &xps_url).await {
+            let subtitle_url = xps_base.join(&sub_url).map(|url| url.to_string()).unwrap_or(sub_url);
+            if let Ok(subtitle_data) = self.json(&subtitle_url, &xps_url).await {
                 let tracks = subtitle_data.as_array().or_else(|| subtitle_data.get("subtitles").and_then(Value::as_array));
                 if let Some(tracks) = tracks {
                     let mut subs = Vec::new();
