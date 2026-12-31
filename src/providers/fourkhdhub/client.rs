@@ -1035,7 +1035,12 @@ mod tests {
 
         for index in 0..7 {
             let url = format!("https://mirror{index}.example/video.mkv");
-            assert!(reserve_preflight_candidate(&mut spawned, &mut seen, &url, &[]));
+            assert!(reserve_preflight_candidate(
+                &mut spawned,
+                &mut seen,
+                &url,
+                &[]
+            ));
         }
         assert_eq!(spawned, 7);
 
@@ -1048,14 +1053,23 @@ mod tests {
             "https://resolver-b.example/".to_string(),
         )];
         assert!(reserve_preflight_candidate(
-            &mut spawned, &mut seen, "https://same.example/video.mkv", &referer_a
+            &mut spawned,
+            &mut seen,
+            "https://same.example/video.mkv",
+            &referer_a
         ));
         assert!(!reserve_preflight_candidate(
-            &mut spawned, &mut seen, "https://same.example/video.mkv", &referer_a
+            &mut spawned,
+            &mut seen,
+            "https://same.example/video.mkv",
+            &referer_a
         ));
         assert!(
             reserve_preflight_candidate(
-                &mut spawned, &mut seen, "https://same.example/video.mkv", &referer_b
+                &mut spawned,
+                &mut seen,
+                "https://same.example/video.mkv",
+                &referer_b
             ),
             "same media URL with a different resolver Referer must remain eligible"
         );
