@@ -799,6 +799,12 @@ mod tests {
 
         let direct = format!(r#"<script>const url = "{target}";</script>"#);
         assert_eq!(extract_script_resolver_urls(&direct), vec![target.to_string()]);
+
+        let double_encoded = base64::engine::general_purpose::STANDARD.encode(
+            base64::engine::general_purpose::STANDARD.encode(target)
+        );
+        let double_html = format!(r#"<script>var url = atob(atob('{double_encoded}'));</script>"#);
+        assert_eq!(extract_script_resolver_urls(&double_html), vec![target.to_string()]);
     }
 
     #[test]
