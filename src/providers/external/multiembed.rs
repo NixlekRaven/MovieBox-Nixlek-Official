@@ -4,7 +4,6 @@ use super::{source_from_json, validate_media_url, ResolvedExternalSource};
 use crate::providers::models::{MediaType, ProviderError};
 use reqwest::{Client, Url};
 use scraper::{Html, Selector};
-use serde_json::Value;
 use std::time::Duration;
 
 const API: &str = "https://api.2embed.cc";
