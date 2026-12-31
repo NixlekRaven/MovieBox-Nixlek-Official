@@ -28,6 +28,9 @@ impl AjaxCatalogClient {
         let mut request = self.client.get(url)
             .header(reqwest::header::USER_AGENT, USER_AGENT)
             .header(reqwest::header::REFERER, referer);
+        if let Ok(parsed) = Url::parse(referer) {
+            request = request.header(reqwest::header::ORIGIN, parsed.origin().ascii_serialization());
+        }
         if ajax {
             request = request.header("X-Requested-With", "XMLHttpRequest")
                 .header(reqwest::header::ACCEPT, "application/json, text/javascript, */*; q=0.01");
