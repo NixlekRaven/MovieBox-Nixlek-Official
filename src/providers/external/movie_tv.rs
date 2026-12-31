@@ -1,15 +1,18 @@
-//! Dispatcher for implemented TMDB-backed movie/TV extractors.
+//! TMDB catalog adapter shared by the seven movie/TV source providers.
 use super::{
     ajax_catalog::{hdtoday_client, sflix_client},
     flixhqz::FlixHqzClient,
     hdbox::HdBoxClient,
+    multiembed::MultiEmbedClient,
     tmdb::TmdbClient,
     vidcore::VidCoreClient,
     videasy::VideasyClient,
-    multiembed::MultiEmbedClient,
     ExternalProvider, ResolvedExternalSource,
 };
-use crate::providers::models::{MediaType, ProviderError};
+use crate::providers::{
+    models::{CatalogItem, Episode, MediaDetails, MediaType, ProviderError, ProviderKind, ProviderMediaId, Release, Season},
+    Provider, ProviderCapabilities, ReleaseProvider,
+};
 
 #[derive(Debug, Clone)]
 pub struct MovieTvExtractors {
@@ -30,7 +33,6 @@ impl MovieTvExtractors {
         })?;
         Self::new(key.to_string())
     }
-
     pub fn new(tmdb_api_key: impl Into<String>) -> Result<Self, ProviderError> {
         Ok(Self {
             tmdb: TmdbClient::new(tmdb_api_key)?,
@@ -43,32 +45,98 @@ impl MovieTvExtractors {
             multiembed: MultiEmbedClient::new(),
         })
     }
-
     pub async fn resolve(
-        &self,
-        provider: ExternalProvider,
-        title: &str,
-        year: Option<&str>,
-        media_type: MediaType,
-        season: Option<usize>,
-        episode: Option<usize>,
+        &self, provider: ExternalProvider, title: &str, year: Option<&str>,
+        media_type: MediaType, season: Option<usize>, episode: Option<usize>,
     ) -> Result<Vec<ResolvedExternalSource>, ProviderError> {
         if provider.is_anime() {
-            return Err(ProviderError::Unavailable(
-                "anime providers use their own catalog and episode identifiers".into(),
-            ));
+            return Err(ProviderError::Unavailable("anime providers use their own catalog and episode identifiers".into()));
         }
         let matched = self.tmdb.match_title(title, year, media_type).await?;
         let clean_title = matched.display_title().ok_or(ProviderError::NotFound)?;
         match provider {
             ExternalProvider::Videasy => self.videasy.resolve(matched.id, media_type, season, episode).await,
-            ExternalProvider::MultiEmbed => self.multiembed.resolve(matched.id, media_type, season, episode).await,
             ExternalProvider::HdBox => self.hdbox.resolve(clean_title, media_type, season, episode).await,
-            ExternalProvider::FlixHqz => self.flixhqz.resolve(matched.id).await,
+            ExternalProvider::FlixHqz => self.flixhqz.resolve(matched.id, media_type, season, episode).await,
             ExternalProvider::HdToday => self.hdtoday.resolve(clean_title, media_type, season, episode).await,
             ExternalProvider::SFlix => self.sflix.resolve(clean_title, media_type, season, episode).await,
+            ExternalProvider::MultiEmbed => self.multiembed.resolve(matched.id, media_type, season, episode).await,
             ExternalProvider::VidCore => self.vidcore.resolve(matched.id, media_type, season, episode).await,
-            ExternalProvider::HiAnime | ExternalProvider::Miruro => unreachable!("anime rejected above"),
+            ExternalProvider::HiAnime | ExternalProvider::Miruro => unreachable!("anime provider rejected above"),
         }
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct MovieTvProvider {
+    kind: ProviderKind,
+    extractor: ExternalProvider,
+    tmdb: TmdbClient,
+    sources: MovieTvExtractors,
+}
+impl MovieTvProvider {
+    pub fn new(kind: ProviderKind, extractor: ExternalProvider, api_key: &str) -> Result<Self, ProviderError> {
+        Ok(Self { kind, extractor, tmdb: TmdbClient::new(api_key)?, sources: MovieTvExtractors::new(api_key.to_string())? })
+    }
+    fn parse_id(&self, id: &str) -> Result<u64, ProviderError> {
+        id.trim().parse::<u64>().map_err(|_| ProviderError::NotFound)
+    }
+}
+impl Provider for MovieTvProvider {
+    fn id(&self) -> ProviderKind { self.kind }
+    fn capabilities(&self) -> ProviderCapabilities { ProviderCapabilities::default() }
+    async fn search(&self, query: &str, _page: usize) -> Result<Vec<CatalogItem>, ProviderError> {
+        let mut results = Vec::new();
+        for media_type in [MediaType::Movie, MediaType::Series] {
+            let entries = self.tmdb.search(query, None, media_type).await?;
+            for entry in entries {
+                let Some(title) = entry.display_title() else { continue };
+                let year = entry.release_year().map(str::to_string);
+                let poster_url = entry.poster_path.as_deref().map(|path| format!("https://image.tmdb.org/t/p/w500{path}"));
+                results.push(CatalogItem {
+                    id: ProviderMediaId { provider: self.kind, value: entry.id.to_string() },
+                    title: title.to_string(), media_type, year, poster_url, season_count: None,
+                });
+            }
+        }
+        Ok(results)
+    }
+    async fn details(&self, id: &str) -> Result<MediaDetails, ProviderError> {
+        let tmdb_id = self.parse_id(id)?;
+        // Movie and TV namespaces are separate; try the TV endpoint first, then movie.
+        let (detail, media_type) = match self.tmdb.details(tmdb_id, MediaType::Series).await {
+            Ok(value) => (value, MediaType::Series),
+            Err(_) => (self.tmdb.details(tmdb_id, MediaType::Movie).await?, MediaType::Movie),
+        };
+        let title = detail.display_title().ok_or(ProviderError::NotFound)?.to_string();
+        let seasons = if media_type == MediaType::Series {
+            detail.seasons.iter().filter(|s| s.season_number > 0).map(|s| Season {
+                number: s.season_number,
+                episodes: (1..=s.episode_count.unwrap_or(0)).map(|number| Episode {
+                    season: s.season_number, number, title: None, overview: None,
+                }).collect(),
+            }).collect()
+        } else { Vec::new() };
+        Ok(MediaDetails {
+            id: ProviderMediaId { provider: self.kind, value: id.to_string() },
+            title, media_type, year: detail.year(), description: detail.overview,
+            tagline: None, imdb_rating: None, director: None, stars: None, prints: None,
+            audios: None, poster_url: detail.poster_url(), duration: None,
+            genres: detail.genres.into_iter().map(|g| g.name).collect(), seasons, dubs: Vec::new(),
+        })
+    }
+}
+impl ReleaseProvider for MovieTvProvider {
+    async fn episode_streams(&self, id: &str, season: usize, episode: usize) -> Result<Vec<Release>, ProviderError> {
+        let details = self.details(id).await?;
+        let sources = self.sources.resolve(self.extractor, &details.title, details.year.as_deref(),
+            details.media_type, Some(season), Some(episode)).await?;
+        let mirrors = sources.into_iter().map(ResolvedExternalSource::into_mirror).collect::<Vec<_>>();
+        if mirrors.is_empty() { return Err(ProviderError::NotFound); }
+        Ok(vec![Release {
+            provider: self.kind, filename: format!("{} - S{:02}E{:02}",details.title,season,episode),
+            quality: Some("Auto".into()), codec: None, language: None, size_bytes: None,
+            season: Some(season), episode: Some(episode), mirrors, resource_id: None,
+        }])
     }
 }
