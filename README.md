@@ -30,7 +30,7 @@
 
 > [!IMPORTANT]
 > ## Streaming issue for source 2160p / 4K:
-> 🔻4kHDHub Moviebox-Nixlek server **PATCHED** again. <br>
+> 🔻4KHDHub mirror availability preflight **REJECTING** from server.<br>
 > 🚧 We are trying to fix this issue ASAP.
 >
 > ♻️ Status: Investigate the shared 4K mirror-resolution path.
