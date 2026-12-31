@@ -109,8 +109,15 @@ pub(super) fn provider_glyph(
             crate::providers::models::ProviderKind::BdixDhakaFlix => "◇",
             crate::providers::models::ProviderKind::Addons => "✦",
             crate::providers::models::ProviderKind::Dramachi => "✧",
-            crate::providers::models::ProviderKind::Videasy | crate::providers::models::ProviderKind::HdBox | crate::providers::models::ProviderKind::FlixHqz | crate::providers::models::ProviderKind::HdToday | crate::providers::models::ProviderKind::SFlix | crate::providers::models::ProviderKind::MultiEmbed | crate::providers::models::ProviderKind::VidCore => "▣",
-            crate::providers::models::ProviderKind::HiAnime | crate::providers::models::ProviderKind::Miruro => "✧",
+            crate::providers::models::crate::providers::models::ProviderKind::Videasy => "◍",
+            crate::providers::models::ProviderKind::HdBox => "◉",
+            crate::providers::models::ProviderKind::FlixHqz => "⬡",
+            crate::providers::models::ProviderKind::HdToday => "⬢",
+            crate::providers::models::ProviderKind::SFlix => "◌",
+            crate::providers::models::ProviderKind::MultiEmbed => "▤",
+            crate::providers::models::ProviderKind::VidCore => "▥",
+            crate::providers::models::ProviderKind::HiAnime => "✺",
+            crate::providers::models::ProviderKind::Miruro => "✹",
         }
     }
 }
@@ -4773,6 +4780,15 @@ mod tests {
             ProviderKind::BdixDhakaFlix,
             ProviderKind::Addons,
             ProviderKind::Dramachi,
+            ProviderKind::Videasy,
+            ProviderKind::HdBox,
+            ProviderKind::FlixHqz,
+            ProviderKind::HdToday,
+            ProviderKind::SFlix,
+            ProviderKind::MultiEmbed,
+            ProviderKind::VidCore,
+            ProviderKind::HiAnime,
+            ProviderKind::Miruro,
         ];
         let graphical = providers
             .iter()
