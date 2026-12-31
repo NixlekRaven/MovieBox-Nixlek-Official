@@ -762,10 +762,14 @@ impl App {
                         {
                             let sender_clone = self.action_sender.clone();
                             let max_height = Some(release.resolution_u64()).filter(|&h| h > 0);
+                            let mut download_mirrors = release.mirrors.clone();
+                            for mirror in &mut download_mirrors {
+                                mirror.headers.retain(|(name, _)| !name.eq_ignore_ascii_case("X-MovieBox-Subtitle"));
+                            }
                             sender_clone
                                 .send(Action::StartDownload(
                                     subtitle_url,
-                                    release.mirrors.clone(),
+                                    download_mirrors,
                                     max_height,
                                 ))
                                 .ok();
