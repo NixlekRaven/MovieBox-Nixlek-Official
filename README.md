@@ -95,7 +95,7 @@
 
 </details>
 
-## Servers
+## Providers
 
 MovieBox-Nixlek brings together dedicated streaming sources and community integrations. Each server has its own catalogue or media role, so you can switch sources without leaving the app.
 
