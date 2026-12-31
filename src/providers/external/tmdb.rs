@@ -85,6 +85,13 @@ pub struct TmdbDetails {
     pub number_of_seasons: Option<usize>,
     #[serde(default)]
     pub genres: Vec<TmdbGenre>,
+    #[serde(default)]
+    pub seasons: Vec<TmdbSeason>,
+}
+#[derive(Debug, Clone, Deserialize)]
+pub struct TmdbSeason {
+    pub season_number: usize,
+    pub episode_count: Option<usize>,
 }
 #[derive(Debug, Clone, Deserialize)]
 pub struct TmdbGenre { pub name: String }
