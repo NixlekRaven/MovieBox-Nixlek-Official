@@ -1,6 +1,6 @@
 //! FlixHQz source API resolver.
 use super::{source_from_json, ResolvedExternalSource};
-use crate::providers::models::ProviderError;
+use crate::providers::models::{MediaType, ProviderError};
 use reqwest::Client;
 use serde_json::Value;
 use std::time::Duration;
@@ -26,12 +26,12 @@ impl FlixHqzClient {
         Self { client }
     }
 
-    pub async fn resolve(&self, tmdb_id: u64) -> Result<Vec<ResolvedExternalSource>, ProviderError> {
+    pub async fn resolve(&self, tmdb_id: u64, media_type: MediaType, season: Option<usize>, episode: Option<usize>) -> Result<Vec<ResolvedExternalSource>, ProviderError> {
         if tmdb_id == 0 { return Err(ProviderError::NotFound); }
         let mut last_error = None;
         for base in BASES {
             let response = match self.client
-                .get(format!("{base}/api/movie/{tmdb_id}"))
+                .get(format!("{base}/api/{}/{tmdb_id}", if media_type == MediaType::Movie { "movie" } else { "tv" }))
                 .header(reqwest::header::USER_AGENT, USER_AGENT)
                 .header(reqwest::header::REFERER, format!("{base}/"))
                 .header(reqwest::header::ORIGIN, base)
