@@ -352,7 +352,7 @@ impl App {
                 let is_manifest = crate::player::is_download_manifest_url(&link);
                 log::info!(
                     "download source attempt provider={} index={}/{} label={} host={} endpoint={} manifest={}",
-                    provider,
+                    provider.label(),
                     source_index + 1,
                     source_count,
                     source_label,
@@ -669,7 +669,7 @@ impl App {
                             }
                             log::error!(
                                 "download source failed provider={} label={} host={} reason={}",
-                                provider,
+                                provider.label(),
                                 source_label,
                                 crate::logging::sanitize_url(&link),
                                 error
