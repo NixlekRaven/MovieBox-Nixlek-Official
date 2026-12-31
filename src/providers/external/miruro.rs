@@ -146,7 +146,7 @@ impl MiruroClient {
                                     .is_some_and(|value| value.to_ascii_lowercase().contains("english"))
                             }))
                             .or_else(|| subs.first())
-                    }).and_then(|sub| sub.get("file").and_then(Value::as_str))
+                    }).and_then(|sub| sub.get("file").and_then(Value::as_str).filter(|file| !file.trim().is_empty()))
                         .map(|file| Url::parse(file).map(|url| url.to_string())
                             .or_else(|_| Url::parse(BASE).and_then(|base| base.join(file).map(|url| url.to_string())))
                             .unwrap_or_else(|_| file.to_string()))
