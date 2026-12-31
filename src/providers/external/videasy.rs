@@ -138,7 +138,6 @@ impl VideasyClient {
             if body.starts_with('"') {
                 if let Ok(unquoted) = serde_json::from_str::<String>(&body) { body = unquoted; }
             }
-            if body.starts_with('{') { continue; }
             let decoded = match decrypt_payload(&body, &seed, tmdb_id as u32) {
                 Ok(decoded) => decoded,
                 Err(_) => {
@@ -152,7 +151,10 @@ impl VideasyClient {
                         Ok(body) => body,
                         Err(_) => continue,
                     };
-                    let retry_body = retry_body.trim().trim_matches('"').to_string();
+                    let mut retry_body = retry_body.trim().to_string();
+                    if retry_body.starts_with('"') {
+                        if let Ok(unquoted) = serde_json::from_str::<String>(&retry_body) { retry_body = unquoted; }
+                    }
                     match decrypt_payload(&retry_body, &seed, tmdb_id as u32) {
                         Ok(decoded) => decoded,
                         Err(_) => continue,
