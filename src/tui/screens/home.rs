@@ -74,6 +74,8 @@ pub(super) fn provider_accent(
         crate::providers::models::ProviderKind::BdixDhakaFlix => theme.success,
         crate::providers::models::ProviderKind::Addons => theme.flamingo,
         crate::providers::models::ProviderKind::Dramachi => theme.rosewater,
+        crate::providers::models::ProviderKind::Videasy | crate::providers::models::ProviderKind::HdBox | crate::providers::models::ProviderKind::FlixHqz | crate::providers::models::ProviderKind::HdToday | crate::providers::models::ProviderKind::SFlix | crate::providers::models::ProviderKind::MultiEmbed | crate::providers::models::ProviderKind::VidCore => theme.sapphire,
+        crate::providers::models::ProviderKind::HiAnime | crate::providers::models::ProviderKind::Miruro => theme.rosewater,
     }
 }
 
@@ -89,6 +91,15 @@ pub(super) fn provider_glyph(
             crate::providers::models::ProviderKind::BdixDhakaFlix => "DF",
             crate::providers::models::ProviderKind::Addons => "AD",
             crate::providers::models::ProviderKind::Dramachi => "DR",
+            crate::providers::models::ProviderKind::Videasy => "VY",
+            crate::providers::models::ProviderKind::HdBox => "HB",
+            crate::providers::models::ProviderKind::FlixHqz => "FQ",
+            crate::providers::models::ProviderKind::HdToday => "HT",
+            crate::providers::models::ProviderKind::SFlix => "SF",
+            crate::providers::models::ProviderKind::MultiEmbed => "ME",
+            crate::providers::models::ProviderKind::VidCore => "VC",
+            crate::providers::models::ProviderKind::HiAnime => "HA",
+            crate::providers::models::ProviderKind::Miruro => "MR",
         }
     } else {
         match provider {
@@ -98,6 +109,8 @@ pub(super) fn provider_glyph(
             crate::providers::models::ProviderKind::BdixDhakaFlix => "◇",
             crate::providers::models::ProviderKind::Addons => "✦",
             crate::providers::models::ProviderKind::Dramachi => "✧",
+            crate::providers::models::ProviderKind::Videasy | crate::providers::models::ProviderKind::HdBox | crate::providers::models::ProviderKind::FlixHqz | crate::providers::models::ProviderKind::HdToday | crate::providers::models::ProviderKind::SFlix | crate::providers::models::ProviderKind::MultiEmbed | crate::providers::models::ProviderKind::VidCore => "▣",
+            crate::providers::models::ProviderKind::HiAnime | crate::providers::models::ProviderKind::Miruro => "✧",
         }
     }
 }
