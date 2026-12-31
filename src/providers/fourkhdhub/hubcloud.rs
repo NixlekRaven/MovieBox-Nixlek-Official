@@ -383,6 +383,44 @@ fn unwrap_watch_online_url(raw: &str) -> Option<String> {
 fn extract_script_resolver_urls(html: &str) -> Vec<String> {
     use base64::Engine;
 
+    fn decode_base64(value: &str) -> Option<String> {
+        let value = value.trim();
+        for engine in [
+            &base64::engine::general_purpose::STANDARD,
+            &base64::engine::general_purpose::URL_SAFE,
+            &base64::engine::general_purpose::URL_SAFE_NO_PAD,
+        ] {
+            if let Ok(bytes) = engine.decode(value)
+                && let Ok(decoded) = String::from_utf8(bytes)
+            {
+                return Some(decoded);
+            }
+        }
+        None
+    }
+
+    fn decode_resolver_value(raw: &str) -> Vec<String> {
+        let mut values = vec![raw.trim().trim_matches(['\'', '"']).to_string()];
+        // HubCloud has used r=Base64 and atob(...) assignments.
+        // Decode a bounded number of layers; never evaluate page JavaScript.
+        for _ in 0..3 {
+            let current = values.last().cloned().unwrap_or_default();
+            let payload = current
+                .split_once("r=")
+                .map(|(_, value)| value.trim())
+                .unwrap_or(current.trim());
+            let payload = payload.trim_matches(['\'', '"', ')', ';', ' ']);
+            let Some(decoded) = decode_base64(payload) else {
+                break;
+            };
+            if values.contains(&decoded) {
+                break;
+            }
+            values.push(decoded);
+        }
+        values
+    }
+
     let mut urls = Vec::new();
     let mut add_candidate = |candidate: &str| {
         if let Ok(url) = validate_playback_url(candidate)
@@ -393,58 +431,64 @@ fn extract_script_resolver_urls(html: &str) -> Vec<String> {
         }
     };
 
-    // Current and legacy HubCloud pages use: var url = "r=<base64-url>"
-    // or store the final URL directly in the variable.
-    for declaration in ["var url", "let url", "const url"] {
-        let mut remainder = html;
-        while let Some(offset) = remainder.find(declaration) {
-            let after = &remainder[offset + declaration.len()..];
-            let Some(equal) = after.find('=') else { break };
-            let value = after[equal + 1..].trim_start();
-            let Some(quote) = value.chars().next().filter(|c| *c == '"' || *c == '\'') else {
-                remainder = &after[equal + 1..];
-                continue;
-            };
-            let quoted = &value[quote.len_utf8()..];
-            let Some(end) = quoted.find(quote) else { break };
-            let raw = &quoted[..end];
-            if raw.starts_with("https://") {
-                add_candidate(raw);
-            } else if let Some(encoded) = raw.split_once("r=").map(|(_, value)| value) {
-                if let Ok(decoded) = base64::engine::general_purpose::STANDARD.decode(encoded)
-                    && let Ok(decoded) = String::from_utf8(decoded)
-                {
-                    add_candidate(&decoded);
-                }
-                if let Ok(decoded) =
-                    base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(encoded)
-                    && let Ok(decoded) = String::from_utf8(decoded)
-                {
-                    add_candidate(&decoded);
-                }
-            }
-            remainder = &quoted[end + quote.len_utf8()..];
+    // Extract assignments to url, accepting whitespace variations and quoted
+    // payloads wrapped in either one or two atob calls.
+    let mut search_from = 0;
+    while search_from < html.len() {
+        let Some(relative) = html[search_from..].find("url") else {
+            break;
+        };
+        let name_start = search_from + relative;
+        let before = html[..name_start].chars().next_back();
+        if before.is_some_and(|c| c.is_ascii_alphanumeric() || c == '_' || c == '$') {
+            search_from = name_start + 3;
+            continue;
         }
+        let after_name = &html[name_start + 3..];
+        let trimmed = after_name.trim_start();
+        let Some(after_equal) = trimmed.strip_prefix('=') else {
+            search_from = name_start + 3;
+            continue;
+        };
+        let mut expression = after_equal.trim_start();
+        if let Some(value) = expression.strip_prefix("atob(") {
+            expression = value.trim_start();
+        }
+        let quote = match expression.chars().next() {
+            Some(c @ ('\'' | '"')) => c,
+            _ => {
+                search_from = name_start + 3;
+                continue;
+            }
+        };
+        let quoted = &expression[quote.len_utf8()..];
+        let Some(end_quote) = quoted.find(quote) else {
+            break;
+        };
+        let raw = &quoted[..end_quote];
+        for value in decode_resolver_value(raw) {
+            if value.starts_with("https://") {
+                add_candidate(&value);
+            }
+        }
+        search_from = name_start + 3 + (after_name.len() - expression.len())
+            + end_quote + quote.len_utf8();
     }
 
-    // Some deployments double-encode the resolver URL with atob(atob(...)).
-    let needle = "atob(atob(";
+    // Also accept nested atob expressions even if the variable name differs.
     let mut remainder = html;
-    while let Some(offset) = remainder.find(needle) {
-        let after = &remainder[offset + needle.len()..];
+    while let Some(offset) = remainder.find("atob(atob(") {
+        let after = &remainder[offset + "atob(atob(".len()..];
         let Some(quote) = after.chars().next().filter(|c| *c == '"' || *c == '\'') else {
             remainder = after;
             continue;
         };
         let quoted = &after[quote.len_utf8()..];
         let Some(end) = quoted.find(quote) else { break };
-        let encoded = &quoted[..end];
-        if let Ok(first) = base64::engine::general_purpose::STANDARD.decode(encoded)
-            && let Ok(first) = String::from_utf8(first)
-            && let Ok(second) = base64::engine::general_purpose::STANDARD.decode(first)
-            && let Ok(decoded) = String::from_utf8(second)
-        {
-            add_candidate(&decoded);
+        for value in decode_resolver_value(&quoted[..end]) {
+            if value.starts_with("https://") {
+                add_candidate(&value);
+            }
         }
         remainder = &quoted[end + quote.len_utf8()..];
     }
