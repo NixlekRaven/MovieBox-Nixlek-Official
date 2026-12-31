@@ -53,7 +53,6 @@ impl VidCoreClient {
         let mut last_error = None;
 
         for base in BASES {
-            let mut collected_from_base = false;
             for round in 0..4 {
                 let mut request = self
                     .client
@@ -100,7 +99,6 @@ impl VidCoreClient {
                 if groups.is_empty() {
                     break;
                 }
-                collected_from_base = true;
 
                 for group in groups {
                     let label = group
@@ -190,7 +188,7 @@ impl VidCoreClient {
                     break;
                 }
             }
-            if collected_from_base {
+            if !output.is_empty() {
                 break;
             }
         }
