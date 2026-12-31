@@ -36,7 +36,7 @@
 </div>
 
 > [!IMPORTANT]
-> ## Streaming issue for source 2160p / 4K:
+> ## Notice Board:
 > 🚧 4k Streaming ALT is coming soon.
 >
 > ♻️ Status: Investigate the shared 4K mirror-resolution path for other websites.
