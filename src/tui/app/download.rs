@@ -751,6 +751,10 @@ impl App {
                             || release.provider == ProviderKind::Dramachi
                             || release.provider == ProviderKind::BdixCircleFtp
                             || release.provider == ProviderKind::BdixDhakaFlix
+                            || matches!(release.provider,
+                                ProviderKind::Videasy | ProviderKind::HdBox | ProviderKind::FlixHqz |
+                                ProviderKind::HdToday | ProviderKind::SFlix | ProviderKind::MultiEmbed |
+                                ProviderKind::VidCore | ProviderKind::HiAnime | ProviderKind::Miruro)
                         {
                             let sender_clone = self.action_sender.clone();
                             let max_height = Some(release.resolution_u64()).filter(|&h| h > 0);
