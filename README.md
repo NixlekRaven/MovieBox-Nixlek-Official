@@ -9,6 +9,7 @@
 [![Windows](https://img.shields.io/badge/platform-Windows%2010%2F11-0078D4?logo=windows)](#requirements)
 [![macOS](https://img.shields.io/badge/platform-macOS-000000?logo=apple)](#requirements)
 [![Android](https://img.shields.io/badge/platform-Android-3DDC84?logo=android&logoColor=white)](#android-termux-support-temporarily-paused)
+[![iOS](https://img.shields.io/badge/platform-iOS%20%28coming%20soon%29-555555?logo=apple&logoColor=white)](#ios-app-coming-soon)
 [![Language](https://img.shields.io/badge/language-Rust-orange?logo=rust)](https://www.rust-lang.org/)
 [![Rust Version](https://img.shields.io/badge/Rust-1.90.0-orange?logo=rust)](https://www.rust-lang.org/)
 [![Ratatui](https://img.shields.io/badge/framework-Ratatui-7E57C2?logo=rust)](https://ratatui.rs/)
@@ -24,6 +25,7 @@
 </div>
 
 > [!NOTE]
+<a id="ios-app-coming-soon"></a>
 > ## 📌 Native App's coming on:
 > 📺 **Google TV and Android TV** Support. <br>
 > 📱 **Android Phones and Tablets** Support. <br>
