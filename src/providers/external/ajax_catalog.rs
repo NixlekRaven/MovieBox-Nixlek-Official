@@ -133,10 +133,20 @@ impl AjaxCatalogClient {
                     Err(_) => continue,
                 };
                 let Some(url) = source_data.get("link").and_then(Value::as_str) else { continue };
+                let quality = source_data.get("quality").or_else(|| source_data.get("label"))
+                    .or_else(|| source_data.get("name")).and_then(Value::as_str)
+                    .unwrap_or("Auto");
+                let source_type = source_data.get("type").or_else(|| source_data.get("mimeType"))
+                    .and_then(Value::as_str).unwrap_or("");
+                let mime = if url.to_ascii_lowercase().contains(".mp4") || source_type.to_ascii_lowercase().contains("mp4") {
+                    "video/mp4"
+                } else {
+                    "application/vnd.apple.mpegurl"
+                };
                 let mut normalized = serde_json::json!({
                     "url": url,
-                    "label": format!("{} mirror", self.label),
-                    "type": if url.to_ascii_lowercase().contains(".mp4") { "video/mp4" } else { "application/vnd.apple.mpegurl" }
+                    "label": format!("{} · {}", self.label, quality),
+                    "type": mime
                 });
                 if let Some(headers) = source_data.get("headers") { normalized["headers"] = headers.clone(); }
                 if let Ok(source) = source_from_json(&normalized, self.label, &inherited) {
