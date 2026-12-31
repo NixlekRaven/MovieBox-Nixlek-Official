@@ -272,8 +272,9 @@ fn extract_balanced_json(html: &str, open_index: usize) -> Option<String> {
 }
 
 fn extract_direct_m3u8s(html: &str) -> Vec<String> {
+    let normalized = html.replace("\\/", "/").replace("&amp;", "&");
     let mut urls = Vec::new();
-    let mut rest = html;
+    let mut rest = normalized.as_str();
     while let Some(index) = rest.find("https://") {
         rest = &rest[index..];
         let end = rest.find(|character: char| character == '"' || character == '\\'' || character.is_whitespace())
