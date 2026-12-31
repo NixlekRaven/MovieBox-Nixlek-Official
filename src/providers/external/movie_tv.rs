@@ -169,8 +169,8 @@ impl ReleaseProvider for MovieTvProvider {
 
 fn source_quality(label: &str) -> Option<String> {
     let lower = label.to_ascii_lowercase();
-    for quality in ["2160p", "1440p", "1080p", "720p", "576p", "480p", "360p"] {
-        if lower.contains(quality) { return Some(quality.to_string()); }
+    for (digits, quality) in [("2160", "2160p"), ("1440", "1440p"), ("1080", "1080p"), ("720", "720p"), ("576", "576p"), ("480", "480p"), ("360", "360p")] {
+        if lower.contains(quality) || lower.contains(digits) { return Some(quality.to_string()); }
     }
     None
 }
