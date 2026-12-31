@@ -288,6 +288,32 @@ fn extract_direct_m3u8s(html: &str) -> Vec<String> {
     urls
 }
 
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn resolves_xps_server_to_the_xpass_player() {
+        let movie = resolve_player_url(
+            "https://streamsrcs.2embed.cc/xps?imdb=tt123&tmdb=123",
+            MediaType::Movie, None, None, 123,
+        ).unwrap();
+        assert_eq!(movie, "https://play.xpass.top/e/movie/tt123?autostart=true");
+        let tv = resolve_player_url(
+            "https://streamsrcs.2embed.cc/xps?tmdb=456&s=2&e=7",
+            MediaType::Series, Some(1), Some(1), 456,
+        ).unwrap();
+        assert_eq!(tv, "https://play.xpass.top/e/tv/456/2/7?autostart=true");
+    }
+
+    #[test]
+    fn extracts_balanced_playlist_json() {
+        let html = r#"var data={"playlist":"/mdata/123/playlist.json","other":{"ok":true}};"#;
+        let value = extract_json_assignment(html, "var data=", '{').unwrap();
+        assert_eq!(value["playlist"], "/mdata/123/playlist.json");
+    }
+}
+
 fn extract_quoted_assignment(html: &str, key: &str) -> Option<String> {
     let start = html.find(key)? + key.len();
     let rest = html[start..].trim_start();
