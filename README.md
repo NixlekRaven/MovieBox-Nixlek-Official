@@ -6,17 +6,27 @@
 
 **A cross-platform terminal app to discover, stream, and download movies, TV shows, anime, and live TV.**
 
-[![Windows](https://img.shields.io/badge/platform-Windows%2010%2F11-0078D4?logo=windows)](#requirements)
+[![Windows](https://img.shields.io/badge/platform-Windows%2010%2F11-0078D4?logo=windows&logoColor=white)](#requirements)
 [![macOS](https://img.shields.io/badge/platform-macOS-000000?logo=apple)](#requirements)
 [![iOS](https://img.shields.io/badge/platform-iOS-555555?logo=apple&logoColor=white)](#requirements)
 [![Android](https://img.shields.io/badge/platform-Android-3DDC84?logo=android&logoColor=white)](#requirements)
 [![Google%20TV](https://img.shields.io/badge/platform-Google%20TV-4285F4?logo=google-tv&logoColor=white)](#requirements)
+
+**Release & Downloads**
+
+[![Latest Release](https://img.shields.io/github/v/release/NixlekRaven/MovieBox-Nixlek-Official?display_name=tag&label=latest%20version&color=FF7A00)](https://github.com/NixlekRaven/MovieBox-Nixlek-Official/releases/latest)
+![Downloads](https://img.shields.io/badge/downloads-480-2E8B57?logo=github&logoColor=white)
+
+**Language & Frameworks**
+
 [![Language](https://img.shields.io/badge/language-Rust-orange?logo=rust)](https://www.rust-lang.org/)
 [![Rust Version](https://img.shields.io/badge/Rust-1.90.0-orange?logo=rust)](https://www.rust-lang.org/)
 [![Ratatui](https://img.shields.io/badge/framework-Ratatui-7E57C2?logo=rust)](https://ratatui.rs/)
 [![Tokio](https://img.shields.io/badge/async-Tokio-000000?logo=rust)](https://tokio.rs/)
 [![Crossterm](https://img.shields.io/badge/terminal-Crossterm-2E8B57?logo=rust)](https://github.com/crossterm-rs/crossterm)
-[![Latest Release](https://img.shields.io/github/v/release/NixlekRaven/MovieBox-Nixlek-Official?display_name=tag&label=latest%20release&color=FF7A00)](https://github.com/NixlekRaven/MovieBox-Nixlek-Official/releases/latest)
+
+**Other**
+
 [![License](https://img.shields.io/badge/license-Proprietary-red.svg)](#license)
 
 [![Project Views](https://komarev.com/ghpvc/?username=NixlekRaven-MovieBox-Nixlek-Official&label=PROJECT+VIEWS&color=FF7A00&style=for-the-badge&base=2256&abbreviated=false&v=2)](https://komarev.com/ghpvc/?username=NixlekRaven-MovieBox-Nixlek-Official&label=PROJECT+VIEWS&color=FF7A00&style=for-the-badge&base=2256&abbreviated=false&v=2)
