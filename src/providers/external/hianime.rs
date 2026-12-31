@@ -73,9 +73,16 @@ impl HiAnimeClient {
         let html = self.fragment(&format!("{BASE}/api/theme/episode/servers?episodeId={}", row.id), &watch_url).await?;
         let doc = Html::parse_fragment(&html);
         let selector = Selector::parse(".server-item").expect("static selector");
+        let mut servers = doc.select(&selector)
+            .filter(|server| server.value().attr("data-server-name").unwrap_or("").eq_ignore_ascii_case("ZokoAnime"))
+            .collect::<Vec<_>>();
+        if let Some(preferred) = servers.iter().position(|server| {
+            server.value().attr("data-type").unwrap_or("").eq_ignore_ascii_case("sub")
+        }) {
+            servers.rotate_left(preferred);
+        }
         let mut mirrors = Vec::new();
-        for server in doc.select(&selector) {
-            if !server.value().attr("data-server-name").unwrap_or("").eq_ignore_ascii_case("ZokoAnime") { continue; }
+        for server in servers {
             let Some(hash) = server.value().attr("data-hash") else { continue };
             let Ok(embed_bytes) = STANDARD.decode(hash) else { continue };
             let Ok(embed_url) = String::from_utf8(embed_bytes) else { continue };
