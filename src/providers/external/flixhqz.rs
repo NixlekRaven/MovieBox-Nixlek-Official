@@ -30,9 +30,17 @@ impl FlixHqzClient {
         if tmdb_id == 0 { return Err(ProviderError::NotFound); }
         let mut last_error = None;
         for base in BASES {
+            let mut params = vec![
+                ("id".to_string(), tmdb_id.to_string()),
+                ("type".to_string(), if media_type == MediaType::Movie { "movie".to_string() } else { "tv".to_string() }),
+            ];
+            if media_type == MediaType::Series {
+                if let Some(season) = season { params.push(("season".into(), season.to_string())); }
+                if let Some(episode) = episode { params.push(("episode".into(), episode.to_string())); }
+            }
             let response = match self.client
                 .get(format!("{base}/api/movie/{tmdb_id}"))
-                .query(&[("id", tmdb_id.to_string()), ("type", if media_type == MediaType::Movie { "movie".to_string() } else { "tv".to_string() })])
+                .query(&params)
                 .header(reqwest::header::USER_AGENT, USER_AGENT)
                 .header(reqwest::header::REFERER, format!("{base}/"))
                 .header(reqwest::header::ORIGIN, base)
