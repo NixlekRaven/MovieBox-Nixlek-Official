@@ -54,14 +54,22 @@ impl MovieTvExtractors {
         }
         let matched = self.tmdb.match_title(title, year, media_type).await?;
         let clean_title = matched.display_title().ok_or(ProviderError::NotFound)?;
+        self.resolve_by_id(provider, matched.id, clean_title, media_type, season, episode).await
+    }
+
+    pub async fn resolve_by_id(
+        &self, provider: ExternalProvider, tmdb_id: u64, clean_title: &str,
+        media_type: MediaType, season: Option<usize>, episode: Option<usize>,
+    ) -> Result<Vec<ResolvedExternalSource>, ProviderError> {
+        if provider.is_anime() { return Err(ProviderError::Unavailable("anime providers use their own catalog and episode identifiers".into())); }
         match provider {
-            ExternalProvider::Videasy => self.videasy.resolve(matched.id, media_type, season, episode).await,
+            ExternalProvider::Videasy => self.videasy.resolve(tmdb_id, media_type, season, episode).await,
             ExternalProvider::HdBox => self.hdbox.resolve(clean_title, media_type, season, episode).await,
-            ExternalProvider::FlixHqz => self.flixhqz.resolve(matched.id, media_type, season, episode).await,
+            ExternalProvider::FlixHqz => self.flixhqz.resolve(tmdb_id, media_type, season, episode).await,
             ExternalProvider::HdToday => self.hdtoday.resolve(clean_title, media_type, season, episode).await,
             ExternalProvider::SFlix => self.sflix.resolve(clean_title, media_type, season, episode).await,
-            ExternalProvider::MultiEmbed => self.multiembed.resolve(matched.id, media_type, season, episode).await,
-            ExternalProvider::VidCore => self.vidcore.resolve(matched.id, media_type, season, episode).await,
+            ExternalProvider::MultiEmbed => self.multiembed.resolve(tmdb_id, media_type, season, episode).await,
+            ExternalProvider::VidCore => self.vidcore.resolve(tmdb_id, media_type, season, episode).await,
             ExternalProvider::HiAnime | ExternalProvider::Miruro => unreachable!("anime provider rejected above"),
         }
     }
@@ -127,7 +135,8 @@ impl Provider for MovieTvProvider {
 impl ReleaseProvider for MovieTvProvider {
     async fn episode_streams(&self, id: &str, season: usize, episode: usize) -> Result<Vec<Release>, ProviderError> {
         let details = self.details(id).await?;
-        let sources = self.sources.resolve(self.extractor, &details.title, details.year.as_deref(),
+        let (tmdb_id, _) = self.parse_id(id)?;
+        let sources = self.sources.resolve_by_id(self.extractor, tmdb_id, &details.title,
             details.media_type, Some(season), Some(episode)).await?;
         let mirrors = sources.into_iter().map(ResolvedExternalSource::into_mirror).collect::<Vec<_>>();
         if mirrors.is_empty() { return Err(ProviderError::NotFound); }
