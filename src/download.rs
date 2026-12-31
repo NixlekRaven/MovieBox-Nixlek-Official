@@ -405,7 +405,8 @@ where
                             DownloadError::InvalidRange(_)
                                 | DownloadError::Http(_)
                                 | DownloadError::Network(_)
-                        ) => {
+                        ) =>
+                    {
                         log::warn!(
                             "segmented download failed; retrying sequentially host={} total_bytes={} segments={} reason={}",
                             crate::logging::sanitize_url(url),
