@@ -772,10 +772,6 @@ impl FourKHdHubClient {
                         crate::logging::sanitize_url(base.as_str()),
                         request_started.elapsed().as_millis()
                     );
-                    log::warn!(
-                        "4KHDHub host {} failed ({error}): trying next configured host",
-                        crate::logging::sanitize_url(base.as_str())
-                    );
                     if i == 0
                         && let Ok(mut guard) = self.canonical_base.write()
                     {
