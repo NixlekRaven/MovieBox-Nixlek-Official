@@ -209,6 +209,7 @@ mod tests {
             release_date: Some("2024-08-07".into()),
             first_air_date: None,
             media_type: Some("movie".into()),
+            poster_path: None,
         }
     }
 
