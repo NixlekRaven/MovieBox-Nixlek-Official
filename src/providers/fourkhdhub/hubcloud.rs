@@ -566,6 +566,59 @@ fn extract_script_resolver_urls(html: &str) -> Vec<String> {
         remainder = &quoted[end + quote.len_utf8()..];
     }
 
+
+    // Some HubCloud deployments assign the encoded resolver payload to a
+    // variable other than "url" (or wrap it in helper functions). Scan quoted
+    // script literals as data, decode bounded Base64 layers, and extract only
+    // HTTPS URLs that pass the same strict host/URL validation as other paths.
+    let mut cursor = 0;
+    while cursor < html.len() {
+        let Some(relative_quote) = html[cursor..].find(['\\'', '"']) else {
+            break;
+        };
+        let quote_start = cursor + relative_quote;
+        let quote = html[quote_start..].chars().next().unwrap();
+        let literal_start = quote_start + quote.len_utf8();
+        let Some(relative_end) = html[literal_start..].find(quote) else {
+            break;
+        };
+        let literal_end = literal_start + relative_end;
+        let literal = &html[literal_start..literal_end];
+        cursor = literal_end + quote.len_utf8();
+
+        if literal.len() < 24
+            || !literal
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'+' | b'/' | b'=' | b'-' | b'_'))
+        {
+            continue;
+        }
+
+        let mut encoded = literal.to_string();
+        for _ in 0..3 {
+            let Some(decoded) = decode_base64(&encoded) else {
+                break;
+            };
+            let mut search = decoded.as_str();
+            while let Some(offset) = search.find("https://") {
+                let tail = &search[offset..];
+                let end = tail
+                    .find(|character: char| {
+                        character.is_whitespace()
+                            || matches!(character, '\\'' | '"' | '<' | '>' | ')' | '(' | ';' | ',')
+                    })
+                    .unwrap_or(tail.len());
+                let candidate = tail[..end].trim_end_matches(['.', ']', '}']);
+                add_candidate(candidate);
+                search = &tail[end.max("https://".len())..];
+            }
+            if decoded == encoded {
+                break;
+            }
+            encoded = decoded;
+        }
+    }
+
     urls
 }
 
@@ -946,6 +999,21 @@ mod tests {
         let spaced_r_html = format!(r#"<script>let url = "r={encoded}";</script>"#);
         assert_eq!(
             extract_script_resolver_urls(&spaced_r_html),
+            vec![target.to_string()]
+        );
+    }
+
+    #[test]
+    fn extracts_encoded_hubcloud_targets_without_url_variable_name() {
+        use base64::Engine;
+
+        let target = "https://hubcloud.cx/vcloud.php?id=encoded123";
+        let encoded = base64::engine::general_purpose::STANDARD.encode(target);
+        let html = format!(
+            r#"<script>const resolverPayload = atob('{encoded}');</script>"#
+        );
+        assert_eq!(
+            extract_script_resolver_urls(&html),
             vec![target.to_string()]
         );
     }
