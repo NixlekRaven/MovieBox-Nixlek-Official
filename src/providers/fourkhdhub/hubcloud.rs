@@ -471,8 +471,8 @@ fn extract_script_resolver_urls(html: &str) -> Vec<String> {
                 add_candidate(&value);
             }
         }
-        search_from = name_start + 3 + (after_name.len() - expression.len())
-            + end_quote + quote.len_utf8();
+        search_from =
+            name_start + 3 + (after_name.len() - expression.len()) + end_quote + quote.len_utf8();
     }
 
     // Also accept nested atob expressions even if the variable name differs.
