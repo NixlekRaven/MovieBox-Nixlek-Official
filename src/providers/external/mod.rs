@@ -1,5 +1,7 @@
 //! Shared primitives for third-party streaming providers.
 //!
+pub mod tmdb;
+
 //! Provider-specific clients live in this module's submodules. This layer keeps
 //! source URLs and request headers together so playback and downloads use the
 //! same authenticated request context.
