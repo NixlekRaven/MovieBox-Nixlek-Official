@@ -50,7 +50,7 @@ impl AjaxCatalogClient {
         &self,
         clean_title: &str,
         media_type: MediaType,
-        _season: Option<usize>,
+        season: Option<usize>,
         episode: Option<usize>,
     ) -> Result<Vec<ResolvedExternalSource>, ProviderError> {
         let title_slug = clean_title.to_ascii_lowercase()
@@ -101,7 +101,11 @@ impl AjaxCatalogClient {
                 let number_selector = Selector::parse("[data-number]").expect("static selector");
                 episode_doc.select(&number_selector).find_map(|node| {
                     let number = node.value().attr("data-number")?.parse::<usize>().ok()?;
-                    if number == wanted { node.value().attr("data-id").map(str::to_string) } else { None }
+                    let listed_season = node.value().attr("data-season").and_then(|value| value.parse::<usize>().ok());
+                    let season_matches = listed_season.is_none_or(|listed| listed == season.unwrap_or(1));
+                    if number == wanted && season_matches {
+                        node.value().attr("data-id").map(str::to_string)
+                    } else { None }
                 })
             } else {
                 episode_doc.select(&episode_selector).find_map(|node| node.value().attr("data-id").map(str::to_string))
