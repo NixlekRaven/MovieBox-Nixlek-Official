@@ -99,10 +99,14 @@ pub struct ResolvedExternalSource {
 impl ResolvedExternalSource {
     pub fn into_mirror(self) -> SourceMirror {
         let direct_file = is_direct_media_url(&self.url, self.mime_type.as_deref());
+        let mut headers = self.headers;
+        if let Some((_, subtitle_url)) = self.subtitles.first() {
+            headers.push(("X-MovieBox-Subtitle".into(), subtitle_url.clone()));
+        }
         SourceMirror {
             label: self.label,
             resolver_url: self.url,
-            headers: normalize_headers(self.headers),
+            headers: normalize_headers(headers),
             direct_file,
         }
     }
