@@ -88,24 +88,76 @@ impl MiruroClient {
         if out.is_empty() { return Err(ProviderError::NotFound); }
         Ok(out)
     }
+    async fn probe_stream(&self, url: &str, headers: &[(String,String)], direct_file: bool) -> bool {
+        let mut request = self.client.get(url)
+            .header(reqwest::header::USER_AGENT, UA)
+            .header(reqwest::header::RANGE, "bytes=0-2047");
+        for (name,value) in headers {
+            if name.eq_ignore_ascii_case("X-MovieBox-Subtitle") { continue; }
+            request = request.header(name, value);
+        }
+        let response = match tokio::time::timeout(Duration::from_secs(6), request.send()).await {
+            Ok(Ok(response)) if response.status().is_success() || response.status().as_u16() == 206 => response,
+            _ => return false,
+        };
+        if direct_file {
+            return true;
+        }
+        let content_type = response.headers().get(reqwest::header::CONTENT_TYPE)
+            .and_then(|value| value.to_str().ok()).unwrap_or("").to_ascii_lowercase();
+        if content_type.contains("mpegurl") { return true; }
+        match tokio::time::timeout(Duration::from_secs(4), response.bytes()).await {
+            Ok(Ok(bytes)) => bytes.starts_with(b"#EXTM3U"),
+            _ => false,
+        }
+    }
+
     async fn resolve_episode(&self, id: &str, slug: &str, episode: usize) -> Result<Vec<SourceMirror>, ProviderError> {
         let page = self.watch(id,slug,&episode.to_string()).await?;
-        let tracks = page.pointer("/sourcesData/tracks").and_then(Value::as_array).ok_or(ProviderError::NotFound)?;
+        let sources_data = page.get("sourcesData").ok_or(ProviderError::NotFound)?;
+        let tracks = sources_data.get("tracks").and_then(Value::as_array).ok_or(ProviderError::NotFound)?;
+        let provider_order = sources_data.get("providerOrder").and_then(Value::as_array)
+            .map(|items| items.iter().filter_map(Value::as_str).enumerate()
+                .map(|(index,name)| (name.to_string(),index)).collect::<HashMap<_,_>>())
+            .unwrap_or_default();
+        let mut ordered_tracks = tracks.iter().collect::<Vec<_>>();
+        ordered_tracks.sort_by_key(|track| match track.get("track").and_then(Value::as_str).unwrap_or("") {
+            "ssub" => 0,
+            "sub" => 1,
+            "dub" => 2,
+            _ => 3,
+        });
         let mut mirrors = Vec::new();
-        for track in tracks {
+        let mut seen = std::collections::HashSet::new();
+        for track in ordered_tracks {
             let track_name = track.get("track").and_then(Value::as_str).unwrap_or("sub");
-            let providers = track.get("providers").and_then(Value::as_array).cloned().unwrap_or_default();
+            let mut providers = track.get("providers").and_then(Value::as_array).cloned().unwrap_or_default();
+            providers.sort_by_key(|provider| {
+                provider.get("provider").and_then(Value::as_str)
+                    .and_then(|name| provider_order.get(name).copied()).unwrap_or(usize::MAX)
+            });
             for provider in providers {
                 let provider_name = provider.get("provider").and_then(Value::as_str).unwrap_or("Mirror");
+                let subtitle_url = if track_name == "ssub" {
+                    provider.get("subtitles").and_then(Value::as_array).and_then(|subs| {
+                        subs.iter().find(|sub| sub.get("default").and_then(Value::as_bool) == Some(true))
+                            .or_else(|| subs.iter().find(|sub| {
+                                sub.get("language").or_else(|| sub.get("label")).and_then(Value::as_str)
+                                    .is_some_and(|value| value.to_ascii_lowercase().contains("english"))
+                            }))
+                            .or_else(|| subs.first())
+                    }).and_then(|sub| sub.get("file").and_then(Value::as_str))
+                        .map(|file| Url::parse(file).map(|url| url.to_string())
+                            .or_else(|_| Url::parse(BASE).and_then(|base| base.join(file).map(|url| url.to_string())))
+                            .unwrap_or_else(|_| file.to_string()))
+                } else { None };
                 let servers = provider.get("servers").and_then(Value::as_array).cloned().unwrap_or_default();
                 for server in servers {
                     let headers_obj = server.get("headers").and_then(Value::as_object);
                     let mut headers = vec![("User-Agent".into(),UA.into())];
                     if let Some(object) = headers_obj {
                         for (name,value) in object {
-                            if let Some(value) = value.as_str() {
-                                headers.push((name.clone(),value.to_string()));
-                            }
+                            if let Some(value) = value.as_str() { headers.push((name.clone(),value.to_string())); }
                         }
                     }
                     if !headers.iter().any(|(name,_)| name.eq_ignore_ascii_case("Referer")) {
@@ -114,23 +166,31 @@ impl MiruroClient {
                     if !headers.iter().any(|(name,_)| name.eq_ignore_ascii_case("Origin")) {
                         headers.push(("Origin".into(),BASE.into()));
                     }
+                    if let Some(subtitle_url) = &subtitle_url {
+                        headers.push(("X-MovieBox-Subtitle".into(),subtitle_url.clone()));
+                    }
+                    let server_name = server.get("server").and_then(Value::as_str).unwrap_or("Mirror");
                     let streams = server.get("streams").and_then(Value::as_array).cloned().unwrap_or_default();
                     for stream in streams {
                         let Some(url) = stream.get("url").and_then(Value::as_str) else { continue };
                         if !url.starts_with("http://") && !url.starts_with("https://") { continue; }
+                        if !seen.insert(url.to_string()) { continue; }
                         let format = stream.get("format").and_then(Value::as_str).unwrap_or("hls");
                         let direct_file = format.eq_ignore_ascii_case("mp4") || url.split('?').next().unwrap_or(url).ends_with(".mp4");
+                        if !self.probe_stream(url,&headers,direct_file).await { continue; }
                         mirrors.push(SourceMirror {
-                            label: format!("Miruro · {} · {}",provider_name,track_name),
+                            label: format!("Miruro · {} · {} · {}",provider_name,server_name,track_name),
                             resolver_url: url.to_string(), headers: headers.clone(), direct_file,
                         });
+                        if mirrors.len() >= 8 { return Ok(mirrors); }
                     }
                 }
             }
         }
-        if mirrors.is_empty() { return Err(ProviderError::NotFound); }
+        if mirrors.is_empty() { return Err(ProviderError::Unavailable("Miruro did not return a working HLS or MP4 mirror for this episode".into())); }
         Ok(mirrors)
     }
+
 }
 
 impl Provider for MiruroClient {
