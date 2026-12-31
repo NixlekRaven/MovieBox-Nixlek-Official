@@ -36,74 +36,19 @@ pub async fn resolve(
     let resolver_response = client.get(&resolver_url).send().await?.error_for_status()?;
     let resolver_referer = resolver_response.url().to_string();
     let resolver_html = resolver_response.text().await?;
-    let mut candidates = {
+    // Extract all data from the resolver DOM before awaiting any nested-page
+    // requests. scraper::Html is not Send and must not cross an await point.
+    let (script_urls, mut candidates) = {
         let resolver = Html::parse_document(&resolver_html);
-
         let mut candidates = extract_script_pixeldrain_urls(&resolver_html)
             .into_iter()
-            .map(|url| {
-                (
-                    score(&url, "PixelDrain", intent),
-                    url,
-                    "PixelDrain".to_string(),
-                )
-            })
+            .map(|url| (
+                score(&url, "PixelDrain", intent),
+                url,
+                "PixelDrain".to_string(),
+            ))
             .collect::<Vec<_>>();
-        // HubCloud also embeds its primary file-host URL in a JavaScript
-        // variable (sometimes base64-encoded after "r="). Anchor-only
-        // extraction misses this FSL/R2 candidate on newer resolver pages.
-        for url in extract_script_resolver_urls(&resolver_html) {
-            if is_hubcloud_intermediate_url(&url) {
-                // HubCloud's script URL is often an intermediate vcloud.php page,
-                // not the media object itself. Fetch that page and inspect its
-                // actual mirror buttons (FSL Server, S3 Server, FSLv2, etc.).
-                // This mirrors the public HubCloud extraction flow without
-                // executing JavaScript or bypassing browser challenges.
-                if let Ok(response) = client
-                    .get(&url)
-                    .header(reqwest::header::REFERER, &resolver_referer)
-                    .send()
-                    .await
-                    && let Ok(response) = response.error_for_status()
-                {
-                    let nested_referer = response.url().to_string();
-                    if let Ok(nested_html) = response.text().await {
-                        let nested_document = Html::parse_document(&nested_html);
-                        for node in nested_document.select(&SEL_LINKS) {
-                            let Some(raw_href) = node.value().attr("href") else {
-                                continue;
-                            };
-                            let Ok(absolute) = Url::parse(raw_href)
-                                .or_else(|_| Url::parse(&nested_referer)?.join(raw_href))
-                            else {
-                                continue;
-                            };
-                            let label = node.text().collect::<String>();
-                            let Ok(candidate_url) = validate_playback_url(absolute.as_str()) else {
-                                continue;
-                            };
-                            if is_resolver_mirror_candidate(&candidate_url, &label)
-                                && !candidates
-                                    .iter()
-                                    .any(|(_, existing, _)| existing == &candidate_url)
-                            {
-                                candidates.push((
-                                    score(&candidate_url, &label, intent),
-                                    candidate_url,
-                                    clean_label(&label),
-                                ));
-                            }
-                        }
-                    }
-                }
-            } else if !candidates.iter().any(|(_, existing, _)| existing == &url) {
-                candidates.push((
-                    score(&url, "Script resolver", intent),
-                    url,
-                    "Script resolver".into(),
-                ));
-            }
-        }
+        let script_urls = extract_script_resolver_urls(&resolver_html);
         candidates.extend(
             resolver
                 .select(&SEL_LINKS)
@@ -128,8 +73,62 @@ pub async fn resolve(
                 })
                 .collect::<Vec<_>>(),
         );
-        candidates
+        (script_urls, candidates)
     };
+
+    // HubCloud script targets can be intermediate vcloud.php/testzip.php
+    // pages. Fetch them only after the resolver DOM has been dropped.
+    for url in script_urls {
+        if is_hubcloud_intermediate_url(&url) {
+            if let Ok(response) = client
+                .get(&url)
+                .header(reqwest::header::REFERER, &resolver_referer)
+                .send()
+                .await
+                && let Ok(response) = response.error_for_status()
+            {
+                let nested_referer = response.url().to_string();
+                if let Ok(nested_html) = response.text().await {
+                    let nested_links = {
+                        let nested_document = Html::parse_document(&nested_html);
+                        nested_document
+                            .select(&SEL_LINKS)
+                            .filter_map(|node| {
+                                let href = node.value().attr("href")?;
+                                let label = node.text().collect::<String>();
+                                Some((href.to_string(), label))
+                            })
+                            .collect::<Vec<_>>()
+                    };
+                    for (raw_href, label) in nested_links {
+                        let Ok(absolute) = Url::parse(&raw_href)
+                            .or_else(|_| Url::parse(&nested_referer)?.join(&raw_href))
+                        else {
+                            continue;
+                        };
+                        let Ok(candidate_url) = validate_playback_url(absolute.as_str()) else {
+                            continue;
+                        };
+                        if is_resolver_mirror_candidate(&candidate_url, &label)
+                            && !candidates.iter().any(|(_, existing, _)| existing == &candidate_url)
+                        {
+                            candidates.push((
+                                score(&candidate_url, &label, intent),
+                                candidate_url,
+                                clean_label(&label),
+                            ));
+                        }
+                    }
+                }
+            }
+        } else if !candidates.iter().any(|(_, existing, _)| existing == &url) {
+            candidates.push((
+                score(&url, "Script resolver", intent),
+                url,
+                "Script resolver".into(),
+            ));
+        }
+    }
 
     candidates.sort_by_key(|candidate| candidate.0);
     for (_, candidate_url, label) in &candidates {
