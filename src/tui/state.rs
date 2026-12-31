@@ -317,6 +317,7 @@ pub struct AppState {
     pub vidcore_enabled: bool,
     pub hianime_enabled: bool,
     pub miruro_enabled: bool,
+    pub tmdb_api_key: Option<String>,
     pub bdix_probed: bool,
     pub streaming_enabled: bool,
 
@@ -510,6 +511,7 @@ impl Default for AppState {
             vidcore_enabled: false,
             hianime_enabled: false,
             miruro_enabled: false,
+            tmdb_api_key: None,
             bdix_probed: false,
             streaming_enabled: true,
             is_tv_mode: false,
