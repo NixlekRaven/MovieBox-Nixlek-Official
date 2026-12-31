@@ -357,7 +357,11 @@ impl App {
                     source_count,
                     source_label,
                     crate::logging::sanitize_url(&link),
-                    if link.contains("pixeldrain.") { "pixeldrain-file-api" } else { "direct-or-resolved" },
+                    if link.contains("pixeldrain.") {
+                        "pixeldrain-file-api"
+                    } else {
+                        "direct-or-resolved"
+                    },
                     is_manifest
                 );
                 sender
