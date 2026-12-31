@@ -573,7 +573,7 @@ fn extract_script_resolver_urls(html: &str) -> Vec<String> {
     // HTTPS URLs that pass the same strict host/URL validation as other paths.
     let mut cursor = 0;
     while cursor < html.len() {
-        let Some(relative_quote) = html[cursor..].find(['\\'', '"']) else {
+        let Some(relative_quote) = html[cursor..].find(|character| character == '\'' || character == '"') else {
             break;
         };
         let quote_start = cursor + relative_quote;
@@ -605,7 +605,7 @@ fn extract_script_resolver_urls(html: &str) -> Vec<String> {
                 let end = tail
                     .find(|character: char| {
                         character.is_whitespace()
-                            || matches!(character, '\\'' | '"' | '<' | '>' | ')' | '(' | ';' | ',')
+                            || matches!(character, '\'' | '"' | '<' | '>' | ')' | '(' | ';' | ',')
                     })
                     .unwrap_or(tail.len());
                 let candidate = tail[..end].trim_end_matches(['.', ']', '}']);
