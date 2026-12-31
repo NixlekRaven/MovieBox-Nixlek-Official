@@ -23,8 +23,18 @@ fn reserve_preflight_candidate(
     spawned: &mut usize,
     seen: &mut std::collections::HashSet<String>,
     url: &str,
+    headers: &[(String, String)],
 ) -> bool {
-    if *spawned >= MAX_PREFLIGHT_CANDIDATES || !seen.insert(url.to_string()) {
+    // The same file URL can be returned by separate resolver pages with
+    // different Referer requirements. Keep those variants instead of letting
+    // the first resolver silently suppress every later header context.
+    let mut header_key = headers
+        .iter()
+        .map(|(name, value)| (name.to_ascii_lowercase(), value.clone()))
+        .collect::<Vec<_>>();
+    header_key.sort();
+    let key = format!("{url}\n{header_key:?}");
+    if *spawned >= MAX_PREFLIGHT_CANDIDATES || !seen.insert(key) {
         return false;
     }
     *spawned += 1;
@@ -263,9 +273,6 @@ impl FourKHdHubClient {
                         Ok(mut cand_list) => {
                         cand_list.sort_by_key(|(url, label, _)| hubcloud::score(url, label, intent));
                         for (url, label, headers) in cand_list {
-                            if !reserve_preflight_candidate(&mut spawned_preflights, &mut seen, &url) {
-                                continue;
-                            }
                             let cand_score = hubcloud::score(&url, &label, intent);
                             let this = self.clone();
                             let mut merged = headers;
@@ -274,6 +281,14 @@ impl FourKHdHubClient {
                             }
                             if !merged.iter().any(|(name, _)| name.eq_ignore_ascii_case("user-agent")) {
                                 merged.push(("User-Agent".to_string(), BROWSER_UA.to_string()));
+                            }
+                            if !reserve_preflight_candidate(
+                                &mut spawned_preflights,
+                                &mut seen,
+                                &url,
+                                &merged,
+                            ) {
+                                continue;
                             }
                             preflight_tasks.push(async move {
                                 let preflight_started = std::time::Instant::now();
@@ -417,9 +432,6 @@ impl FourKHdHubClient {
                     if let Ok(mut cand_list) = resolve_res {
                         cand_list.sort_by_key(|(url, label, _)| hubcloud::score(url, label, intent));
                         for (url, label, headers) in cand_list {
-                            if !reserve_preflight_candidate(&mut spawned_preflights, &mut seen, &url) {
-                                continue;
-                            }
                             let cand_score = hubcloud::score(&url, &label, intent);
                             let this = self.clone();
                             let mut merged = headers;
@@ -434,6 +446,14 @@ impl FourKHdHubClient {
                                 .any(|(name, _)| name.eq_ignore_ascii_case("user-agent"))
                             {
                                 merged.push(("User-Agent".to_string(), BROWSER_UA.to_string()));
+                            }
+                            if !reserve_preflight_candidate(
+                                &mut spawned_preflights,
+                                &mut seen,
+                                &url,
+                                &merged,
+                            ) {
+                                continue;
                             }
                             preflight_tasks.push(async move {
                                 let preflight_started = std::time::Instant::now();
@@ -700,16 +720,16 @@ impl FourKHdHubClient {
         };
 
         let probe_started = std::time::Instant::now();
-        match tokio::time::timeout(std::time::Duration::from_millis(3500), probe).await {
+        match tokio::time::timeout(std::time::Duration::from_secs(8), probe).await {
             Ok(result) => result,
             Err(_) => {
                 log::warn!(
-                    "4KHDHub mirror preflight timed out host={} elapsed_ms={}",
+                    "4KHDHub mirror preflight timed out after 8s host={} elapsed_ms={}",
                     crate::logging::sanitize_url(url),
                     probe_started.elapsed().as_millis()
                 );
                 Err(FourKHdHubError::NoPlayableMirror(
-                    "mirror preflight probe timed out (3.5s)".into(),
+                    "mirror preflight probe timed out (8s)".into(),
                 ))
             }
         }
@@ -1015,14 +1035,25 @@ mod tests {
 
         for index in 0..7 {
             let url = format!("https://mirror{index}.example/video.mkv");
-            assert!(reserve_preflight_candidate(&mut spawned, &mut seen, &url));
+            assert!(reserve_preflight_candidate(&mut spawned, &mut seen, &url, &[]));
         }
         assert_eq!(spawned, 7);
+
+        assert!(
+            reserve_preflight_candidate(
+                &mut spawned,
+                &mut seen,
+                "https://same.example/video.mkv",
+                &[("Referer".to_string(), "https://resolver-b.example/".to_string())],
+            ),
+            "same media URL with a different resolver Referer must remain eligible"
+        );
 
         assert!(!reserve_preflight_candidate(
             &mut spawned,
             &mut seen,
-            "https://mirror6.example/video.mkv"
+            "https://mirror6.example/video.mkv",
+            &[],
         ));
         for index in 7..MAX_PREFLIGHT_CANDIDATES {
             let url = format!("https://mirror{index}.example/video.mkv");
@@ -1032,7 +1063,8 @@ mod tests {
         assert!(!reserve_preflight_candidate(
             &mut spawned,
             &mut seen,
-            "https://last.example/video.mkv"
+            "https://last.example/video.mkv",
+            &[],
         ));
     }
 
