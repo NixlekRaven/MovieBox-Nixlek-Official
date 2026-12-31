@@ -1,4 +1,5 @@
 //! Miruro SvelteKit catalog and multi-mirror stream integration.
+use super::normalize_headers;
 use crate::providers::{
     models::{CatalogItem, Episode, MediaDetails, MediaType, ProviderError, ProviderKind, ProviderMediaId, Release, Season, SourceMirror},
     Provider, ProviderCapabilities, ReleaseProvider,
@@ -179,6 +180,7 @@ impl MiruroClient {
                         let format = stream.get("format").and_then(Value::as_str).unwrap_or("hls");
                         let direct_file = format.eq_ignore_ascii_case("mp4") || url.split('?').next().unwrap_or(url).ends_with(".mp4");
                         if !self.probe_stream(url,&headers,direct_file).await { continue; }
+                        let headers = normalize_headers(headers);
                         mirrors.push(SourceMirror {
                             label: format!("Miruro · {} · {} · {}",provider_name,server_name,track_name),
                             resolver_url: url.to_string(), headers: headers.clone(), direct_file,
