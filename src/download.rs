@@ -290,14 +290,29 @@ where
         let response = match request.send().await {
             Ok(response) => response,
             Err(error) => {
-                log::warn!("download request failed host={} attempt={} offset={} reason={}", crate::logging::sanitize_url(url), attempt, offset, error);
+                log::warn!(
+                    "download request failed host={} attempt={} offset={} reason={}",
+                    crate::logging::sanitize_url(url),
+                    attempt,
+                    offset,
+                    error,
+                );
                 last_error = Some(DownloadError::Network(error));
                 retry_delay(attempt).await;
                 continue;
             }
         };
 
-        log::info!("download response host={} attempt={} offset={} status={} content_length={:?} content_range={} accept_ranges={}", crate::logging::sanitize_url(url), attempt, offset, response.status(), response.content_length(), response.headers().get(CONTENT_RANGE).and_then(|value| value.to_str().ok()).unwrap_or("missing"), response.headers().get(ACCEPT_RANGES).and_then(|value| value.to_str().ok()).unwrap_or("missing"));
+        log::info!(
+            "download response host={} attempt={} offset={} status={} content_length={:?} content_range={} accept_ranges={}",
+            crate::logging::sanitize_url(url),
+            attempt,
+            offset,
+            response.status(),
+            response.content_length(),
+            response.headers().get(CONTENT_RANGE).and_then(|value| value.to_str().ok()).unwrap_or("missing"),
+            response.headers().get(ACCEPT_RANGES).and_then(|value| value.to_str().ok()).unwrap_or("missing"),
+        );
 
         if response.status() == StatusCode::RANGE_NOT_SATISFIABLE
             && (metadata.total == Some(offset) || (unknown_total_resume && offset > 0))
@@ -343,7 +358,13 @@ where
             };
             if let Some(total) = total_opt.filter(|&t| t >= SEGMENT_THRESHOLD) {
                 let segments = segment_count(total);
-                log::info!("download enabling segmented transfer host={} total_bytes={} segments={} threshold_bytes={}", crate::logging::sanitize_url(url), total, segments, SEGMENT_THRESHOLD);
+                log::info!(
+                    "download enabling segmented transfer host={} total_bytes={} segments={} threshold_bytes={}",
+                    crate::logging::sanitize_url(url),
+                    total,
+                    segments,
+                    SEGMENT_THRESHOLD,
+                );
                 let mut current_metadata = ResumeMetadata {
                     etag: header_string(&response, ETAG),
                     last_modified: header_string(&response, LAST_MODIFIED),
@@ -370,8 +391,20 @@ where
                 )
                 .await
                 {
-                    Err(error) if matches!(&error, DownloadError::InvalidRange(_) | DownloadError::Http(_) | DownloadError::Network(_)) => {
-                        log::warn!("segmented download failed; retrying sequentially host={} total_bytes={} segments={} reason={}", crate::logging::sanitize_url(url), total, segments, error);
+                    Err(error)
+                        if matches!(
+                            &error,
+                            DownloadError::InvalidRange(_)
+                                | DownloadError::Http(_)
+                                | DownloadError::Network(_)
+                        ) => {
+                        log::warn!(
+                            "segmented download failed; retrying sequentially host={} total_bytes={} segments={} reason={}",
+                            crate::logging::sanitize_url(url),
+                            total,
+                            segments,
+                            error,
+                        );
                         let _ = tokio::fs::remove_file(&partial).await;
                         metadata = ResumeMetadata::default();
                         write_metadata(&metadata_path, &metadata).await?;
@@ -537,13 +570,27 @@ where
                 }
                 Ok(Err(error)) => {
                     file.flush().await?;
-                    log::warn!("download segment stream failed host={} segment={} attempt={} received_bytes={} reason={}", crate::logging::sanitize_url(url), segment_index + 1, attempt, written, error);
+                    log::warn!(
+                        "download segment stream failed host={} segment={} attempt={} received_bytes={} reason={}",
+                        crate::logging::sanitize_url(url),
+                        segment_index + 1,
+                        attempt,
+                        written,
+                        error,
+                    );
                     last_error = Some(DownloadError::Network(error));
                     break;
                 }
                 Err(_) => {
                     file.flush().await?;
-                    log::warn!("download segment read timed out host={} segment={} attempt={} received_bytes={} expected_bytes={}", crate::logging::sanitize_url(url), segment_index + 1, attempt, written, expected);
+                    log::warn!(
+                        "download segment read timed out host={} segment={} attempt={} received_bytes={} expected_bytes={}",
+                        crate::logging::sanitize_url(url),
+                        segment_index + 1,
+                        attempt,
+                        written,
+                        expected,
+                    );
                     last_error = Some(DownloadError::InvalidRange("read timeout".into()));
                     break;
                 }
@@ -771,11 +818,26 @@ async fn download_segment(
         if let Some(validator) = &validator {
             request = request.header(IF_RANGE, validator);
         }
-        log::debug!("download segment request host={} segment={} attempt={} range={}..{}", crate::logging::sanitize_url(url), segment_index + 1, attempt, requested_start, end);
+        log::debug!(
+            "download segment request host={} segment={} attempt={} range={}..{}",
+            crate::logging::sanitize_url(url),
+            segment_index + 1,
+            attempt,
+            requested_start,
+            end,
+        );
         let response = match request.send().await {
             Ok(response) => response,
             Err(error) => {
-                log::warn!("download segment request failed host={} segment={} attempt={} range={}..{} reason={}", crate::logging::sanitize_url(url), segment_index + 1, attempt, requested_start, end, error);
+                log::warn!(
+                    "download segment request failed host={} segment={} attempt={} range={}..{} reason={}",
+                    crate::logging::sanitize_url(url),
+                    segment_index + 1,
+                    attempt,
+                    requested_start,
+                    end,
+                    error,
+                );
                 last_error = Some(DownloadError::Network(error));
                 retry_delay(attempt).await;
                 continue;
@@ -783,7 +845,15 @@ async fn download_segment(
         };
         if response.status() != StatusCode::PARTIAL_CONTENT {
             let error = DownloadError::InvalidRange(format!("worker expected HTTP 206, received {}", response.status()));
-            log::warn!("download segment rejected host={} segment={} attempt={} range={}..{} status={}", crate::logging::sanitize_url(url), segment_index + 1, attempt, requested_start, end, response.status());
+            log::warn!(
+                "download segment rejected host={} segment={} attempt={} range={}..{} status={}",
+                crate::logging::sanitize_url(url),
+                segment_index + 1,
+                attempt,
+                requested_start,
+                end,
+                response.status(),
+            );
             if response.status() == StatusCode::OK {
                 return Err(error);
             }
@@ -799,7 +869,16 @@ async fn download_segment(
         let (received_start, received_end, received_total) = parse_content_range(content_range)?;
         if received_start != requested_start || received_end != end || received_total != Some(total)
         {
-            log::warn!("download segment content-range mismatch host={} segment={} attempt={} requested={}-{}/{} received={}", crate::logging::sanitize_url(url), segment_index + 1, attempt, requested_start, end, total, content_range);
+            log::warn!(
+                "download segment content-range mismatch host={} segment={} attempt={} requested={}-{}/{} received={}",
+                crate::logging::sanitize_url(url),
+                segment_index + 1,
+                attempt,
+                requested_start,
+                end,
+                total,
+                content_range,
+            );
             return Err(DownloadError::InvalidRange(format!("worker requested {requested_start}-{end}/{total}, received {content_range}")));
         }
 
@@ -857,7 +936,13 @@ async fn download_segment(
                         file.flush().await?;
                         file.get_mut().sync_data().await?;
                         segment_written.store(written, Ordering::Relaxed);
-                        log::debug!("download segment completed host={} segment={} bytes={} attempt={}", crate::logging::sanitize_url(url), segment_index + 1, written, attempt);
+                        log::debug!(
+                            "download segment completed host={} segment={} bytes={} attempt={}",
+                            crate::logging::sanitize_url(url),
+                            segment_index + 1,
+                            written,
+                            attempt,
+                        );
                         return Ok(());
                     }
                 }
@@ -868,7 +953,14 @@ async fn download_segment(
                     file.flush().await?;
                     file.get_mut().sync_data().await?;
                     segment_written.store(written, Ordering::Relaxed);
-                    log::warn!("download segment incomplete host={} segment={} attempt={} received_bytes={} expected_bytes={}", crate::logging::sanitize_url(url), segment_index + 1, attempt, written, expected);
+                    log::warn!(
+                        "download segment incomplete host={} segment={} attempt={} received_bytes={} expected_bytes={}",
+                        crate::logging::sanitize_url(url),
+                        segment_index + 1,
+                        attempt,
+                        written,
+                        expected,
+                    );
                     last_error = Some(DownloadError::Incomplete { downloaded: written, expected });
                     break;
                 }
