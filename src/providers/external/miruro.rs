@@ -50,7 +50,7 @@ impl MiruroClient {
         let mut out = Vec::new();
         for ep in episodes {
             let number = ep.get("number").and_then(Value::as_f64).unwrap_or(0.0);
-            if number < 0.0 { continue; }
+            if number < 0.0 || number.fract() != 0.0 { continue; }
             let n = number as usize;
             out.push(Episode {
                 season: 1, number: n,
