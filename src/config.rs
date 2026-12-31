@@ -347,6 +347,14 @@ mod tests {
     use super::*;
 
     #[test]
+    fn legacy_config_without_tmdb_key_still_loads() {
+        let legacy = r#"{"active_mode":"streaming","moviebox_enabled":true}"#;
+        let config: Config = serde_json::from_str(legacy).expect("legacy config");
+        assert!(config.moviebox_enabled);
+        assert!(config.tmdb_api_key.is_none());
+    }
+
+    #[test]
     fn config_defaults_and_serde() {
         let config = Config::default();
         assert!(config.auto_update);
