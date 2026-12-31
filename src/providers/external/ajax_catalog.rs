@@ -168,6 +168,7 @@ impl AjaxCatalogClient {
                     "type": mime
                 });
                 if let Some(headers) = source_data.get("headers") { normalized["headers"] = headers.clone(); }
+                if let Some(subtitles) = source_data.get("subtitles") { normalized["subtitles"] = subtitles.clone(); }
                 if let Ok(source) = source_from_json(&normalized, self.label, &inherited) {
                     if !sources.iter().any(|item: &ResolvedExternalSource| item.url == source.url) {
                         sources.push(source);
