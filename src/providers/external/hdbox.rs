@@ -120,9 +120,9 @@ impl HdBoxClient {
         if let Some(subtitles) = data.get("subtitles").and_then(Value::as_array) {
             for subtitle in subtitles {
                 if let Some(url) = subtitle.get("url").or_else(|| subtitle.get("file")).and_then(Value::as_str) {
-                    if let Some(first) = sources.first_mut() {
-                        let label = subtitle.get("label").or_else(|| subtitle.get("language")).or_else(|| subtitle.get("lang")).and_then(Value::as_str).unwrap_or("Subtitle");
-                        first.subtitles.push((label.to_string(), url.to_string()));
+                    let label = subtitle.get("label").or_else(|| subtitle.get("language")).or_else(|| subtitle.get("lang")).and_then(Value::as_str).unwrap_or("Subtitle");
+                    for source in &mut sources {
+                        source.subtitles.push((label.to_string(), url.to_string()));
                     }
                 }
             }
