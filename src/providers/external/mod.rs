@@ -281,6 +281,21 @@ mod tests {
     }
 
     #[test]
+    fn provider_headers_override_inherited_defaults() {
+        let value = serde_json::json!({
+            "url": "https://cdn.example/video.m3u8",
+            "headers": {"Referer": "https://player.example/watch"}
+        });
+        let inherited = vec![
+            ("Referer".into(), "https://provider.example/".into()),
+            ("Origin".into(), "https://provider.example".into()),
+        ];
+        let source = source_from_json(&value, "Provider", &inherited).unwrap();
+        assert_eq!(source.headers[0], ("Referer".into(), "https://player.example/watch".into()));
+        assert_eq!(source.headers[1], ("Origin".into(), "https://provider.example".into()));
+    }
+
+    #[test]
     fn rejects_non_http_media_urls() {
         assert!(validate_media_url("javascript:alert(1)").is_err());
         assert!(validate_media_url("file:///tmp/video.mp4").is_err());
