@@ -4,6 +4,7 @@
 //! same authenticated request context.
 
 pub mod ajax_catalog;
+pub mod hdbox;
 pub mod flixhqz;
 pub mod tmdb;
 pub mod vidcore;
