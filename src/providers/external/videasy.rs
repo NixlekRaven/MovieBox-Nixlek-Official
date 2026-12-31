@@ -5,6 +5,7 @@ use super::{validate_media_url, ResolvedExternalSource};
 use crate::providers::models::{MediaType, ProviderError};
 use base64::{engine::general_purpose::STANDARD, Engine as _};
 use reqwest::Client;
+use serde_json::Value;
 use std::time::Duration;
 
 const API: &str = "https://api.speedracelight.com";
