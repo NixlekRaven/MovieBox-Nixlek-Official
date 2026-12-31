@@ -49,6 +49,14 @@ pub async fn resolve(
                 )
             })
             .collect::<Vec<_>>();
+        // HubCloud also embeds its primary file-host URL in a JavaScript
+        // variable (sometimes base64-encoded after "r="). Anchor-only
+        // extraction misses this FSL/R2 candidate on newer resolver pages.
+        for url in extract_script_resolver_urls(&resolver_html) {
+            if !candidates.iter().any(|(_, existing, _)| existing == &url) {
+                candidates.push((score(&url, "Script resolver", intent), url, "Script resolver".into()));
+            }
+        }
         candidates.extend(
             resolver
                 .select(&SEL_LINKS)
@@ -366,6 +374,77 @@ fn unwrap_watch_online_url(raw: &str) -> Option<String> {
         }
     }
     None
+}
+
+fn extract_script_resolver_urls(html: &str) -> Vec<String> {
+    use base64::Engine;
+
+    let mut urls = Vec::new();
+    let mut add_candidate = |candidate: &str| {
+        if let Ok(url) = validate_playback_url(candidate)
+            && is_resolver_mirror_candidate(&url, "")
+            && !urls.contains(&url)
+        {
+            urls.push(url);
+        }
+    };
+
+    // Current and legacy HubCloud pages use: var url = "r=<base64-url>"
+    // or store the final URL directly in the variable.
+    for declaration in ["var url", "let url", "const url"] {
+        let mut remainder = html;
+        while let Some(offset) = remainder.find(declaration) {
+            let after = &remainder[offset + declaration.len()..];
+            let Some(equal) = after.find('=') else { break };
+            let value = after[equal + 1..].trim_start();
+            let Some(quote) = value.chars().next().filter(|c| *c == '"' || *c == '\'') else {
+                remainder = &after[equal + 1..];
+                continue;
+            };
+            let quoted = &value[quote.len_utf8()..];
+            let Some(end) = quoted.find(quote) else { break };
+            let raw = &quoted[..end];
+            if raw.starts_with("https://") {
+                add_candidate(raw);
+            } else if let Some(encoded) = raw.split_once("r=").map(|(_, value)| value) {
+                if let Ok(decoded) = base64::engine::general_purpose::STANDARD.decode(encoded)
+                    && let Ok(decoded) = String::from_utf8(decoded)
+                {
+                    add_candidate(&decoded);
+                }
+                if let Ok(decoded) = base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(encoded)
+                    && let Ok(decoded) = String::from_utf8(decoded)
+                {
+                    add_candidate(&decoded);
+                }
+            }
+            remainder = &quoted[end + quote.len_utf8()..];
+        }
+    }
+
+    // Some deployments double-encode the resolver URL with atob(atob(...)).
+    let needle = "atob(atob(";
+    let mut remainder = html;
+    while let Some(offset) = remainder.find(needle) {
+        let after = &remainder[offset + needle.len()..];
+        let Some(quote) = after.chars().next().filter(|c| *c == '"' || *c == '\'') else {
+            remainder = after;
+            continue;
+        };
+        let quoted = &after[quote.len_utf8()..];
+        let Some(end) = quoted.find(quote) else { break };
+        let encoded = &quoted[..end];
+        if let Ok(first) = base64::engine::general_purpose::STANDARD.decode(encoded)
+            && let Ok(first) = String::from_utf8(first)
+            && let Ok(second) = base64::engine::general_purpose::STANDARD.decode(first)
+            && let Ok(decoded) = String::from_utf8(second)
+        {
+            add_candidate(&decoded);
+        }
+        remainder = &quoted[end + quote.len_utf8()..];
+    }
+
+    urls
 }
 
 fn extract_script_pixeldrain_urls(html: &str) -> Vec<String> {
@@ -708,6 +787,19 @@ fn clean_label(label: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn extracts_script_embedded_fsl_r2_urls() {
+        use base64::Engine;
+
+        let target = "https://bucket.r2.cloudflarestorage.com/object/video.mkv?X-Amz-Signature=abc";
+        let encoded = base64::engine::general_purpose::STANDARD.encode(target);
+        let html = format!(r#"<script>var url = "r={encoded}";</script>"#);
+        assert_eq!(extract_script_resolver_urls(&html), vec![target.to_string()]);
+
+        let direct = format!(r#"<script>const url = "{target}";</script>"#);
+        assert_eq!(extract_script_resolver_urls(&direct), vec![target.to_string()]);
+    }
 
     #[test]
     fn validates_and_encodes_unencoded_playback_paths() {
