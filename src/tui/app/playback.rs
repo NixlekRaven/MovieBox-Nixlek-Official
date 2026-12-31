@@ -854,6 +854,10 @@ impl App {
                     || self.current_subject_provider() == ProviderKind::Addons
                     || self.current_subject_provider() == ProviderKind::Dramachi
                     || self.current_subject_provider().is_bdix()
+                    || matches!(self.current_subject_provider(),
+                        ProviderKind::Videasy | ProviderKind::HdBox | ProviderKind::FlixHqz |
+                        ProviderKind::HdToday | ProviderKind::SFlix | ProviderKind::MultiEmbed |
+                        ProviderKind::VidCore | ProviderKind::HiAnime | ProviderKind::Miruro)
                 {
                     if let Some(release) = self.get_selected_release() {
                         let Some(first_mirror) = release.mirrors.first().cloned() else {
