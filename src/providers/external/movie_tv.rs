@@ -5,6 +5,8 @@ use super::{
     hdbox::HdBoxClient,
     tmdb::TmdbClient,
     vidcore::VidCoreClient,
+    videasy::VideasyClient,
+    multiembed::MultiEmbedClient,
     ExternalProvider, ResolvedExternalSource,
 };
 use crate::providers::models::{MediaType, ProviderError};
@@ -17,6 +19,8 @@ pub struct MovieTvExtractors {
     vidcore: VidCoreClient,
     hdtoday: super::ajax_catalog::AjaxCatalogClient,
     sflix: super::ajax_catalog::AjaxCatalogClient,
+    videasy: VideasyClient,
+    multiembed: MultiEmbedClient,
 }
 
 impl MovieTvExtractors {
@@ -35,6 +39,8 @@ impl MovieTvExtractors {
             vidcore: VidCoreClient::new(),
             hdtoday: hdtoday_client(),
             sflix: sflix_client(),
+            videasy: VideasyClient::new(),
+            multiembed: MultiEmbedClient::new(),
         })
     }
 
@@ -55,14 +61,13 @@ impl MovieTvExtractors {
         let matched = self.tmdb.match_title(title, year, media_type).await?;
         let clean_title = matched.display_title().ok_or(ProviderError::NotFound)?;
         match provider {
+            ExternalProvider::Videasy => self.videasy.resolve(matched.id, media_type, season, episode).await,
+            ExternalProvider::MultiEmbed => self.multiembed.resolve(matched.id, media_type, season, episode).await,
             ExternalProvider::HdBox => self.hdbox.resolve(clean_title, media_type, season, episode).await,
             ExternalProvider::FlixHqz => self.flixhqz.resolve(matched.id).await,
             ExternalProvider::HdToday => self.hdtoday.resolve(clean_title, media_type, season, episode).await,
             ExternalProvider::SFlix => self.sflix.resolve(clean_title, media_type, season, episode).await,
             ExternalProvider::VidCore => self.vidcore.resolve(matched.id, media_type, season, episode).await,
-            ExternalProvider::Videasy | ExternalProvider::MultiEmbed => Err(ProviderError::Unavailable(
-                format!("{} extractor is not implemented yet", provider.label())
-            )),
             ExternalProvider::HiAnime | ExternalProvider::Miruro => unreachable!("anime rejected above"),
         }
     }
