@@ -78,8 +78,10 @@ impl MovieTvProvider {
     pub fn new(kind: ProviderKind, extractor: ExternalProvider, api_key: &str) -> Result<Self, ProviderError> {
         Ok(Self { kind, extractor, tmdb: TmdbClient::new(api_key)?, sources: MovieTvExtractors::new(api_key.to_string())? })
     }
-    fn parse_id(&self, id: &str) -> Result<u64, ProviderError> {
-        id.trim().parse::<u64>().map_err(|_| ProviderError::NotFound)
+    fn parse_id(&self, id: &str) -> Result<(u64, MediaType), ProviderError> {
+        let (kind, value) = id.trim().split_once(':').ok_or(ProviderError::NotFound)?;
+        let media_type = match kind { "movie" => MediaType::Movie, "tv" => MediaType::Series, _ => return Err(ProviderError::NotFound) };
+        Ok((value.parse::<u64>().map_err(|_| ProviderError::NotFound)?, media_type))
     }
 }
 impl Provider for MovieTvProvider {
@@ -94,7 +96,7 @@ impl Provider for MovieTvProvider {
                 let year = entry.release_year().map(str::to_string);
                 let poster_url = entry.poster_path.as_deref().map(|path| format!("https://image.tmdb.org/t/p/w500{path}"));
                 results.push(CatalogItem {
-                    id: ProviderMediaId { provider: self.kind, value: entry.id.to_string() },
+                    id: ProviderMediaId { provider: self.kind, value: format!("{}:{}", if media_type == MediaType::Movie { "movie" } else { "tv" }, entry.id) },
                     title: title.to_string(), media_type, year, poster_url, season_count: None,
                 });
             }
@@ -102,12 +104,8 @@ impl Provider for MovieTvProvider {
         Ok(results)
     }
     async fn details(&self, id: &str) -> Result<MediaDetails, ProviderError> {
-        let tmdb_id = self.parse_id(id)?;
-        // Movie and TV namespaces are separate; try the TV endpoint first, then movie.
-        let (detail, media_type) = match self.tmdb.details(tmdb_id, MediaType::Series).await {
-            Ok(value) => (value, MediaType::Series),
-            Err(_) => (self.tmdb.details(tmdb_id, MediaType::Movie).await?, MediaType::Movie),
-        };
+        let (tmdb_id, media_type) = self.parse_id(id)?;
+        let detail = self.tmdb.details(tmdb_id, media_type).await?;
         let title = detail.display_title().ok_or(ProviderError::NotFound)?.to_string();
         let seasons = if media_type == MediaType::Series {
             detail.seasons.iter().filter(|s| s.season_number > 0).map(|s| Season {
