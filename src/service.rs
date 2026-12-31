@@ -88,7 +88,7 @@ impl MovieBoxService {
             ProviderKind::Dramachi => Provider::capabilities(&self.dramachi_client),
             ProviderKind::HiAnime => Provider::capabilities(&self.hianime_client),
             ProviderKind::Miruro => Provider::capabilities(&self.miruro_client),
-            kind => self.external_movie_tv.get(&kind).map(Provider::capabilities).unwrap_or_default(),
+            kind => self.external_movie_tv.get(&kind).map(|client| Provider::capabilities(client)).unwrap_or_default(),
         }
     }
 
