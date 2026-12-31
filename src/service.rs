@@ -46,19 +46,17 @@ impl MovieBoxService {
             .or_else(|| std::env::var("TMDB_API_KEY").ok().filter(|key| !key.trim().is_empty()));
         if let Some(api_key) = configured_tmdb_key.as_deref() {
             let providers = [
-                (ProviderKind::Videasy, crate::providers::external::ExternalProvider::Videasy, config.videasy_enabled),
-                (ProviderKind::HdBox, crate::providers::external::ExternalProvider::HdBox, config.hdbox_enabled),
-                (ProviderKind::FlixHqz, crate::providers::external::ExternalProvider::FlixHqz, config.flixhqz_enabled),
-                (ProviderKind::HdToday, crate::providers::external::ExternalProvider::HdToday, config.hdtoday_enabled),
-                (ProviderKind::SFlix, crate::providers::external::ExternalProvider::SFlix, config.sflix_enabled),
-                (ProviderKind::MultiEmbed, crate::providers::external::ExternalProvider::MultiEmbed, config.multiembed_enabled),
-                (ProviderKind::VidCore, crate::providers::external::ExternalProvider::VidCore, config.vidcore_enabled),
+                (ProviderKind::Videasy, crate::providers::external::ExternalProvider::Videasy),
+                (ProviderKind::HdBox, crate::providers::external::ExternalProvider::HdBox),
+                (ProviderKind::FlixHqz, crate::providers::external::ExternalProvider::FlixHqz),
+                (ProviderKind::HdToday, crate::providers::external::ExternalProvider::HdToday),
+                (ProviderKind::SFlix, crate::providers::external::ExternalProvider::SFlix),
+                (ProviderKind::MultiEmbed, crate::providers::external::ExternalProvider::MultiEmbed),
+                (ProviderKind::VidCore, crate::providers::external::ExternalProvider::VidCore),
             ];
-            for (kind, extractor, enabled) in providers {
-                if enabled {
-                    if let Ok(provider) = crate::providers::external::movie_tv::MovieTvProvider::new(kind, extractor, api_key) {
-                        external_movie_tv.insert(kind, provider);
-                    }
+            for (kind, extractor) in providers {
+                if let Ok(provider) = crate::providers::external::movie_tv::MovieTvProvider::new(kind, extractor, api_key) {
+                    external_movie_tv.insert(kind, provider);
                 }
             }
         }
