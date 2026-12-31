@@ -190,7 +190,7 @@ impl ReleaseProvider for HiAnimeClient {
         let mirrors = self.resolve_episode(id, episode).await?;
         Ok(vec![Release {
             provider: ProviderKind::HiAnime, filename: format!("Episode {episode}"), quality: Some("Auto".into()),
-            codec: None, language: Some("Japanese".into()), size_bytes: None, season: Some(1), episode: Some(episode),
+            codec: None, language: Some(if mirrors.first().is_some_and(|mirror| mirror.label.to_ascii_lowercase().contains("dub")) { "English" } else { "Japanese" }.into()), size_bytes: None, season: Some(1), episode: Some(episode),
             mirrors, resource_id: None,
         }])
     }
