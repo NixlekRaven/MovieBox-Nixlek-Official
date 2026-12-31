@@ -1,0 +1,156 @@
+//! Shared AJAX player resolver used by HDToday and SFlix.
+use super::{source_from_json, ResolvedExternalSource};
+use crate::providers::models::{MediaType, ProviderError};
+use reqwest::Client;
+use scraper::{Html, Selector};
+use serde_json::Value;
+use std::time::Duration;
+
+const USER_AGENT: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+
+#[derive(Debug, Clone)]
+pub struct AjaxCatalogClient {
+    client: Client,
+    domains: &'static [&'static str],
+    label: &'static str,
+}
+
+impl AjaxCatalogClient {
+    pub fn new(domains: &'static [&'static str], label: &'static str) -> Self {
+        let client = crate::net::http_client_builder()
+            .timeout(Duration::from_secs(10))
+            .build()
+            .unwrap_or_default();
+        Self { client, domains, label }
+    }
+
+    async fn get_text(&self, url: &str, referer: &str, ajax: bool) -> Result<String, ProviderError> {
+        let mut request = self.client.get(url)
+            .header(reqwest::header::USER_AGENT, USER_AGENT)
+            .header(reqwest::header::REFERER, referer);
+        if ajax {
+            request = request.header("X-Requested-With", "XMLHttpRequest")
+                .header(reqwest::header::ACCEPT, "application/json, text/javascript, */*; q=0.01");
+        }
+        request.send().await
+            .map_err(|error| ProviderError::Network(error.to_string()))?
+            .error_for_status()
+            .map_err(|error| ProviderError::Unavailable(error.to_string()))?
+            .text().await
+            .map_err(|error| ProviderError::Network(error.to_string()))
+    }
+
+    async fn get_json(&self, url: &str, referer: &str) -> Result<Value, ProviderError> {
+        let body = self.get_text(url, referer, true).await?;
+        serde_json::from_str(&body)
+            .map_err(|error| ProviderError::Parsing(error.to_string()))
+    }
+
+    pub async fn resolve(
+        &self,
+        clean_title: &str,
+        media_type: MediaType,
+        season: Option<usize>,
+        episode: Option<usize>,
+    ) -> Result<Vec<ResolvedExternalSource>, ProviderError> {
+        let title_slug = clean_title.to_ascii_lowercase()
+            .split(|c: char| !c.is_ascii_alphanumeric())
+            .filter(|part| !part.is_empty())
+            .collect::<Vec<_>>().join("-");
+        if title_slug.is_empty() { return Err(ProviderError::NotFound); }
+
+        let kind = match media_type { MediaType::Movie => "movie", MediaType::Series => "tv" };
+        let mut last_error = None;
+        for base in self.domains {
+            let search_url = format!("{base}/search/{title_slug}");
+            let search_html = match self.get_text(&search_url, &format!("{base}/"), false).await {
+                Ok(html) => html,
+                Err(error) => { last_error = Some(error); continue; }
+            };
+            let document = Html::parse_document(&search_html);
+            let selector = Selector::parse("a[href]").expect("static selector");
+            let watch_path = document.select(&selector)
+                .filter_map(|node| node.value().attr("href"))
+                .find(|href| href.starts_with(&format!("/{kind}/watch-")))
+                .map(str::to_string);
+            let Some(watch_path) = watch_path else { continue };
+            let watch_url = if watch_path.starts_with("http") { watch_path.clone() } else { format!("{base}{watch_path}") };
+
+            let watch_html = match self.get_text(&watch_url, &format!("{base}/"), false).await {
+                Ok(html) => html,
+                Err(error) => { last_error = Some(error); continue; }
+            };
+            let watch_doc = Html::parse_document(&watch_html);
+            let data_selector = Selector::parse("[data-id]").expect("static selector");
+            let media_id = watch_doc.select(&data_selector)
+                .filter_map(|node| node.value().attr("data-id"))
+                .find(|value| value.chars().all(|c| c.is_ascii_digit()) && !value.is_empty())
+                .map(str::to_string)
+                .or_else(|| watch_path.rsplit('-').next().filter(|v| v.chars().all(|c| c.is_ascii_digit())).map(str::to_string));
+            let Some(media_id) = media_id else { continue };
+
+            let episode_data = match self.get_json(&format!("{base}/ajax/episode/list/{media_id}"), &watch_url).await {
+                Ok(value) => value,
+                Err(error) => { last_error = Some(error); continue; }
+            };
+            let episode_html = episode_data.get("html").and_then(Value::as_str).unwrap_or_default();
+            let episode_doc = Html::parse_fragment(episode_html);
+            let episode_selector = Selector::parse("[data-id]").expect("static selector");
+            let target_episode_id = if media_type == MediaType::Series {
+                let wanted = episode.ok_or_else(|| ProviderError::Unavailable("episode number is required for series playback".into()))?;
+                let number_selector = Selector::parse("[data-number]").expect("static selector");
+                episode_doc.select(&number_selector).find_map(|node| {
+                    let number = node.value().attr("data-number")?.parse::<usize>().ok()?;
+                    if number == wanted { node.value().attr("data-id").map(str::to_string) } else { None }
+                })
+            } else {
+                episode_doc.select(&episode_selector).find_map(|node| node.value().attr("data-id").map(str::to_string))
+            };
+            let Some(target_episode_id) = target_episode_id else { continue };
+
+            let servers = match self.get_json(&format!("{base}/ajax/episode/servers/{target_episode_id}"), &watch_url).await {
+                Ok(value) => value,
+                Err(error) => { last_error = Some(error); continue; }
+            };
+            let server_html = servers.get("html").and_then(Value::as_str).unwrap_or_default();
+            let server_doc = Html::parse_fragment(server_html);
+            let server_ids = server_doc.select(&episode_selector)
+                .filter_map(|node| node.value().attr("data-id").map(str::to_string))
+                .take(4).collect::<Vec<_>>();
+            let inherited = vec![
+                ("Referer".to_string(), format!("{base}/")),
+                ("Origin".to_string(), base.to_string()),
+                ("User-Agent".to_string(), USER_AGENT.to_string()),
+            ];
+            let mut sources = Vec::new();
+            for server_id in server_ids {
+                let source_data = match self.get_json(&format!("{base}/ajax/episode/sources/{server_id}"), &watch_url).await {
+                    Ok(value) => value,
+                    Err(_) => continue,
+                };
+                let Some(url) = source_data.get("link").and_then(Value::as_str) else { continue };
+                let mut normalized = serde_json::json!({
+                    "url": url,
+                    "label": format!("{} mirror", self.label),
+                    "type": if url.to_ascii_lowercase().contains(".mp4") { "video/mp4" } else { "application/vnd.apple.mpegurl" }
+                });
+                if let Some(headers) = source_data.get("headers") { normalized["headers"] = headers.clone(); }
+                if let Ok(source) = source_from_json(&normalized, self.label, &inherited) {
+                    if !sources.iter().any(|item: &ResolvedExternalSource| item.url == source.url) {
+                        sources.push(source);
+                    }
+                }
+            }
+            if !sources.is_empty() { return Ok(sources); }
+        }
+        Err(last_error.unwrap_or(ProviderError::NotFound))
+    }
+}
+
+pub fn hdtoday_client() -> AjaxCatalogClient {
+    AjaxCatalogClient::new(&["https://hdtodayz.to", "https://hdtoday.tv"], "HDToday")
+}
+
+pub fn sflix_client() -> AjaxCatalogClient {
+    AjaxCatalogClient::new(&["https://sflix.ps", "https://sflix2.to"], "SFlix")
+}
