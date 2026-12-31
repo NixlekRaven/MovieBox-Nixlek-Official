@@ -42,15 +42,8 @@
 > ♻️ Status: Investigate the shared 4K mirror-resolution path for other websites.
 >
 > ### *Expected upcoming Websites we are trying to input:*
-> - Videasy
-> - HdBox
-> - FlixHQz
-> - HDToday
-> - SFlix
-> - MultiEmbed
-> - VidCore
-> - HiAnime
-> - Miruro
+> - 7 Movie/TV Providers.
+> - 2 Anime Providers.
 
 ## Contents
 
