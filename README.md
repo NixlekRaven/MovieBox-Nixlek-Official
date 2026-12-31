@@ -26,7 +26,8 @@
 > [!NOTE]
 > ## 📌 Native App's coming on:
 > 📺 **Google TV and Android TV** Support. <br>
-> 📱 **Android Phones and Tablets** Support.
+> 📱 **Android Phones and Tablets** Support. <br>
+> 📱 **iOS and iPad** Support.
 
 > [!IMPORTANT]
 > ## Streaming issue for source 2160p / 4K:
