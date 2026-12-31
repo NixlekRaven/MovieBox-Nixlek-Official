@@ -598,9 +598,7 @@ impl FourKHdHubClient {
             // signed object URL itself is valid. Retry once as a plain GET
             // before declaring the mirror unavailable; a 200 response remains
             // usable but is conservatively marked non-seekable.
-            if response.status() == reqwest::StatusCode::UNAUTHORIZED
-                && is_r2_presigned_url(url)
-            {
+            if response.status() == reqwest::StatusCode::UNAUTHORIZED && is_r2_presigned_url(url) {
                 log::warn!(
                     "4KHDHub R2 range preflight unauthorized; retrying without Range host={}",
                     crate::logging::sanitize_url(url)
@@ -939,11 +937,10 @@ fn is_r2_presigned_url(raw: &str) -> bool {
     let Ok(url) = Url::parse(raw) else {
         return false;
     };
-    url.host_str()
-        .is_some_and(|host| host.to_ascii_lowercase().ends_with(".r2.cloudflarestorage.com"))
-        && url
-            .query_pairs()
-            .any(|(name, _)| name == "X-Amz-Signature")
+    url.host_str().is_some_and(|host| {
+        host.to_ascii_lowercase()
+            .ends_with(".r2.cloudflarestorage.com")
+    }) && url.query_pairs().any(|(name, _)| name == "X-Amz-Signature")
 }
 
 fn safe_storage_error_code(body: &str) -> Option<&'static str> {
