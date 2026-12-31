@@ -359,4 +359,22 @@ mod tests {
     }
     #[test]
     fn rejects_invalid_anime_id() { assert!(MiruroClient::identity("not-an-id").is_err()); }
+    #[test]
+    fn hydrates_object_references() {
+        let body = r#"{"type":"data","nodes":[{"type":"data","data":[{"title":1},"Miruro Anime"]}]}"#;
+        let parsed = parse_devalue_lines(body).unwrap();
+        assert_eq!(parsed[0]["title"], "Miruro Anime");
+    }
+
+    #[test]
+    fn resolves_promise_chunks() {
+        let body = concat!(
+            r#"{"type":"data","nodes":[{"type":"data","data":[["Promise",1],99]}]}"#,
+            "\n",
+            r#"{"type":"chunk","id":99,"data":["resolved"]}"#
+        );
+        let parsed = parse_devalue_lines(body).unwrap();
+        assert_eq!(parsed[0], "resolved");
+    }
+
 }
