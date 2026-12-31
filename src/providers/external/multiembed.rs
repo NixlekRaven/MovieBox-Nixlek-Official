@@ -30,7 +30,7 @@ impl MultiEmbedClient {
         let cookie_header = {
             let jar = self.cookies.lock().await;
             jar.iter()
-                .filter(|(domain, _)| host == **domain || host.ends_with(&format!(".{domain}")))
+                .filter(|(domain, _)| host == domain.as_str() || host.ends_with(&format!(".{domain}")))
                 .flat_map(|(_, values)| values.iter().map(|(name,value)| format!("{name}={value}")))
                 .collect::<Vec<_>>().join("; ")
         };
