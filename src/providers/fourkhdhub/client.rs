@@ -705,6 +705,7 @@ impl FourKHdHubClient {
                 .join(path_and_query.trim_start_matches('/'))
                 .map_err(|_| FourKHdHubError::InvalidUrl(path_and_query.clone()))?;
 
+            let request_started = std::time::Instant::now();
             match self.client.get(request_url).send().await {
                 Ok(response) if response.status().is_success() => {
                     let final_url = response.url().clone();
@@ -723,10 +724,22 @@ impl FourKHdHubClient {
                     }
                     self.active_base_idx.store(idx, Ordering::Relaxed);
                     let html = response.text().await?;
+                    log::info!(
+                        "4KHDHub page request completed host={} elapsed_ms={} response_bytes={}",
+                        crate::logging::sanitize_url(final_url.as_str()),
+                        request_started.elapsed().as_millis(),
+                        html.len()
+                    );
                     return Ok((final_url, html));
                 }
                 Ok(response) => {
                     let status = response.status();
+                    log::warn!(
+                        "4KHDHub page request rejected host={} status={} elapsed_ms={}",
+                        crate::logging::sanitize_url(base.as_str()),
+                        status,
+                        request_started.elapsed().as_millis()
+                    );
                     let retryable =
                         matches!(status.as_u16(), 403 | 429) || status.is_server_error();
                     if !retryable {
@@ -754,6 +767,11 @@ impl FourKHdHubClient {
                         .map(FourKHdHubError::Network);
                 }
                 Err(error) => {
+                    log::warn!(
+                        "4KHDHub host {} failed after {}ms ({error}): trying next configured host",
+                        crate::logging::sanitize_url(base.as_str()),
+                        request_started.elapsed().as_millis()
+                    );
                     log::warn!(
                         "4KHDHub host {} failed ({error}): trying next configured host",
                         crate::logging::sanitize_url(base.as_str())
