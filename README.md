@@ -37,10 +37,20 @@
 
 > [!IMPORTANT]
 > ## Streaming issue for source 2160p / 4K:
-> 🔻4KHDHub mirror availability preflight **REJECTING** from server.<br>
-> 🚧 We are trying to fix this issue ASAP.
+> 🚧 4k Streaming ALT is coming soon.
 >
-> ♻️ Status: Investigate the shared 4K mirror-resolution path.
+> ♻️ Status: Investigate the shared 4K mirror-resolution path for other websites.
+>
+> Upcoming Websites we are trying to input:
+> - Videasy
+> - HdBox
+> - FlixHQz
+> - HDToday
+> - SFlix
+> - MultiEmbed
+> - VidCore
+> - HiAnime
+> - Miruro
 
 ## Contents
 
