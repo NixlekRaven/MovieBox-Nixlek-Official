@@ -5,6 +5,8 @@
 
 pub mod ajax_catalog;
 pub mod hdbox;
+pub mod hianime;
+pub mod miruro;
 pub mod movie_tv;
 pub mod multiembed;
 pub mod videasy;
