@@ -37,6 +37,9 @@ impl MultiEmbedClient {
         let mut request = self.client.get(url)
             .header(reqwest::header::USER_AGENT, UA)
             .header(reqwest::header::REFERER, referer);
+        if let Ok(parsed) = Url::parse(url) {
+            request = request.header(reqwest::header::ORIGIN, parsed.origin().ascii_serialization());
+        }
         if !cookie_header.is_empty() {
             request = request.header(reqwest::header::COOKIE, cookie_header);
         }
