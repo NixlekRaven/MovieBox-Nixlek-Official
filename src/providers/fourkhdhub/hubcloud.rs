@@ -42,11 +42,13 @@ pub async fn resolve(
         let resolver = Html::parse_document(&resolver_html);
         let mut candidates = extract_script_pixeldrain_urls(&resolver_html)
             .into_iter()
-            .map(|url| (
-                score(&url, "PixelDrain", intent),
-                url,
-                "PixelDrain".to_string(),
-            ))
+            .map(|url| {
+                (
+                    score(&url, "PixelDrain", intent),
+                    url,
+                    "PixelDrain".to_string(),
+                )
+            })
             .collect::<Vec<_>>();
         let script_urls = extract_script_resolver_urls(&resolver_html);
         candidates.extend(
@@ -112,7 +114,9 @@ pub async fn resolve(
                             continue;
                         };
                         if is_resolver_mirror_candidate(&candidate_url, &label)
-                            && !candidates.iter().any(|(_, existing, _)| existing == &candidate_url)
+                            && !candidates
+                                .iter()
+                                .any(|(_, existing, _)| existing == &candidate_url)
                         {
                             candidates.push((
                                 score(&candidate_url, &label, intent),
