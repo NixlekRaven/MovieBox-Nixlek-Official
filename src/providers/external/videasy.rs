@@ -47,6 +47,33 @@ impl VideasyClient {
             .json().await.map_err(|e| ProviderError::Parsing(e.to_string()))
     }
 
+    async fn provider_payload(
+        &self, path: &str, tmdb_id: u64, kind: &str, title: &str, year: &str, imdb: &str,
+        tv_episode: bool, season: Option<usize>, episode: Option<usize>,
+        total_seasons: u64, seed: &str,
+    ) -> Result<String, ProviderError> {
+        let mut params = vec![
+            ("title".to_string(), title.to_string()),
+            ("mediaType".to_string(), kind.to_string()),
+            ("year".to_string(), year.to_string()),
+            ("tmdbId".to_string(), tmdb_id.to_string()),
+            ("imdbId".to_string(), imdb.to_string()),
+            ("enc".to_string(), "2".to_string()),
+            ("seed".to_string(), seed.to_string()),
+        ];
+        if tv_episode {
+            params.push(("seasonId".into(), season.unwrap_or(1).to_string()));
+            params.push(("episodeId".into(), episode.unwrap_or(1).to_string()));
+            params.push(("totalSeasons".into(), total_seasons.to_string()));
+        }
+        self.client.get(format!("{API}{path}"))
+            .headers(default_headers())
+            .query(&params)
+            .send().await.map_err(|e| ProviderError::Network(e.to_string()))?
+            .error_for_status().map_err(|e| ProviderError::Unavailable(e.to_string()))?
+            .text().await.map_err(|e| ProviderError::Network(e.to_string()))
+    }
+
     async fn get_seed(&self, tmdb_id: u64) -> Result<String, ProviderError> {
         {
             let cache = self.seed_cache.lock().await;
@@ -94,42 +121,43 @@ impl VideasyClient {
             .and_then(Value::as_str).and_then(|date| date.get(..4)).unwrap_or("");
         let imdb = metadata.get("imdb_id").or_else(|| metadata.pointer("/external_ids/imdb_id"))
             .and_then(Value::as_str).unwrap_or("");
-        let seed = self.get_seed(tmdb_id).await?;
+        let mut seed = self.get_seed(tmdb_id).await?;
 
         let mut sources = Vec::new();
         let mut seen = std::collections::HashSet::new();
         let mut subtitles = Vec::new();
         for (path, label) in PROVIDERS {
-            let mut request = self.client.get(format!("{API}{path}"))
-                .headers(default_headers())
-                .query(&[
-                    ("title", title),
-                    ("mediaType", kind),
-                    ("year", year),
-                    ("tmdbId", &tmdb_id.to_string()),
-                    ("imdbId", imdb),
-                    ("enc", "2"),
-                    ("seed", seed),
-                ]);
-            if tv_episode {
-                request = request.query(&[
-                    ("seasonId", season.unwrap().to_string()),
-                    ("episodeId", episode.unwrap().to_string()),
-                    ("totalSeasons", metadata.get("number_of_seasons").and_then(Value::as_u64).unwrap_or(0).to_string()),
-                ]);
-            }
-            let response = match request.send().await {
-                Ok(response) if response.status().is_success() => response,
-                _ => continue,
+            let body = match self.provider_payload(
+                path, tmdb_id, kind, title, year, imdb, tv_episode, season, episode,
+                metadata.get("number_of_seasons").and_then(Value::as_u64).unwrap_or(0), &seed,
+            ).await {
+                Ok(body) => body,
+                Err(_) => continue,
             };
-            let mut body = match response.text().await { Ok(body) => body.trim().to_string(), Err(_) => continue };
+            let mut body = body.trim().to_string();
             if body.starts_with('"') {
                 if let Ok(unquoted) = serde_json::from_str::<String>(&body) { body = unquoted; }
             }
             if body.starts_with('{') { continue; }
-            let decoded = match decrypt_payload(&body, seed, tmdb_id as u32) {
+            let decoded = match decrypt_payload(&body, &seed, tmdb_id as u32) {
                 Ok(decoded) => decoded,
-                Err(_) => continue,
+                Err(_) => {
+                    self.seed_cache.lock().await.remove(&tmdb_id);
+                    let fresh = match self.get_seed(tmdb_id).await { Ok(seed) => seed, Err(_) => continue };
+                    seed = fresh;
+                    let retry_body = match self.provider_payload(
+                        path, tmdb_id, kind, title, year, imdb, tv_episode, season, episode,
+                        metadata.get("number_of_seasons").and_then(Value::as_u64).unwrap_or(0), &seed,
+                    ).await {
+                        Ok(body) => body,
+                        Err(_) => continue,
+                    };
+                    let retry_body = retry_body.trim().trim_matches('"').to_string();
+                    match decrypt_payload(&retry_body, &seed, tmdb_id as u32) {
+                        Ok(decoded) => decoded,
+                        Err(_) => continue,
+                    }
+                }
             };
             let payload: Value = match serde_json::from_str(&decoded) { Ok(value) => value, Err(_) => continue };
             let inherited = vec![
