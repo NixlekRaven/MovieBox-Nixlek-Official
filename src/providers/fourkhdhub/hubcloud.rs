@@ -862,6 +862,19 @@ mod tests {
             extract_script_resolver_urls(&double_html),
             vec![target.to_string()]
         );
+
+        let single_encoded = base64::engine::general_purpose::STANDARD.encode(target);
+        let single_html = format!(r#"<script>var   url = atob('{single_encoded}');</script>"#);
+        assert_eq!(
+            extract_script_resolver_urls(&single_html),
+            vec![target.to_string()]
+        );
+
+        let spaced_r_html = format!(r#"<script>let url = "r={encoded}";</script>"#);
+        assert_eq!(
+            extract_script_resolver_urls(&spaced_r_html),
+            vec![target.to_string()]
+        );
     }
 
     #[test]
