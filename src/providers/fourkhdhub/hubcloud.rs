@@ -490,7 +490,7 @@ fn extract_script_resolver_urls(html: &str) -> Vec<String> {
     let mut urls = Vec::new();
     let mut add_candidate = |candidate: &str| {
         if let Ok(url) = validate_playback_url(candidate)
-            && is_resolver_mirror_candidate(&url, "")
+            && (is_resolver_mirror_candidate(&url, "") || is_hubcloud_intermediate_url(&url))
             && !urls.contains(&url)
         {
             urls.push(url);
