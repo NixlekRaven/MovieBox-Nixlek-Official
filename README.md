@@ -55,7 +55,7 @@
 ## Contents
 
 - [What's New](#-whats-new-in-v0145)
-- [Servers](#servers)
+- [Providers](#providers-available-in-moviebox-nixlek-official)
 - [Features](#-features)
 - [Requirements](#requirements)
 - [Installation](#installation)
