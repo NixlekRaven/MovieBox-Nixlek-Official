@@ -111,16 +111,21 @@ impl VidCoreClient {
                         .unwrap_or("VidCore");
                     skipped.insert(label.to_string());
 
-                    let mut inherited = vec![
-                        ("Referer".to_string(), format!("{base}/")),
-                        ("Origin".to_string(), base.to_string()),
-                        ("User-Agent".to_string(), USER_AGENT.to_string()),
-                    ];
+                    let mut inherited = Vec::new();
                     if let Some(headers) = group.get("headers").and_then(Value::as_object) {
                         for (name, value) in headers {
                             if let Some(value) = value.as_str() {
                                 inherited.push((name.clone(), value.to_string()));
                             }
+                        }
+                    }
+                    for (name, value) in [
+                        ("Referer".to_string(), format!("{base}/")),
+                        ("Origin".to_string(), base.to_string()),
+                        ("User-Agent".to_string(), USER_AGENT.to_string()),
+                    ] {
+                        if !inherited.iter().any(|(existing, _): &(String,String)| existing.eq_ignore_ascii_case(&name)) {
+                            inherited.push((name, value));
                         }
                     }
                     let nested = group
