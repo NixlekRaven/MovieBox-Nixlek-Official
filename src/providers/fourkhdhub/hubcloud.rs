@@ -50,6 +50,17 @@ pub async fn resolve(
                 )
             })
             .collect::<Vec<_>>();
+        let mut intermediate_urls = Vec::new();
+        for node in resolver.select(&SEL_LINKS) {
+            if let Some(href) = node.value().attr("href")
+                && let Ok(absolute) = Url::parse(href)
+                    .or_else(|_| Url::parse(&resolver_referer)?.join(href))
+                && is_hubcloud_intermediate_url(absolute.as_str())
+                && !intermediate_urls.contains(&absolute.to_string())
+            {
+                intermediate_urls.push(absolute.to_string());
+            }
+        }
         let script_urls = extract_script_resolver_urls(&resolver_html);
         candidates.extend(
             resolver
@@ -77,7 +88,7 @@ pub async fn resolve(
         );
         // Explicitly drop the non-Send scraper DOM before the async resolver loop.
         drop(resolver);
-        (script_urls, candidates)
+        (script_urls.into_iter().chain(intermediate_urls).collect::<Vec<_>>(), candidates)
     };
 
     // Some HubCloud script targets are intermediate pages. Walk a small,
@@ -157,7 +168,21 @@ pub async fn resolve(
                     Some((href.to_string(), label))
                 })
                 .collect::<Vec<_>>();
-            (links, extract_script_resolver_urls(&nested_html))
+            let mut nested_intermediates = Vec::new();
+            for (href, _) in &links {
+                if let Ok(absolute) = Url::parse(href)
+                    .or_else(|_| Url::parse(&nested_referer)?.join(href))
+                    && is_hubcloud_intermediate_url(absolute.as_str())
+                    && !nested_intermediates.contains(&absolute.to_string())
+                {
+                    nested_intermediates.push(absolute.to_string());
+                }
+            }
+            let mut targets = extract_script_resolver_urls(&nested_html);
+            targets.extend(nested_intermediates);
+            targets.sort();
+            targets.dedup();
+            (links, targets)
         };
         log::info!(
             "4KHDHub HubCloud intermediate parsed host={} links={} script_targets={}",
