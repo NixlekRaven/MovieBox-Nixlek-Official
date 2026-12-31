@@ -3,7 +3,9 @@
 //! source URLs and request headers together so playback and downloads use the
 //! same authenticated request context.
 
+pub mod flixhqz;
 pub mod tmdb;
+pub mod vidcore;
 
 use std::collections::HashSet;
 
