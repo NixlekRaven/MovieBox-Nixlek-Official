@@ -209,8 +209,8 @@ pub fn source_from_json(
     Ok(ResolvedExternalSource {
         label: value
             .get("label")
-            .or_else(|| value.get("name"))
             .or_else(|| value.get("quality"))
+            .or_else(|| value.get("name"))
             .and_then(serde_json::Value::as_str)
             .unwrap_or(default_label)
             .to_string(),
