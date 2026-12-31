@@ -3,7 +3,7 @@ use crate::providers::{
     models::{CatalogItem, Episode, MediaDetails, MediaType, ProviderError, ProviderKind, ProviderMediaId, Release, Season, SourceMirror},
     Provider, ProviderCapabilities, ReleaseProvider,
 };
-use reqwest::Client;
+use reqwest::{Client, Url};
 use serde_json::{Map, Value};
 use std::{collections::{HashMap, HashSet}, time::Duration};
 
