@@ -1403,12 +1403,16 @@ impl App {
                 if context.provider == ProviderKind::FourKHdHub
                     || context.provider == ProviderKind::Dramachi
                     || context.provider.is_bdix()
+                    || matches!(context.provider, ProviderKind::Videasy | ProviderKind::HdBox | ProviderKind::FlixHqz | ProviderKind::HdToday | ProviderKind::SFlix | ProviderKind::MultiEmbed | ProviderKind::VidCore | ProviderKind::HiAnime | ProviderKind::Miruro)
                 {
                     let sender = self.action_sender.clone();
                     let fourk_client = self.service.fourk_client.clone();
                     let dramachi_client = self.service.dramachi_client.clone();
                     let circleftp_client = self.service.circleftp_client.clone();
                     let dhakaflix_client = self.service.dhakaflix_client.clone();
+                    let hianime_client = self.service.hianime_client.clone();
+                    let miruro_client = self.service.miruro_client.clone();
+                    let external_movie_tv = self.service.external_movie_tv.clone();
                     let id = subject_id.clone();
                     self.request_tasks.spawn_streams(async move {
                         let result = match context.provider {
@@ -1442,14 +1446,12 @@ impl App {
                                 )
                                 .await
                             }
-                            _ => {
-                                crate::providers::ReleaseProvider::episode_streams(
-                                    &dhakaflix_client,
-                                    &id,
-                                    season,
-                                    episode,
-                                )
-                                .await
+                            ProviderKind::BdixDhakaFlix => crate::providers::ReleaseProvider::episode_streams(&dhakaflix_client, &id, season, episode).await,
+                            ProviderKind::HiAnime => crate::providers::ReleaseProvider::episode_streams(&hianime_client, &id, season, episode).await,
+                            ProviderKind::Miruro => crate::providers::ReleaseProvider::episode_streams(&miruro_client, &id, season, episode).await,
+                            kind => match external_movie_tv.get(&kind) {
+                                Some(client) => crate::providers::ReleaseProvider::episode_streams(client, &id, season, episode).await,
+                                None => Err(crate::providers::models::ProviderError::Unavailable(format!("{} is not configured", kind.label()))),
                             }
                         };
                         match result {
