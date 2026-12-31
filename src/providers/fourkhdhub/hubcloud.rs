@@ -54,7 +54,11 @@ pub async fn resolve(
         // extraction misses this FSL/R2 candidate on newer resolver pages.
         for url in extract_script_resolver_urls(&resolver_html) {
             if !candidates.iter().any(|(_, existing, _)| existing == &url) {
-                candidates.push((score(&url, "Script resolver", intent), url, "Script resolver".into()));
+                candidates.push((
+                    score(&url, "Script resolver", intent),
+                    url,
+                    "Script resolver".into(),
+                ));
             }
         }
         candidates.extend(
@@ -412,7 +416,8 @@ fn extract_script_resolver_urls(html: &str) -> Vec<String> {
                 {
                     add_candidate(&decoded);
                 }
-                if let Ok(decoded) = base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(encoded)
+                if let Ok(decoded) =
+                    base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(encoded)
                     && let Ok(decoded) = String::from_utf8(decoded)
                 {
                     add_candidate(&decoded);
@@ -795,16 +800,24 @@ mod tests {
         let target = "https://bucket.r2.cloudflarestorage.com/object/video.mkv?X-Amz-Signature=abc";
         let encoded = base64::engine::general_purpose::STANDARD.encode(target);
         let html = format!(r#"<script>var url = "r={encoded}";</script>"#);
-        assert_eq!(extract_script_resolver_urls(&html), vec![target.to_string()]);
+        assert_eq!(
+            extract_script_resolver_urls(&html),
+            vec![target.to_string()]
+        );
 
         let direct = format!(r#"<script>const url = "{target}";</script>"#);
-        assert_eq!(extract_script_resolver_urls(&direct), vec![target.to_string()]);
-
-        let double_encoded = base64::engine::general_purpose::STANDARD.encode(
-            base64::engine::general_purpose::STANDARD.encode(target)
+        assert_eq!(
+            extract_script_resolver_urls(&direct),
+            vec![target.to_string()]
         );
+
+        let double_encoded = base64::engine::general_purpose::STANDARD
+            .encode(base64::engine::general_purpose::STANDARD.encode(target));
         let double_html = format!(r#"<script>var url = atob(atob('{double_encoded}'));</script>"#);
-        assert_eq!(extract_script_resolver_urls(&double_html), vec![target.to_string()]);
+        assert_eq!(
+            extract_script_resolver_urls(&double_html),
+            vec![target.to_string()]
+        );
     }
 
     #[test]
