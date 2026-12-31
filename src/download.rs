@@ -580,11 +580,10 @@ where
                 Ok(Err(error)) => {
                     file.flush().await?;
                     log::warn!(
-                        "download segment stream failed host={} segment={} attempt={} received_bytes={} reason={}",
+                        "download stream failed host={} attempt={} offset={} reason={}",
                         crate::logging::sanitize_url(url),
-                        segment_index + 1,
                         attempt,
-                        written,
+                        offset,
                         error,
                     );
                     last_error = Some(DownloadError::Network(error));
@@ -593,12 +592,10 @@ where
                 Err(_) => {
                     file.flush().await?;
                     log::warn!(
-                        "download segment read timed out host={} segment={} attempt={} received_bytes={} expected_bytes={}",
+                        "download read timed out host={} attempt={} offset={}",
                         crate::logging::sanitize_url(url),
-                        segment_index + 1,
                         attempt,
-                        written,
-                        expected,
+                        offset,
                     );
                     last_error = Some(DownloadError::InvalidRange("read timeout".into()));
                     break;
