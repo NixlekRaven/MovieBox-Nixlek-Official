@@ -80,59 +80,114 @@ pub async fn resolve(
         (script_urls, candidates)
     };
 
-    // HubCloud script targets can be intermediate vcloud.php/testzip.php
-    // pages. Fetch them only after the resolver DOM has been dropped.
-    for url in script_urls {
-        if is_hubcloud_intermediate_url(&url) {
-            if let Ok(response) = client
-                .get(&url)
-                .header(reqwest::header::REFERER, &resolver_referer)
-                .send()
-                .await
-                && let Ok(response) = response.error_for_status()
-            {
-                let nested_referer = response.url().to_string();
-                if let Ok(nested_html) = response.text().await {
-                    let nested_links = {
-                        let nested_document = Html::parse_document(&nested_html);
-                        nested_document
-                            .select(&SEL_LINKS)
-                            .filter_map(|node| {
-                                let href = node.value().attr("href")?;
-                                let label = node.text().collect::<String>();
-                                Some((href.to_string(), label))
-                            })
-                            .collect::<Vec<_>>()
-                    };
-                    for (raw_href, label) in nested_links {
-                        let Ok(absolute) = Url::parse(&raw_href)
-                            .or_else(|_| Url::parse(&nested_referer)?.join(&raw_href))
-                        else {
-                            continue;
-                        };
-                        let Ok(candidate_url) = validate_playback_url(absolute.as_str()) else {
-                            continue;
-                        };
-                        if is_resolver_mirror_candidate(&candidate_url, &label)
-                            && !candidates
-                                .iter()
-                                .any(|(_, existing, _)| existing == &candidate_url)
-                        {
-                            candidates.push((
-                                score(&candidate_url, &label, intent),
-                                candidate_url,
-                                clean_label(&label),
-                            ));
-                        }
-                    }
-                }
+    // Some HubCloud script targets are intermediate pages. Walk a small,
+    // bounded chain because the first page may itself build the final mirror
+    // URL in JavaScript rather than exposing it as an anchor.
+    log::info!(
+        "4KHDHub HubCloud script extraction found {} validated target(s)",
+        script_urls.len()
+    );
+    let mut pending = script_urls
+        .into_iter()
+        .map(|url| (url, 0usize))
+        .collect::<Vec<_>>();
+    let mut visited = std::collections::HashSet::new();
+    while let Some((url, depth)) = pending.pop() {
+        if !visited.insert(url.clone()) || visited.len() > 12 {
+            continue;
+        }
+        if !is_hubcloud_intermediate_url(&url) {
+            if !candidates.iter().any(|(_, existing, _)| existing == &url) {
+                candidates.push((
+                    score(&url, "Script resolver", intent),
+                    url,
+                    "Script resolver".into(),
+                ));
             }
-        } else if !candidates.iter().any(|(_, existing, _)| existing == &url) {
-            candidates.push((
-                score(&url, "Script resolver", intent),
-                url,
-                "Script resolver".into(),
-            ));
+            continue;
+        }
+        if depth >= 2 {
+            log::debug!("4KHDHub HubCloud nested-page depth limit reached");
+            continue;
+        }
+        let response = match client
+            .get(&url)
+            .header(reqwest::header::REFERER, &resolver_referer)
+            .send()
+            .await
+        {
+            Ok(response) => response,
+            Err(error) => {
+                log::warn!(
+                    "4KHDHub HubCloud intermediate request failed host={} reason={}",
+                    crate::logging::sanitize_url(&url),
+                    error
+                );
+                continue;
+            }
+        };
+        let status = response.status();
+        let nested_referer = response.url().to_string();
+        if !status.is_success() {
+            log::warn!(
+                "4KHDHub HubCloud intermediate rejected host={} status={}",
+                crate::logging::sanitize_url(&url),
+                status
+            );
+            continue;
+        }
+        let nested_html = match response.text().await {
+            Ok(html) => html,
+            Err(error) => {
+                log::warn!(
+                    "4KHDHub HubCloud intermediate body failed host={} reason={}",
+                    crate::logging::sanitize_url(&url),
+                    error
+                );
+                continue;
+            }
+        };
+        let (nested_links, nested_scripts) = {
+            let nested_document = Html::parse_document(&nested_html);
+            let links = nested_document
+                .select(&SEL_LINKS)
+                .filter_map(|node| {
+                    let href = node.value().attr("href")?;
+                    let label = node.text().collect::<String>();
+                    Some((href.to_string(), label))
+                })
+                .collect::<Vec<_>>();
+            (links, extract_script_resolver_urls(&nested_html))
+        };
+        log::info!(
+            "4KHDHub HubCloud intermediate parsed host={} links={} script_targets={}",
+            crate::logging::sanitize_url(&url),
+            nested_links.len(),
+            nested_scripts.len()
+        );
+        for (raw_href, label) in nested_links {
+            let Ok(absolute) = Url::parse(&raw_href)
+                .or_else(|_| Url::parse(&nested_referer)?.join(&raw_href))
+            else {
+                continue;
+            };
+            let Ok(candidate_url) = validate_playback_url(absolute.as_str()) else {
+                continue;
+            };
+            if is_resolver_mirror_candidate(&candidate_url, &label)
+                && !candidates
+                    .iter()
+                    .any(|(_, existing, _)| existing == &candidate_url)
+            {
+                candidates.push((
+                    score(&candidate_url, &label, intent),
+                    candidate_url,
+                    clean_label(&label),
+                ));
+            }
+        }
+        for nested_url in nested_scripts {
+            pending.push((nested_url, depth + 1));
         }
     }
 
