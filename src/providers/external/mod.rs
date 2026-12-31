@@ -171,12 +171,17 @@ pub fn source_from_json(
         .to_string();
     validate_media_url(&url)?;
 
-    let mut headers = inherited_headers.to_vec();
+    let mut headers = Vec::new();
     if let Some(object) = value.get("headers").and_then(serde_json::Value::as_object) {
         for (name, value) in object {
             if let Some(value) = value.as_str() {
                 headers.push((name.clone(), value.to_string()));
             }
+        }
+    }
+    for (name, value) in inherited_headers {
+        if !headers.iter().any(|(existing, _): &(String, String)| existing.eq_ignore_ascii_case(name)) {
+            headers.push((name.clone(), value.clone()));
         }
     }
     let subtitles = value
