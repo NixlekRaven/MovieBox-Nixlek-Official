@@ -109,7 +109,7 @@ pub(super) fn provider_glyph(
             crate::providers::models::ProviderKind::BdixDhakaFlix => "◇",
             crate::providers::models::ProviderKind::Addons => "✦",
             crate::providers::models::ProviderKind::Dramachi => "✧",
-            crate::providers::models::crate::providers::models::ProviderKind::Videasy => "◍",
+            crate::providers::models::ProviderKind::Videasy => "◍",
             crate::providers::models::ProviderKind::HdBox => "◉",
             crate::providers::models::ProviderKind::FlixHqz => "⬡",
             crate::providers::models::ProviderKind::HdToday => "⬢",
