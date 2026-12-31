@@ -219,7 +219,7 @@ fn hydrate_value(raw: &Value, flat: &[Value], chunks: &HashMap<i64,Value>, visit
     Ok(raw.clone())
 }
 fn constant(index: i64) -> Result<Value,ProviderError> {
-    match index { -1..=-6 => Ok(Value::Null), _ => Err(ProviderError::Parsing("Miruro unknown reference constant".into())) }
+    if (-6..=-1).contains(&index) { Ok(Value::Null) } else { Err(ProviderError::Parsing("Miruro unknown reference constant".into())) }
 }
 
 #[cfg(test)]
