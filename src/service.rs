@@ -17,6 +17,9 @@ pub struct MovieBoxService {
     pub dhakaflix_client: DhakaFlixClient,
     pub addon_client: crate::providers::addons::AddonClient,
     pub dramachi_client: crate::providers::dramachi::DramachiClient,
+    pub hianime_client: crate::providers::external::hianime::HiAnimeClient,
+    pub miruro_client: crate::providers::external::miruro::MiruroClient,
+    pub external_movie_tv: std::collections::HashMap<ProviderKind, crate::providers::external::movie_tv::MovieTvProvider>,
     pub http_client: reqwest::Client,
 }
 
@@ -28,11 +31,34 @@ impl Default for MovieBoxService {
 
 impl MovieBoxService {
     pub fn new() -> Self {
+        Self::new_with_config(&crate::config::Config::default())
+    }
+
+    pub fn new_with_config(config: &crate::config::Config) -> Self {
         let http_client = crate::net::http_client_builder()
             .timeout(std::time::Duration::from_secs(15))
             .build()
             .unwrap_or_default();
 
+        let mut external_movie_tv = std::collections::HashMap::new();
+        if let Some(api_key) = config.tmdb_api_key.as_deref().filter(|key| !key.trim().is_empty()) {
+            let providers = [
+                (ProviderKind::Videasy, crate::providers::external::ExternalProvider::Videasy, config.videasy_enabled),
+                (ProviderKind::HdBox, crate::providers::external::ExternalProvider::HdBox, config.hdbox_enabled),
+                (ProviderKind::FlixHqz, crate::providers::external::ExternalProvider::FlixHqz, config.flixhqz_enabled),
+                (ProviderKind::HdToday, crate::providers::external::ExternalProvider::HdToday, config.hdtoday_enabled),
+                (ProviderKind::SFlix, crate::providers::external::ExternalProvider::SFlix, config.sflix_enabled),
+                (ProviderKind::MultiEmbed, crate::providers::external::ExternalProvider::MultiEmbed, config.multiembed_enabled),
+                (ProviderKind::VidCore, crate::providers::external::ExternalProvider::VidCore, config.vidcore_enabled),
+            ];
+            for (kind, extractor, enabled) in providers {
+                if enabled {
+                    if let Ok(provider) = crate::providers::external::movie_tv::MovieTvProvider::new(kind, extractor, api_key) {
+                        external_movie_tv.insert(kind, provider);
+                    }
+                }
+            }
+        }
         Self {
             client: MovieBoxClient::new(),
             fourk_client: FourKHdHubClient::new().ok(),
@@ -40,6 +66,9 @@ impl MovieBoxService {
             dhakaflix_client: DhakaFlixClient::new(),
             addon_client: crate::providers::addons::AddonClient::new(),
             dramachi_client: crate::providers::dramachi::DramachiClient::new(),
+            hianime_client: crate::providers::external::hianime::HiAnimeClient::new(),
+            miruro_client: crate::providers::external::miruro::MiruroClient::new(),
+            external_movie_tv,
             http_client,
         }
     }
@@ -56,6 +85,9 @@ impl MovieBoxService {
             ProviderKind::BdixDhakaFlix => Provider::capabilities(&self.dhakaflix_client),
             ProviderKind::Addons => Provider::capabilities(&self.addon_client),
             ProviderKind::Dramachi => Provider::capabilities(&self.dramachi_client),
+            ProviderKind::HiAnime => Provider::capabilities(&self.hianime_client),
+            ProviderKind::Miruro => Provider::capabilities(&self.miruro_client),
+            kind => self.external_movie_tv.get(&kind).map(Provider::capabilities).unwrap_or_default(),
         }
     }
 
@@ -90,6 +122,14 @@ impl MovieBoxService {
             }
             ProviderKind::Addons => Provider::search(&self.addon_client, query, page).await,
             ProviderKind::Dramachi => Provider::search(&self.dramachi_client, query, page).await,
+            ProviderKind::HiAnime => Provider::search(&self.hianime_client, query, page).await,
+            ProviderKind::Miruro => Provider::search(&self.miruro_client, query, page).await,
+            kind => {
+                let external = self.external_movie_tv.get(&kind).ok_or_else(|| ProviderError::Unavailable(
+                    format!("{} requires an enabled provider and a configured TMDB API key", kind.label())
+                ))?;
+                Provider::search(external, query, page).await
+            }
         }
     }
 
@@ -158,6 +198,14 @@ impl MovieBoxService {
             }
             ProviderKind::Addons => Provider::details(&self.addon_client, subject_id).await,
             ProviderKind::Dramachi => Provider::details(&self.dramachi_client, subject_id).await,
+            ProviderKind::HiAnime => Provider::details(&self.hianime_client, subject_id).await,
+            ProviderKind::Miruro => Provider::details(&self.miruro_client, subject_id).await,
+            kind => {
+                let external = self.external_movie_tv.get(&kind).ok_or_else(|| ProviderError::Unavailable(
+                    format!("{} requires an enabled provider and a configured TMDB API key", kind.label())
+                ))?;
+                Provider::details(external, subject_id).await
+            }
         }
     }
 
