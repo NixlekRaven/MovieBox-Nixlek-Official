@@ -533,6 +533,25 @@ mod tests {
     use super::*;
 
     #[test]
+    fn external_provider_kinds_round_trip_and_are_toggleable() {
+        let providers = [
+            ProviderKind::Videasy,
+            ProviderKind::HdBox,
+            ProviderKind::FlixHqz,
+            ProviderKind::HdToday,
+            ProviderKind::SFlix,
+            ProviderKind::MultiEmbed,
+            ProviderKind::VidCore,
+            ProviderKind::HiAnime,
+            ProviderKind::Miruro,
+        ];
+        for provider in providers {
+            assert_eq!(ProviderKind::parse(provider.cache_key()), Some(provider));
+            assert!(ProviderKind::ENABLED.contains(&provider));
+        }
+    }
+
+    #[test]
     fn test_release_resolution_parsing() {
         let make_release = |q: Option<&str>| Release {
             provider: ProviderKind::BdixCircleFtp,
