@@ -15,6 +15,7 @@ const HOST_POOL: &[&str] = &[
     "https://4khdhub.one/",
 ];
 const BROWSER_UA: &str = crate::net::DEFAULT_BROWSER_USER_AGENT;
+const MIRROR_RESOLVER_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(45);
 // A release can expose several resolver mirrors, each with multiple file hosts.
 // Six candidates was too restrictive and could reject a valid later mirror.
 const MAX_PREFLIGHT_CANDIDATES: usize = 24;
@@ -250,7 +251,7 @@ impl FourKHdHubClient {
                             .map(|url| vec![(url, mirror_label, mirror_headers)])
                     }
                 };
-                tokio::time::timeout(std::time::Duration::from_millis(7000), fetch)
+                tokio::time::timeout(MIRROR_RESOLVER_TIMEOUT, fetch)
                     .await
                     .map_err(|_| {
                         FourKHdHubError::NoPlayableMirror("mirror resolver timed out".into())
@@ -412,7 +413,7 @@ impl FourKHdHubClient {
                             .map(|url| vec![(url, mirror_label, mirror_headers)])
                     }
                 };
-                tokio::time::timeout(std::time::Duration::from_millis(7000), fetch)
+                tokio::time::timeout(MIRROR_RESOLVER_TIMEOUT, fetch)
                     .await
                     .map_err(|_| {
                         FourKHdHubError::NoPlayableMirror("mirror resolver timed out".into())
