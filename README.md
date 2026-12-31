@@ -45,6 +45,7 @@
 ## Contents
 
 - [What's New](#-whats-new-in-v0145)
+- [Servers](#servers)
 - [Features](#-features)
 - [Requirements](#requirements)
 - [Installation](#installation)
@@ -84,75 +85,115 @@
 
 </details>
 
+## Servers
+
+MovieBox-Nixlek brings together dedicated streaming sources and community integrations. Each server has its own catalogue or media role, so you can switch sources without leaving the app.
+
+<table>
+  <tr>
+    <td width="33%" valign="top">
+      <h3>🎬 MovieBox</h3>
+      <strong>Movies &amp; TV</strong>
+      <p>Explore a broad movie and series catalogue, with available seasons, language options, and subtitles.</p>
+      <sub>GENERAL STREAMING CATALOGUE</sub>
+    </td>
+    <td width="33%" valign="top">
+      <h3>💜 4KHDHub</h3>
+      <strong>High-resolution releases</strong>
+      <p>Browse movie and TV releases with quality options such as 4K UHD and 1080p when provided by the source.</p>
+      <sub>4K UHD · 1080P</sub>
+    </td>
+    <td width="33%" valign="top">
+      <h3>🌸 Dramachi</h3>
+      <strong>Anime &amp; Animation</strong>
+      <p>A dedicated destination for anime, animated series, and animated movies.</p>
+      <sub>ANIMATION CATALOGUE</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="33%" valign="top">
+      <h3>⚡ CircleFTP</h3>
+      <strong>BDIX media server</strong>
+      <p>Access a local media source designed for compatible Bangladesh ISP networks.</p>
+      <sub>LOCAL BDIX STREAMING</sub>
+    </td>
+    <td width="33%" valign="top">
+      <h3>📡 DhakaFlix</h3>
+      <strong>BDIX media index</strong>
+      <p>Discover locally indexed movies and shows through supported BDIX connectivity.</p>
+      <sub>LOCAL BDIX CATALOGUE</sub>
+    </td>
+    <td width="33%" valign="top">
+      <h3>🧩 Addons</h3>
+      <strong>Community integrations</strong>
+      <p>Connect compatible Stremio HTTP addons to extend catalogues and discover additional streams.</p>
+      <sub>USER-CONFIGURED SOURCES</sub>
+    </td>
+  </tr>
+</table>
+
 ## ✨ Features
 
-A multi-source streaming experience with dedicated providers, flexible playback, and a built-in personal media toolkit.
+A focused set of tools for discovering, watching, and managing your media in one terminal workspace.
 
-<p align="center">
-  <img src="https://img.shields.io/badge/MOVIEBOX-Movies%20%26%20TV-E85D04?style=for-the-badge&logo=film&logoColor=white" alt="MovieBox">
-  <img src="https://img.shields.io/badge/4KHDHUB-4K%20Streaming-6C63FF?style=for-the-badge&logo=4k&logoColor=white" alt="4KHDHub">
-  <img src="https://img.shields.io/badge/DRAMACHI-Anime%20%26%20Animation-E84393?style=for-the-badge&logo=crunchyroll&logoColor=white" alt="DramaChi">
-  <img src="https://img.shields.io/badge/FTP-Local%20Streaming-16A085?style=for-the-badge&logo=server&logoColor=white" alt="FTP providers">
-</p>
-
-<details>
-<summary><strong>🟠 MovieBox — Movies &amp; TV Catalogue</strong></summary>
-
-A general-purpose catalogue for discovering newly added and trending entertainment.
-
-- Movies and TV shows across a wide range of genres.
-- Browse newly available titles and explore the wider catalogue.
-- Open title details and select available playback sources.
-
-</details>
-
-<details>
-<summary><strong>🟣 4KHDHub — High-Resolution Streaming</strong></summary>
-
-A provider focused on high-resolution movie and TV streaming.
-
-- Movies and TV shows with 4K-focused streaming options where available.
-- Choose from the resolutions and playback sources offered for each title.
-- Ideal for viewers who want to prioritize picture quality.
-
-</details>
-
-<details>
-<summary><strong>🌸 DramaChi — Anime &amp; Animation</strong></summary>
-
-A dedicated destination for animated entertainment.
-
-- Anime series and animated movies.
-- A catalogue centered on animation and related content.
-- Find and play available episodes or titles through supported sources.
-
-</details>
-
-<details>
-<summary><strong>🟢 FTP Providers — Local Network Streaming</strong></summary>
-
-Connect to supported FTP-based media sources and stream content through the app's local playback workflow.
-
-- Access movies, shows, and other media hosted on FTP servers.
-- Stream supported media from configured FTP sources.
-- Useful for personal media libraries and content shared across a local network.
-
-</details>
-
-| Feature | Details |
-|:--|:--|
-| **Live TV** | M3U playlists, channel categories, EPG support, and search. |
-| **Resolution Picker** | Select 4K, 1080p, 720p, 480p, or Auto quality when provided by the source. |
-| **External Players** | Launch streams in supported external media players. |
-| **Subtitles** | Multi-language subtitle selection. |
-| **Downloads** | Multi-source download recovery, resumable transfers, and provider-aware source handling. |
-| **Navigation** | Keyboard and mouse navigation with a command palette. |
-| **Themes** | Built-in themes for a personalized terminal experience. |
-| **Continue Watching** | Pick up where you left off. |
-| **History & Favorites** | Keep track of watched titles and save favorites locally. |
-| **Network Monitor** | Local adapter traffic and connection latency on supported platforms. |
-| **Local Data** | Personal library information is stored locally. |
-| **Privacy** | No telemetry or analytics. |
+<table>
+  <tr>
+    <td width="33%" valign="top">
+      <h3>📺 Live TV</h3>
+      <p>Browse M3U playlists, channel categories, EPG information, and searchable live channels.</p>
+    </td>
+    <td width="33%" valign="top">
+      <h3>🎚️ Quality Control</h3>
+      <p>Choose 4K, 1080p, 720p, 480p, or Auto when those resolutions are available from a source.</p>
+    </td>
+    <td width="33%" valign="top">
+      <h3>▶️ Flexible Playback</h3>
+      <p>Launch streams through supported external media players and keep playback controls close at hand.</p>
+    </td>
+  </tr>
+  <tr>
+    <td width="33%" valign="top">
+      <h3>💬 Subtitles</h3>
+      <p>Select from available subtitle languages for supported titles and streams.</p>
+    </td>
+    <td width="33%" valign="top">
+      <h3>⬇️ Smart Downloads</h3>
+      <p>Use multi-source recovery, resumable transfers, and provider-aware source handling.</p>
+    </td>
+    <td width="33%" valign="top">
+      <h3>⌨️ Fast Navigation</h3>
+      <p>Move around with keyboard or mouse controls, shortcuts, and a built-in command palette.</p>
+    </td>
+  </tr>
+  <tr>
+    <td width="33%" valign="top">
+      <h3>🎨 Themes</h3>
+      <p>Personalize the terminal interface with built-in visual themes.</p>
+    </td>
+    <td width="33%" valign="top">
+      <h3>⏯️ Continue Watching</h3>
+      <p>Return to supported titles and pick up where you left off.</p>
+    </td>
+    <td width="33%" valign="top">
+      <h3>❤️ History &amp; Favorites</h3>
+      <p>Keep a local record of watched titles and save favourites for quick access.</p>
+    </td>
+  </tr>
+  <tr>
+    <td width="33%" valign="top">
+      <h3>📶 Network Monitor</h3>
+      <p>View local adapter traffic and connection latency on supported platforms.</p>
+    </td>
+    <td width="33%" valign="top">
+      <h3>🗂️ Local Data</h3>
+      <p>Keep personal library information and app data stored locally.</p>
+    </td>
+    <td width="33%" valign="top">
+      <h3>🔒 Privacy First</h3>
+      <p>No telemetry or analytics are built into the application.</p>
+    </td>
+  </tr>
+</table>
 
 ## Requirements
 
