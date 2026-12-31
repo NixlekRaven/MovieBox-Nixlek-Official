@@ -206,7 +206,7 @@ impl MultiEmbedClient {
                             }
                         }
                     }
-                    if let Some(first) = sources.first_mut() { first.subtitles = subs; }
+                    for source in &mut sources { source.subtitles = subs.clone(); }
                 }
             }
         }
