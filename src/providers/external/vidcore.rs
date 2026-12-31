@@ -128,6 +128,17 @@ impl VidCoreClient {
                             inherited.push((name, value));
                         }
                     }
+                    let group_subtitles = group.get("data")
+                        .and_then(|data| data.get("subtitles"))
+                        .and_then(Value::as_array)
+                        .map(|subs| subs.iter().filter_map(|sub| {
+                            let url = sub.get("url").or_else(|| sub.get("file")).and_then(Value::as_str)?;
+                            if validate_media_url(url).is_err() { return None; }
+                            let label = sub.get("label").or_else(|| sub.get("lang"))
+                                .and_then(Value::as_str).unwrap_or("Subtitle");
+                            Some((label.to_string(),url.to_string()))
+                        }).collect::<Vec<_>>())
+                        .unwrap_or_default();
                     let nested = group
                         .get("data")
                         .and_then(|data| data.get("sources"))
@@ -163,31 +174,17 @@ impl VidCoreClient {
                                         .contains(".mpd")
                                         .then(|| "application/dash+xml".into());
                                 }
+                                for (label,url) in &group_subtitles {
+                                    if !source.subtitles.iter().any(|(existing,_)| existing == label) {
+                                        source.subtitles.push((label.clone(),url.clone()));
+                                    }
+                                }
                                 output.push(source);
                             }
                             Err(_) => continue,
                         }
                     }
 
-                    if let Some(subs) = group
-                        .get("data")
-                        .and_then(|data| data.get("subtitles"))
-                        .and_then(Value::as_array)
-                    {
-                        for sub in subs {
-                            if let Some(url) = sub.get("url").or_else(|| sub.get("file")).and_then(Value::as_str) {
-                                if validate_media_url(url).is_ok() {
-                                    let label = sub.get("label").or_else(|| sub.get("lang"))
-                                        .and_then(Value::as_str).unwrap_or("Subtitle");
-                                    for source in &mut output {
-                                        if !source.subtitles.iter().any(|(existing, _)| existing == label) {
-                                            source.subtitles.push((label.to_string(), url.to_string()));
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
                 }
                 if output.is_empty() || round == 3 || skipped.len() >= 12 {
                     break;
