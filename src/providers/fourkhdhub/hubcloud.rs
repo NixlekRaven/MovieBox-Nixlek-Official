@@ -566,7 +566,6 @@ fn extract_script_resolver_urls(html: &str) -> Vec<String> {
         remainder = &quoted[end + quote.len_utf8()..];
     }
 
-
     // Some HubCloud deployments assign the encoded resolver payload to a
     // variable other than "url" (or wrap it in helper functions). Scan quoted
     // script literals as data, decode bounded Base64 layers, and extract only
