@@ -73,7 +73,10 @@ impl HdBoxClient {
         ).await?;
         let subject_id = detail.pointer("/data/subject/subjectId")
             .or_else(|| detail.pointer("/subject/subjectId"))
-            .and_then(Value::as_str).or_else(|| detail.pointer("/data/subject/subjectId").and_then(Value::as_u64).map(|_| ""))
+            .and_then(|value| {
+                value.as_str().map(str::to_string)
+                    .or_else(|| value.as_u64().map(|number| number.to_string()))
+            })
             .filter(|id| !id.is_empty()).ok_or(ProviderError::NotFound)?;
 
         let is_tv = media_type == MediaType::Series;
