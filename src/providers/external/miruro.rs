@@ -1,0 +1,234 @@
+//! Miruro SvelteKit catalog and multi-mirror stream integration.
+use crate::providers::{
+    models::{CatalogItem, Episode, MediaDetails, MediaType, ProviderError, ProviderKind, ProviderMediaId, Release, Season, SourceMirror},
+    Provider, ProviderCapabilities, ReleaseProvider,
+};
+use reqwest::Client;
+use serde_json::{Map, Value};
+use std::{collections::HashMap, time::Duration};
+
+const BASE: &str = "https://miruro.cx";
+const UA: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+
+#[derive(Debug, Clone)]
+pub struct MiruroClient { client: Client }
+impl Default for MiruroClient { fn default() -> Self { Self::new() } }
+impl MiruroClient {
+    pub fn new() -> Self {
+        Self { client: crate::net::http_client_builder().timeout(Duration::from_secs(20)).build().unwrap_or_default() }
+    }
+    async fn data(&self, path: &str, query: &[(&str,String)]) -> Result<Vec<Value>, ProviderError> {
+        let mut url = format!("{BASE}{}/__data.json", path.trim_end_matches('/'));
+        if !query.is_empty() {
+            let qs = url::form_urlencoded::Serializer::new(String::new()).extend_pairs(query.iter().map(|(k,v)| (*k,v.as_str()))).finish();
+            url.push('?'); url.push_str(&qs);
+        }
+        let body = self.client.get(&url).header(reqwest::header::USER_AGENT, UA)
+            .header(reqwest::header::REFERER, format!("{BASE}/"))
+            .header(reqwest::header::ACCEPT, "application/json, */*;q=0.8")
+            .send().await.map_err(|e| ProviderError::Network(e.to_string()))?
+            .error_for_status().map_err(|e| ProviderError::Unavailable(e.to_string()))?
+            .text().await.map_err(|e| ProviderError::Network(e.to_string()))?;
+        parse_devalue_lines(&body)
+    }
+    fn identity(value: &str) -> Result<(String,String), ProviderError> {
+        let clean = value.trim();
+        let (id, slug) = clean.split_once('|').unwrap_or((clean, "x"));
+        if id.len() < 16 || id.len() > 64 || !id.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-') {
+            return Err(ProviderError::NotFound);
+        }
+        Ok((id.to_string(), slug.to_string()))
+    }
+    async fn watch(&self, id: &str, slug: &str, ep: &str) -> Result<Value, ProviderError> {
+        let nodes = self.data(&format!("/watch/{id}/{slug}"), &[("ep",ep.to_string())]).await?;
+        nodes.into_iter().find(|node| node.get("episodesData").is_some() || node.get("sourcesData").is_some())
+            .ok_or_else(|| ProviderError::Parsing("Miruro watch page data is missing expected fields".into()))
+    }
+    async fn episode_rows(&self, id: &str, slug: &str) -> Result<Vec<Episode>, ProviderError> {
+        let page = self.watch(id,slug,"1").await?;
+        let episodes = page.pointer("/episodesData/episodes").and_then(Value::as_array).ok_or(ProviderError::NotFound)?;
+        let mut out = Vec::new();
+        for ep in episodes {
+            let number = ep.get("number").and_then(Value::as_f64).unwrap_or(0.0);
+            if number < 0.0 { continue; }
+            let n = number as usize;
+            out.push(Episode {
+                season: 1, number: n,
+                title: ep.get("title").and_then(Value::as_str).map(str::to_string),
+                overview: ep.get("description").and_then(Value::as_str).map(str::to_string),
+            });
+        }
+        out.sort_by_key(|ep| ep.number);
+        if out.is_empty() { return Err(ProviderError::NotFound); }
+        Ok(out)
+    }
+    async fn resolve_episode(&self, id: &str, slug: &str, episode: usize) -> Result<Vec<SourceMirror>, ProviderError> {
+        let page = self.watch(id,slug,&episode.to_string()).await?;
+        let tracks = page.pointer("/sourcesData/tracks").and_then(Value::as_array).ok_or(ProviderError::NotFound)?;
+        let mut mirrors = Vec::new();
+        for track in tracks {
+            let track_name = track.get("track").and_then(Value::as_str).unwrap_or("sub");
+            let providers = track.get("providers").and_then(Value::as_array).cloned().unwrap_or_default();
+            for provider in providers {
+                let provider_name = provider.get("provider").and_then(Value::as_str).unwrap_or("Mirror");
+                let servers = provider.get("servers").and_then(Value::as_array).cloned().unwrap_or_default();
+                for server in servers {
+                    let headers_obj = server.get("headers").and_then(Value::as_object);
+                    let mut headers = vec![("User-Agent".into(),UA.into()),("Referer".into(),format!("{BASE}/")),("Origin".into(),BASE.into())];
+                    if let Some(object) = headers_obj {
+                        for (name,value) in object {
+                            if let Some(value) = value.as_str() {
+                                if !headers.iter().any(|(n,_)| n.eq_ignore_ascii_case(name)) { headers.push((name.clone(),value.to_string())); }
+                            }
+                        }
+                    }
+                    let streams = server.get("streams").and_then(Value::as_array).cloned().unwrap_or_default();
+                    for stream in streams {
+                        let Some(url) = stream.get("url").and_then(Value::as_str) else { continue };
+                        if !url.starts_with("http://") && !url.starts_with("https://") { continue; }
+                        let format = stream.get("format").and_then(Value::as_str).unwrap_or("hls");
+                        let direct_file = format.eq_ignore_ascii_case("mp4") || url.split('?').next().unwrap_or(url).ends_with(".mp4");
+                        mirrors.push(SourceMirror {
+                            label: format!("Miruro · {} · {}",provider_name,track_name),
+                            resolver_url: url.to_string(), headers: headers.clone(), direct_file,
+                        });
+                    }
+                }
+            }
+        }
+        if mirrors.is_empty() { return Err(ProviderError::NotFound); }
+        Ok(mirrors)
+    }
+}
+
+impl Provider for MiruroClient {
+    fn id(&self) -> ProviderKind { ProviderKind::Miruro }
+    fn capabilities(&self) -> ProviderCapabilities { ProviderCapabilities::default() }
+    async fn search(&self, query: &str, _page: usize) -> Result<Vec<CatalogItem>, ProviderError> {
+        let nodes = self.data("/search",&[("q",query.to_string())]).await?;
+        let root = nodes.into_iter().find(|node| node.get("items").is_some()).ok_or(ProviderError::NotFound)?;
+        let items = root.get("items").and_then(Value::as_array).ok_or(ProviderError::NotFound)?;
+        let mut out = Vec::new();
+        for item in items {
+            let id = item.get("id").and_then(Value::as_str).unwrap_or("");
+            if id.len() < 16 { continue; }
+            let title_obj = item.get("title");
+            let title = title_obj.and_then(|v| v.get("english")).and_then(Value::as_str)
+                .or_else(|| title_obj.and_then(|v| v.get("romaji")).and_then(Value::as_str))
+                .or_else(|| title_obj.and_then(|v| v.get("native")).and_then(Value::as_str)).unwrap_or("");
+            if title.is_empty() { continue; }
+            let slug = title.to_ascii_lowercase().split(|c:char| !c.is_ascii_alphanumeric()).filter(|p| !p.is_empty()).collect::<Vec<_>>().join("-");
+            out.push(CatalogItem {
+                id: ProviderMediaId { provider: ProviderKind::Miruro, value: format!("{id}|{slug}") },
+                title: title.to_string(), media_type: MediaType::Series,
+                year: item.get("season_year").and_then(Value::as_u64).map(|y| y.to_string()),
+                poster_url: item.get("cover_url").and_then(Value::as_str).map(str::to_string), season_count: Some(1),
+            });
+        }
+        Ok(out)
+    }
+    async fn details(&self, id: &str) -> Result<MediaDetails, ProviderError> {
+        let (anime_id,slug) = Self::identity(id)?;
+        let episodes = self.episode_rows(&anime_id,&slug).await?;
+        Ok(MediaDetails {
+            id: ProviderMediaId { provider: ProviderKind::Miruro, value: id.to_string() },
+            title: slug.replace('-', " "), media_type: MediaType::Series, year: None,
+            description: None, tagline: None, imdb_rating: None, director: None, stars: None,
+            prints: None, audios: None, poster_url: None, duration: None, genres: Vec::new(),
+            seasons: vec![Season { number: 1, episodes }], dubs: Vec::new(),
+        })
+    }
+}
+impl ReleaseProvider for MiruroClient {
+    async fn episode_streams(&self, id: &str, _season: usize, episode: usize) -> Result<Vec<Release>, ProviderError> {
+        let (anime_id,slug) = Self::identity(id)?;
+        let mirrors = self.resolve_episode(&anime_id,&slug,episode).await?;
+        Ok(vec![Release {
+            provider: ProviderKind::Miruro, filename: format!("Episode {episode}"), quality: Some("Auto".into()),
+            codec: None, language: Some("Japanese".into()), size_bytes: None, season: Some(1), episode: Some(episode),
+            mirrors, resource_id: None,
+        }])
+    }
+}
+
+// SvelteKit/devalue serializes a page as newline-delimited flat reference arrays.
+fn parse_devalue_lines(body: &str) -> Result<Vec<Value>, ProviderError> {
+    let mut lines = body.lines();
+    let head: Value = serde_json::from_str(lines.next().ok_or(ProviderError::NotFound)?)
+        .map_err(|e| ProviderError::Parsing(e.to_string()))?;
+    if head.get("type").and_then(Value::as_str) != Some("data") { return Err(ProviderError::NotFound); }
+    let mut chunks: HashMap<i64,Value> = HashMap::new();
+    for line in lines {
+        if let Ok(chunk) = serde_json::from_str::<Value>(line) {
+            if chunk.get("type").and_then(Value::as_str) == Some("chunk") {
+                if let (Some(id),Some(data)) = (chunk.get("id").and_then(Value::as_i64),chunk.get("data")) { chunks.insert(id,data.clone()); }
+            }
+        }
+    }
+    let nodes = head.get("nodes").and_then(Value::as_array).ok_or(ProviderError::NotFound)?;
+    let mut out = Vec::new();
+    for node in nodes {
+        if node.get("type").and_then(Value::as_str) != Some("data") { continue; }
+        let flat = node.get("data").ok_or(ProviderError::NotFound)?;
+        let mut visiting = Vec::new();
+        out.push(hydrate_flat(flat,&chunks,&mut visiting,0)?);
+    }
+    Ok(out)
+}
+fn hydrate_flat(flat: &Value, chunks: &HashMap<i64,Value>, visiting: &mut Vec<i64>, depth: usize) -> Result<Value,ProviderError> {
+    if depth > 128 { return Err(ProviderError::Parsing("Miruro data nesting is too deep".into())); }
+    if let Some(array) = flat.as_array() {
+        if array.is_empty() { return Err(ProviderError::Parsing("Miruro data array is empty".into())); }
+        hydrate_ref(&Value::from(0),array,chunks,visiting,depth+1)
+    } else if let Some(index) = flat.as_i64() {
+        constant(index)
+    } else { Ok(flat.clone()) }
+}
+fn hydrate_ref(raw: &Value, flat: &[Value], chunks: &HashMap<i64,Value>, visiting: &mut Vec<i64>, depth: usize) -> Result<Value,ProviderError> {
+    let idx = raw.as_i64().ok_or_else(|| ProviderError::Parsing("Miruro reference is not numeric".into()))?;
+    if idx < 0 { return constant(idx); }
+    let value = flat.get(idx as usize).ok_or_else(|| ProviderError::Parsing("Miruro reference is out of range".into()))?;
+    hydrate_value(value,flat,chunks,visiting,depth+1)
+}
+fn hydrate_value(raw: &Value, flat: &[Value], chunks: &HashMap<i64,Value>, visiting: &mut Vec<i64>, depth: usize) -> Result<Value,ProviderError> {
+    if depth > 128 { return Err(ProviderError::Parsing("Miruro data nesting is too deep".into())); }
+    if let Some(object) = raw.as_object() {
+        let mut result = Map::new();
+        for (key,reference) in object { result.insert(key.clone(),hydrate_ref(reference,flat,chunks,visiting,depth+1)?); }
+        return Ok(Value::Object(result));
+    }
+    if let Some(array) = raw.as_array() {
+        if array.first().and_then(Value::as_str).is_some() {
+            let tag = array[0].as_str().unwrap_or("");
+            if tag == "Promise" && array.len() > 1 {
+                let promise_id = hydrate_ref(&array[1],flat,chunks,visiting,depth+1)?.as_i64().ok_or(ProviderError::NotFound)?;
+                if visiting.contains(&promise_id) { return Err(ProviderError::Parsing("Miruro promise cycle".into())); }
+                let chunk = chunks.get(&promise_id).ok_or(ProviderError::NotFound)?;
+                visiting.push(promise_id);
+                let result = hydrate_flat(chunk,chunks,visiting,depth+1);
+                visiting.pop();
+                return result;
+            }
+            if tag == "Date" && array.len() > 1 { return hydrate_ref(&array[1],flat,chunks,visiting,depth+1); }
+            return Ok(Value::Null);
+        }
+        let mut result = Vec::new();
+        for reference in array { result.push(hydrate_ref(reference,flat,chunks,visiting,depth+1)?); }
+        return Ok(Value::Array(result));
+    }
+    Ok(raw.clone())
+}
+fn constant(index: i64) -> Result<Value,ProviderError> {
+    match index { -1..=-6 => Ok(Value::Null), _ => Err(ProviderError::Parsing("Miruro unknown reference constant".into())) }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn parses_devalue_primitive_root() {
+        assert_eq!(parse_devalue_lines(r#"{"type":"data","nodes":[{"type":"data","data":["hello"]}]}"#).unwrap()[0], Value::String("hello".into()));
+    }
+    #[test]
+    fn rejects_invalid_anime_id() { assert!(MiruroClient::identity("not-an-id").is_err()); }
+}
