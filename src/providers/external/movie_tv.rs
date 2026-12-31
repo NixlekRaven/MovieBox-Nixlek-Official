@@ -136,14 +136,17 @@ impl ReleaseProvider for MovieTvProvider {
     async fn episode_streams(&self, id: &str, season: usize, episode: usize) -> Result<Vec<Release>, ProviderError> {
         let details = self.details(id).await?;
         let (tmdb_id, _) = self.parse_id(id)?;
+        let is_series = details.media_type == MediaType::Series;
+        let season_arg = is_series.then_some(season);
+        let episode_arg = is_series.then_some(episode);
         let sources = self.sources.resolve_by_id(self.extractor, tmdb_id, &details.title,
-            details.media_type, Some(season), Some(episode)).await?;
+            details.media_type, season_arg, episode_arg).await?;
         let mirrors = sources.into_iter().map(ResolvedExternalSource::into_mirror).collect::<Vec<_>>();
         if mirrors.is_empty() { return Err(ProviderError::NotFound); }
         Ok(vec![Release {
             provider: self.kind, filename: format!("{} - S{:02}E{:02}",details.title,season,episode),
             quality: Some("Auto".into()), codec: None, language: None, size_bytes: None,
-            season: Some(season), episode: Some(episode), mirrors, resource_id: None,
+            season: is_series.then_some(season), episode: is_series.then_some(episode), mirrors, resource_id: None,
         }])
     }
 }
