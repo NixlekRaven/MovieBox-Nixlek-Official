@@ -5,7 +5,7 @@ use crate::providers::models::{MediaType, ProviderError};
 use reqwest::{Client, Url};
 use scraper::{Html, Selector};
 use serde_json::Value;
-use std::time::Duration;
+use std::{collections::HashMap, sync::Arc, time::Duration};
 
 const API: &str = "https://api.2embed.cc";
 const EMBED: &str = "https://www.2embed.cc";
@@ -14,19 +14,56 @@ const PLAYER: &str = "https://play.xpass.top/";
 const UA: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 
 #[derive(Debug, Clone)]
-pub struct MultiEmbedClient { client: Client }
+pub struct MultiEmbedClient {
+    client: Client,
+    cookies: Arc<tokio::sync::Mutex<HashMap<String, HashMap<String, String>>>>,
+}
 impl Default for MultiEmbedClient { fn default() -> Self { Self::new() } }
 impl MultiEmbedClient {
     pub fn new() -> Self {
         let client = crate::net::http_client_builder().timeout(Duration::from_secs(18)).build().unwrap_or_default();
-        Self { client }
+        Self { client, cookies: Arc::new(tokio::sync::Mutex::new(HashMap::new())) }
     }
     async fn text(&self, url: &str, referer: &str) -> Result<String, ProviderError> {
-        self.client.get(url).header(reqwest::header::USER_AGENT, UA)
-            .header(reqwest::header::REFERER, referer)
-            .send().await.map_err(|e| ProviderError::Network(e.to_string()))?
-            .error_for_status().map_err(|e| ProviderError::Unavailable(e.to_string()))?
-            .text().await.map_err(|e| ProviderError::Network(e.to_string()))
+        let host = Url::parse(url).ok().and_then(|parsed| parsed.host_str().map(str::to_string))
+            .unwrap_or_default().to_ascii_lowercase();
+        let cookie_header = {
+            let jar = self.cookies.lock().await;
+            jar.iter()
+                .filter(|(domain, _)| host == **domain || host.ends_with(&format!(".{domain}")))
+                .flat_map(|(_, values)| values.iter().map(|(name,value)| format!("{name}={value}")))
+                .collect::<Vec<_>>().join("; ")
+        };
+        let mut request = self.client.get(url)
+            .header(reqwest::header::USER_AGENT, UA)
+            .header(reqwest::header::REFERER, referer);
+        if !cookie_header.is_empty() {
+            request = request.header(reqwest::header::COOKIE, cookie_header);
+        }
+        let response = request.send().await
+            .map_err(|e| ProviderError::Network(e.to_string()))?
+            .error_for_status().map_err(|e| ProviderError::Unavailable(e.to_string()))?;
+        let response_host = response.url().host_str().unwrap_or(&host).to_ascii_lowercase();
+        let set_cookies = response.headers().get_all(reqwest::header::SET_COOKIE).iter()
+            .filter_map(|value| value.to_str().ok().map(str::to_string))
+            .collect::<Vec<_>>();
+        if !set_cookies.is_empty() {
+            let mut jar = self.cookies.lock().await;
+            for cookie in set_cookies {
+                let mut parts = cookie.split(';');
+                let Some(pair) = parts.next().map(str::trim) else { continue };
+                let Some((name,value)) = pair.split_once('=') else { continue };
+                let mut domain = response_host.clone();
+                for attribute in parts {
+                    let attribute = attribute.trim();
+                    if let Some(value) = attribute.strip_prefix("Domain=").or_else(|| attribute.strip_prefix("domain=")) {
+                        domain = value.trim_start_matches('.').to_ascii_lowercase();
+                    }
+                }
+                jar.entry(domain).or_default().insert(name.trim().to_string(), value.trim().to_string());
+            }
+        }
+        response.text().await.map_err(|e| ProviderError::Network(e.to_string()))
     }
     async fn json(&self, url: &str, referer: &str) -> Result<Value, ProviderError> {
         let body = self.text(url, referer).await?;
