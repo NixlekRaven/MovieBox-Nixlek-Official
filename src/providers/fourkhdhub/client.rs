@@ -236,6 +236,8 @@ impl FourKHdHubClient {
             let mirror_url = mirror.resolver_url.clone();
             let mirror_label = mirror.label.clone();
             let mirror_headers = mirror.headers.clone();
+            let log_url = mirror_url.clone();
+            let log_label = mirror_label.clone();
             resolve_tasks.push(async move {
                 let fetch = async {
                     if mirror_url.contains("hubcloud.") {
@@ -251,12 +253,21 @@ impl FourKHdHubClient {
                             .map(|url| vec![(url, mirror_label, mirror_headers)])
                     }
                 };
-                tokio::time::timeout(MIRROR_RESOLVER_TIMEOUT, fetch)
+                let result = tokio::time::timeout(MIRROR_RESOLVER_TIMEOUT, fetch)
                     .await
                     .map_err(|_| {
                         FourKHdHubError::NoPlayableMirror("mirror resolver timed out".into())
                     })
-                    .and_then(|res| res)
+                    .and_then(|res| res);
+                if let Err(error) = &result {
+                    log::warn!(
+                        "4KHDHub mirror resolver failed label={} host={} reason={}",
+                        log_label,
+                        crate::logging::sanitize_url(&log_url),
+                        preflight_failure_category(error)
+                    );
+                }
+                result
             });
         }
 
@@ -398,6 +409,8 @@ impl FourKHdHubClient {
             let mirror_url = mirror.resolver_url.clone();
             let mirror_label = mirror.label.clone();
             let mirror_headers = mirror.headers.clone();
+            let log_url = mirror_url.clone();
+            let log_label = mirror_label.clone();
             resolve_tasks.push(async move {
                 let fetch = async {
                     if mirror_url.contains("hubcloud.") {
@@ -413,12 +426,21 @@ impl FourKHdHubClient {
                             .map(|url| vec![(url, mirror_label, mirror_headers)])
                     }
                 };
-                tokio::time::timeout(MIRROR_RESOLVER_TIMEOUT, fetch)
+                let result = tokio::time::timeout(MIRROR_RESOLVER_TIMEOUT, fetch)
                     .await
                     .map_err(|_| {
                         FourKHdHubError::NoPlayableMirror("mirror resolver timed out".into())
                     })
-                    .and_then(|res| res)
+                    .and_then(|res| res);
+                if let Err(error) = &result {
+                    log::warn!(
+                        "4KHDHub mirror resolver failed label={} host={} reason={}",
+                        log_label,
+                        crate::logging::sanitize_url(&log_url),
+                        preflight_failure_category(error)
+                    );
+                }
+                result
             });
         }
 
