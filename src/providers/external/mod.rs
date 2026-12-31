@@ -195,9 +195,10 @@ pub fn source_from_json(
         .into_iter()
         .flatten()
         .filter_map(|track| {
-            let url = track.get("url")?.as_str()?.to_string();
+            let url = track.get("url").or_else(|| track.get("file"))?.as_str()?.to_string();
             let label = track
                 .get("label")
+                .or_else(|| track.get("language"))
                 .or_else(|| track.get("lang"))
                 .and_then(serde_json::Value::as_str)
                 .unwrap_or("Unknown")
