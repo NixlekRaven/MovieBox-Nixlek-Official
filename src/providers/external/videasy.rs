@@ -55,12 +55,12 @@ impl VideasyClient {
         let mut params = vec![
             ("title".to_string(), title.to_string()),
             ("mediaType".to_string(), kind.to_string()),
-            ("year".to_string(), year.to_string()),
             ("tmdbId".to_string(), tmdb_id.to_string()),
-            ("imdbId".to_string(), imdb.to_string()),
             ("enc".to_string(), "2".to_string()),
             ("seed".to_string(), seed.to_string()),
         ];
+        if !year.is_empty() { params.push(("year".into(), year.to_string())); }
+        if !imdb.is_empty() { params.push(("imdbId".into(), imdb.to_string())); }
         if tv_episode {
             params.push(("seasonId".into(), season.unwrap_or(1).to_string()));
             params.push(("episodeId".into(), episode.unwrap_or(1).to_string()));
