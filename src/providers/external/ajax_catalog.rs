@@ -80,7 +80,7 @@ impl AjaxCatalogClient {
                     .map(str::to_string)
                     .unwrap_or_else(|| node.text().collect::<String>());
                 let result_title = normalize_slug(&result_title);
-                if result_title == target_title || result_title.starts_with(&target_title) || target_title.starts_with(&result_title) {
+                if !result_title.is_empty() && (result_title == target_title || result_title.starts_with(&target_title) || target_title.starts_with(&result_title)) {
                     Some(href.to_string())
                 } else { None }
             });
