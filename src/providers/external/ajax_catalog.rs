@@ -50,7 +50,7 @@ impl AjaxCatalogClient {
         &self,
         clean_title: &str,
         media_type: MediaType,
-        season: Option<usize>,
+        _season: Option<usize>,
         episode: Option<usize>,
     ) -> Result<Vec<ResolvedExternalSource>, ProviderError> {
         let title_slug = clean_title.to_ascii_lowercase()
