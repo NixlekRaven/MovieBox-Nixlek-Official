@@ -1,0 +1,242 @@
+//! Videasy encrypted-source API resolver.
+//! The response is XOR-obfuscated with a per-title seed; the "mvm1" prefix
+//! is checked before parsing so stale or invalid seeds never yield fake URLs.
+use super::{validate_media_url, ResolvedExternalSource};
+use crate::providers::models::{MediaType, ProviderError};
+use base64::{engine::general_purpose::URL_SAFE, Engine as _};
+use reqwest::Client;
+use serde_json::Value;
+use std::time::Duration;
+
+const API: &str = "https://api.speedracelight.com";
+const TMDB_PROXY: &str = "https://db.speedracelight.com/3";
+const PLAYER: &str = "https://player.videasy.to";
+const UA: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+const F: [u32; 16] = [
+    1116352408,1899447441,3049323471,3921009573,961987163,1508970993,2453635748,2870763221,
+    3624381080,310598401,607225278,1426881987,1925078388,2162078206,2614888103,3248222580,
+];
+const MAGIC: &[u8; 4] = b"mvm1";
+const PROVIDERS: [(&str, &str); 5] = [
+    ("/cdn/sources-with-title", "Yoru"),
+    ("/neon2/sources-with-title", "Neon"),
+    ("/m4uhd/sources-with-title", "Breach"),
+    ("/meine/sources-with-title", "Killjoy"),
+    ("/lamovie/sources-with-title", "Omen"),
+];
+
+#[derive(Debug, Clone)]
+pub struct VideasyClient { client: Client }
+
+impl Default for VideasyClient { fn default() -> Self { Self::new() } }
+
+impl VideasyClient {
+    pub fn new() -> Self {
+        let client = crate::net::http_client_builder()
+            .timeout(Duration::from_secs(20)).build().unwrap_or_default();
+        Self { client }
+    }
+
+    async fn json(&self, url: String) -> Result<Value, ProviderError> {
+        self.client.get(url).headers(default_headers())
+            .send().await.map_err(|e| ProviderError::Network(e.to_string()))?
+            .error_for_status().map_err(|e| ProviderError::Unavailable(e.to_string()))?
+            .json().await.map_err(|e| ProviderError::Parsing(e.to_string()))
+    }
+
+    pub async fn resolve(
+        &self, tmdb_id: u64, media_type: MediaType,
+        season: Option<usize>, episode: Option<usize>,
+    ) -> Result<Vec<ResolvedExternalSource>, ProviderError> {
+        if tmdb_id == 0 { return Err(ProviderError::NotFound); }
+        let kind = match media_type { MediaType::Movie => "movie", MediaType::Series => "tv" };
+        let tv_episode = media_type == MediaType::Series && season.is_some() && episode.is_some();
+        let metadata_path = if tv_episode { format!("/tv/{tmdb_id}?append_to_response=external_ids") }
+            else { format!("/movie/{tmdb_id}?append_to_response=external_ids") };
+        let metadata = self.json(format!("{TMDB_PROXY}{metadata_path}")).await?;
+        let title = metadata.get("title").or_else(|| metadata.get("name"))
+            .or_else(|| metadata.get("original_title")).or_else(|| metadata.get("original_name"))
+            .and_then(Value::as_str).unwrap_or_default();
+        if title.is_empty() { return Err(ProviderError::NotFound); }
+        let year = metadata.get("release_date").or_else(|| metadata.get("first_air_date"))
+            .and_then(Value::as_str).and_then(|date| date.get(..4)).unwrap_or("");
+        let imdb = metadata.get("imdb_id").or_else(|| metadata.pointer("/external_ids/imdb_id"))
+            .and_then(Value::as_str).unwrap_or("");
+        let seed_data = self.json(format!("{API}/seed?mediaId={tmdb_id}")).await?;
+        let seed = seed_data.get("seed").and_then(Value::as_str)
+            .ok_or_else(|| ProviderError::Unavailable("Videasy did not return a decryption seed".into()))?;
+
+        let mut sources = Vec::new();
+        let mut seen = std::collections::HashSet::new();
+        let mut subtitles = Vec::new();
+        for (path, label) in PROVIDERS {
+            let mut request = self.client.get(format!("{API}{path}"))
+                .headers(default_headers())
+                .query(&[
+                    ("title", title),
+                    ("mediaType", kind),
+                    ("year", year),
+                    ("tmdbId", &tmdb_id.to_string()),
+                    ("imdbId", imdb),
+                    ("enc", "2"),
+                    ("seed", seed),
+                ]);
+            if tv_episode {
+                request = request.query(&[
+                    ("seasonId", season.unwrap().to_string()),
+                    ("episodeId", episode.unwrap().to_string()),
+                    ("totalSeasons", metadata.get("number_of_seasons").and_then(Value::as_u64).unwrap_or(0).to_string()),
+                ]);
+            }
+            let response = match request.send().await {
+                Ok(response) if response.status().is_success() => response,
+                _ => continue,
+            };
+            let mut body = match response.text().await { Ok(body) => body.trim().to_string(), Err(_) => continue };
+            if body.starts_with('"') {
+                if let Ok(unquoted) = serde_json::from_str::<String>(&body) { body = unquoted; }
+            }
+            if body.starts_with('{') { continue; }
+            let decoded = match decrypt_payload(&body, seed, tmdb_id as u32) {
+                Ok(decoded) => decoded,
+                Err(_) => continue,
+            };
+            let payload: Value = match serde_json::from_str(&decoded) { Ok(value) => value, Err(_) => continue };
+            let inherited = vec![
+                ("User-Agent".into(), UA.into()),
+                ("Referer".into(), format!("{PLAYER}/")),
+                ("Origin".into(), PLAYER.into()),
+            ];
+            if let Some(entries) = payload.get("sources").and_then(Value::as_array) {
+                for entry in entries {
+                    let Some(url) = entry.get("url").or_else(|| entry.get("file")).and_then(Value::as_str) else { continue };
+                    if validate_media_url(url).is_err() || !seen.insert(url.to_string()) { continue; }
+                    let quality = entry.get("quality").and_then(Value::as_str).unwrap_or("Auto");
+                    let mime = if entry.get("type").and_then(Value::as_str).is_some_and(|v| v == "dash" || v == "mpd") || url.contains(".mpd") {
+                        "application/dash+xml"
+                    } else { "application/vnd.apple.mpegurl" };
+                    sources.push(ResolvedExternalSource {
+                        label: format!("Videasy {label} · {quality}"),
+                        url: url.to_string(), headers: inherited.clone(),
+                        mime_type: Some(mime.into()), subtitles: Vec::new(),
+                    });
+                }
+            }
+            if let Some(entries) = payload.get("subtitles").and_then(Value::as_array) {
+                for entry in entries {
+                    if let Some(url) = entry.get("url").or_else(|| entry.get("file")).and_then(Value::as_str) {
+                        if validate_media_url(url).is_ok() {
+                            let lang = entry.get("label").or_else(|| entry.get("language")).or_else(|| entry.get("lang"))
+                                .and_then(Value::as_str).unwrap_or("Unknown");
+                            if !subtitles.iter().any(|(label, existing): &(String,String)| label == lang && existing == url) {
+                                subtitles.push((lang.to_string(), url.to_string()));
+                            }
+                        }
+                    }
+                }
+            }
+            if sources.len() >= 8 { break; }
+        }
+        if let Some(first) = sources.first_mut() { first.subtitles = subtitles; }
+        if sources.is_empty() { return Err(ProviderError::NotFound); }
+        Ok(sources)
+    }
+}
+
+fn default_headers() -> reqwest::header::HeaderMap {
+    let mut headers = reqwest::header::HeaderMap::new();
+    headers.insert(reqwest::header::USER_AGENT, UA.parse().unwrap());
+    headers.insert(reqwest::header::REFERER, format!("{PLAYER}/").parse().unwrap());
+    headers.insert(reqwest::header::ORIGIN, PLAYER.parse().unwrap());
+    headers.insert(reqwest::header::ACCEPT, "application/json, text/plain, */*".parse().unwrap());
+    headers
+}
+
+fn mix(mut value: u32) -> u32 {
+    value ^= value >> 16;
+    value = value.wrapping_mul(2_246_822_507);
+    value ^= value >> 13;
+    value = value.wrapping_mul(3_266_489_909);
+    value ^ (value >> 16)
+}
+fn rotl(value: u32, bits: u32) -> u32 { value.rotate_left(bits & 31) }
+fn fnv1a(value: &str) -> u32 {
+    let mut hash = 2_166_136_261u32;
+    for byte in value.bytes() { hash = (hash ^ byte as u32).wrapping_mul(16_777_619); }
+    mix(hash)
+}
+fn acc_seed(value: &str) -> u32 {
+    let mut acc = 1_732_584_193u32;
+    for (index, byte) in value.bytes().enumerate() {
+        acc = rotl(acc ^ (byte as u32).wrapping_mul(F[index & 15]), 5);
+    }
+    mix(acc)
+}
+fn rc4_sbox(seed: &str) -> Vec<u32> {
+    let bytes = seed.as_bytes();
+    let mut state: Vec<u32> = (0..256).collect();
+    let mut j = 0usize;
+    for i in 0..256 {
+        j = (j + state[i] as usize + bytes[i % bytes.len()] as usize) & 255;
+        state.swap(i, j);
+    }
+    state
+}
+fn build_state(seed: &str, media_id: u32) -> (Vec<u32>, u32) {
+    if ((seed.len() * (seed.len() + 1)) & 1) == 1 {
+        return (rc4_sbox(seed), acc_seed(seed));
+    }
+    let mut state = vec![0u32; 61];
+    let mut a = mix(fnv1a(seed) ^ mix(media_id ^ 2_654_435_769));
+    for e in 0..8usize {
+        if ((e * (e + 1)) & 1) == 0 {
+            let slot = (a % 61) as usize;
+            a = rotl(a.wrapping_add(2_654_435_769), 7 + (7 & e as u32));
+            state[slot] = a ^ mix(a);
+            a = mix(a.wrapping_add(slot as u32));
+        } else { state[e] = F[15 & e]; }
+    }
+    (state, mix(2_779_096_485 ^ a))
+}
+fn next_word(state: &mut [u32], acc: &mut u32, counter: u32) -> u32 {
+    let n = (*acc % 61) as usize;
+    let l = state[n];
+    let a = l ^ 2_654_435_769u32.wrapping_mul(counter.wrapping_add(1));
+    let mut d = (*acc ^ a) | (*acc & a);
+    d = rotl(d.wrapping_add(*acc), 31 & n as u32) ^ rotl(*acc, 31 & (n as u32).wrapping_mul(7));
+    *acc = mix(d.wrapping_add(2_654_435_769));
+    state[n] = *acc;
+    *acc
+}
+fn decrypt_payload(payload: &str, seed: &str, media_id: u32) -> Result<String, ProviderError> {
+    let bytes = URL_SAFE.decode(payload).or_else(|_| base64::engine::general_purpose::STANDARD.decode(payload))
+        .map_err(|_| ProviderError::Parsing("Videasy payload is not valid base64".into()))?;
+    if bytes.len() < MAGIC.len() { return Err(ProviderError::Parsing("Videasy payload is truncated".into())); }
+    let (mut state, mut acc) = build_state(seed, media_id);
+    let mut plain = bytes;
+    let mut offset = 0usize;
+    let mut counter = 0u32;
+    while offset < plain.len() {
+        let word = next_word(&mut state, &mut acc, counter);
+        counter = counter.wrapping_add(1);
+        for shift in [0,8,16,24] {
+            if offset == plain.len() { break; }
+            plain[offset] ^= (word >> shift) as u8;
+            offset += 1;
+        }
+    }
+    if &plain[..4] != MAGIC { return Err(ProviderError::Parsing("Videasy seed validation failed".into())); }
+    String::from_utf8(plain[4..].to_vec()).map_err(|e| ProviderError::Parsing(e.to_string()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn magic_prefix_is_fixed() { assert_eq!(MAGIC, b"mvm1"); }
+    #[test]
+    fn seed_mixer_is_deterministic() {
+        assert_eq!(mix(123456), mix(123456));
+        assert_eq!(build_state("sample", 123).1, build_state("sample", 123).1);
+    }
+}
