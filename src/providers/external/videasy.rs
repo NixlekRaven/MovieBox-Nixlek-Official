@@ -164,17 +164,7 @@ fn fnv1a(value: &str) -> u32 {
     for byte in value.bytes() { hash = (hash ^ byte as u32).wrapping_mul(16_777_619); }
     mix(hash)
 }
-fn acc_seed(value: &str) -> u32 {
-    let mut acc = 1_732_584_193u32;
-    for (index, byte) in value.bytes().enumerate() {
-        acc = rotl(acc ^ (byte as u32).wrapping_mul(F[index & 15]), 5);
-    }
-    mix(acc)
-}
 fn build_state(seed: &str, media_id: u32) -> (Vec<u32>, u32) {
-    if ((seed.len() * (seed.len() + 1)) & 1) == 1 {
-        return (rc4_sbox(seed), acc_seed(seed));
-    }
     let mut state = vec![0u32; 61];
     let mut a = mix(fnv1a(seed) ^ mix(media_id ^ 2_654_435_769));
     for e in 0..8usize {
