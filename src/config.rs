@@ -22,6 +22,8 @@ pub struct Config {
     pub streaming_enabled: bool,
     pub tv_enabled: bool,
     pub addons_enabled: bool,
+    /// Optional TMDB API key for strict third-party movie/TV title matching.
+    pub tmdb_api_key: Option<String>,
     pub default_player: Option<String>,
     pub download_dir: Option<String>,
     pub vlc_path: Option<String>,
@@ -46,6 +48,7 @@ impl Default for Config {
             streaming_enabled: true,
             tv_enabled: true,
             addons_enabled: false,
+            tmdb_api_key: None,
             default_player: None,
             download_dir: None,
             vlc_path: None,
@@ -347,6 +350,7 @@ mod tests {
     fn config_defaults_and_serde() {
         let config = Config::default();
         assert!(config.auto_update);
+        assert!(config.tmdb_api_key.is_none());
         assert_eq!(config.active_provider, ProviderKind::MovieBox);
 
         let json = serde_json::to_string(&config).expect("serialize");
