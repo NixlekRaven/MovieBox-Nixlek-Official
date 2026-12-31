@@ -875,11 +875,17 @@ impl App {
                             format!("Resolving {}...", first_mirror.label),
                         );
                         let max_height = Some(release.resolution_u64()).filter(|&h| h > 0);
+                        let subtitle = first_mirror.headers.iter()
+                            .find(|(name, _)| name.eq_ignore_ascii_case("X-MovieBox-Subtitle"))
+                            .map(|(_, value)| value.clone());
+                        let playback_headers = first_mirror.headers.iter()
+                            .filter(|(name, _)| !name.eq_ignore_ascii_case("X-MovieBox-Subtitle"))
+                            .cloned().collect();
                         let direct_source = crate::providers::models::PlaybackSource {
                             provider: release.provider,
                             url: first_mirror.resolver_url.clone(),
-                            headers: first_mirror.headers.clone(),
-                            subtitle: None,
+                            headers: playback_headers,
+                            subtitle,
                             source_label: first_mirror.label.clone(),
                             max_height,
                         };
