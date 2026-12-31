@@ -276,18 +276,28 @@ impl FourKHdHubClient {
                                 merged.push(("User-Agent".to_string(), BROWSER_UA.to_string()));
                             }
                             preflight_tasks.push(async move {
+                                let preflight_started = std::time::Instant::now();
                                 let (playable_url, is_seekable) =
                                     match this.preflight_with_seekable(&url, &merged).await {
                                         Ok(result) => result,
                                         Err(error) => {
                                             log::warn!(
-                                                "4KHDHub download mirror preflight rejected {} ({})",
+                                                "4KHDHub download mirror preflight rejected label={} host={} elapsed_ms={} reason={}",
+                                                label,
                                                 crate::logging::sanitize_url(&url),
+                                                preflight_started.elapsed().as_millis(),
                                                 preflight_failure_category(&error)
                                             );
                                             return Err(error);
                                         }
                                     };
+                                log::info!(
+                                    "4KHDHub download mirror preflight accepted label={} host={} seekable={} elapsed_ms={}",
+                                    label,
+                                    crate::logging::sanitize_url(&playable_url),
+                                    is_seekable,
+                                    preflight_started.elapsed().as_millis()
+                                );
                                 let resolved_score =
                                     cand_score.min(hubcloud::score(&playable_url, &label, intent));
                                 Ok::<_, FourKHdHubError>((
@@ -426,18 +436,28 @@ impl FourKHdHubClient {
                                 merged.push(("User-Agent".to_string(), BROWSER_UA.to_string()));
                             }
                             preflight_tasks.push(async move {
+                                let preflight_started = std::time::Instant::now();
                                 let (playable_url, is_seekable) =
                                     match this.preflight_with_seekable(&url, &merged).await {
                                         Ok(result) => result,
                                         Err(error) => {
                                             log::warn!(
-                                                "4KHDHub playback mirror preflight rejected {} ({})",
+                                                "4KHDHub playback mirror preflight rejected label={} host={} elapsed_ms={} reason={}",
+                                                label,
                                                 crate::logging::sanitize_url(&url),
+                                                preflight_started.elapsed().as_millis(),
                                                 preflight_failure_category(&error)
                                             );
                                             return Err(error);
                                         }
                                     };
+                                log::info!(
+                                    "4KHDHub playback mirror preflight accepted label={} host={} seekable={} elapsed_ms={}",
+                                    label,
+                                    crate::logging::sanitize_url(&playable_url),
+                                    is_seekable,
+                                    preflight_started.elapsed().as_millis()
+                                );
                                 let resolved_score =
                                     cand_score.min(hubcloud::score(&playable_url, &label, intent));
                                 Ok::<_, FourKHdHubError>((
@@ -679,11 +699,20 @@ impl FourKHdHubClient {
             Ok((final_url.to_string(), is_seekable))
         };
 
-        tokio::time::timeout(std::time::Duration::from_millis(3500), probe)
-            .await
-            .map_err(|_| {
-                FourKHdHubError::NoPlayableMirror("mirror preflight probe timed out (3.5s)".into())
-            })?
+        let probe_started = std::time::Instant::now();
+        match tokio::time::timeout(std::time::Duration::from_millis(3500), probe).await {
+            Ok(result) => result,
+            Err(_) => {
+                log::warn!(
+                    "4KHDHub mirror preflight timed out host={} elapsed_ms={}",
+                    crate::logging::sanitize_url(url),
+                    probe_started.elapsed().as_millis()
+                );
+                Err(FourKHdHubError::NoPlayableMirror(
+                    "mirror preflight probe timed out (3.5s)".into(),
+                ))
+            }
+        }
     }
 
     async fn fetch_text(&self, url: Url) -> Result<(Url, String), FourKHdHubError> {
