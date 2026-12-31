@@ -141,12 +141,36 @@ impl ReleaseProvider for MovieTvProvider {
         let episode_arg = is_series.then_some(episode);
         let sources = self.sources.resolve_by_id(self.extractor, tmdb_id, &details.title,
             details.media_type, season_arg, episode_arg).await?;
-        let mirrors = sources.into_iter().map(ResolvedExternalSource::into_mirror).collect::<Vec<_>>();
-        if mirrors.is_empty() { return Err(ProviderError::NotFound); }
-        Ok(vec![Release {
-            provider: self.kind, filename: format!("{} - S{:02}E{:02}",details.title,season,episode),
-            quality: Some("Auto".into()), codec: None, language: None, size_bytes: None,
-            season: is_series.then_some(season), episode: is_series.then_some(episode), mirrors, resource_id: None,
-        }])
+        let mut groups: Vec<(Option<String>, Vec<crate::providers::models::SourceMirror>)> = Vec::new();
+        for source in sources {
+            let quality = source_quality(&source.label);
+            let mirror = source.into_mirror();
+            if let Some((_, mirrors)) = groups.iter_mut().find(|(existing, _)| *existing == quality) {
+                mirrors.push(mirror);
+            } else {
+                groups.push((quality, vec![mirror]));
+            }
+        }
+        if groups.is_empty() { return Err(ProviderError::NotFound); }
+        let filename = if is_series {
+            format!("{} - S{:02}E{:02}",details.title,season,episode)
+        } else {
+            details.title.clone()
+        };
+        Ok(groups.into_iter().map(|(quality,mirrors)| Release {
+            provider: self.kind, filename: filename.clone(),
+            quality: Some(quality.unwrap_or_else(|| "Auto".into())),
+            codec: None, language: None, size_bytes: None,
+            season: is_series.then_some(season), episode: is_series.then_some(episode),
+            mirrors, resource_id: None,
+        }).collect())
     }
+}
+
+fn source_quality(label: &str) -> Option<String> {
+    let lower = label.to_ascii_lowercase();
+    for quality in ["2160p", "1440p", "1080p", "720p", "576p", "480p", "360p"] {
+        if lower.contains(quality) { return Some(quality.to_string()); }
+    }
+    None
 }
