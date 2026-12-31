@@ -26,7 +26,7 @@ impl FlixHqzClient {
         Self { client }
     }
 
-    pub async fn resolve(&self, tmdb_id: u64, media_type: MediaType, _season: Option<usize>, _episode: Option<usize>) -> Result<Vec<ResolvedExternalSource>, ProviderError> {
+    pub async fn resolve(&self, tmdb_id: u64, media_type: MediaType, season: Option<usize>, episode: Option<usize>) -> Result<Vec<ResolvedExternalSource>, ProviderError> {
         if tmdb_id == 0 { return Err(ProviderError::NotFound); }
         let mut last_error = None;
         for base in BASES {
