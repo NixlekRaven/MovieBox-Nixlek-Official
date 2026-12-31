@@ -593,7 +593,24 @@ impl FourKHdHubClient {
             for (name, value) in headers {
                 request = request.header(name, value);
             }
-            let response = request.send().await?;
+            let mut response = request.send().await?;
+            // Some signed R2 endpoints reject Range probes even when the
+            // signed object URL itself is valid. Retry once as a plain GET
+            // before declaring the mirror unavailable; a 200 response remains
+            // usable but is conservatively marked non-seekable.
+            if response.status() == reqwest::StatusCode::UNAUTHORIZED
+                && is_r2_presigned_url(url)
+            {
+                log::warn!(
+                    "4KHDHub R2 range preflight unauthorized; retrying without Range host={}",
+                    crate::logging::sanitize_url(url)
+                );
+                let mut retry = self.client.get(url);
+                for (name, value) in headers {
+                    retry = retry.header(name, value);
+                }
+                response = retry.send().await?;
+            }
             let status = response.status();
             let response_headers = response.headers();
             let content_type = response_headers
@@ -918,6 +935,17 @@ fn preflight_failure_category(error: &FourKHdHubError) -> &'static str {
     }
 }
 
+fn is_r2_presigned_url(raw: &str) -> bool {
+    let Ok(url) = Url::parse(raw) else {
+        return false;
+    };
+    url.host_str()
+        .is_some_and(|host| host.to_ascii_lowercase().ends_with(".r2.cloudflarestorage.com"))
+        && url
+            .query_pairs()
+            .any(|(name, _)| name == "X-Amz-Signature")
+}
+
 fn safe_storage_error_code(body: &str) -> Option<&'static str> {
     // R2/S3-compatible endpoints can return different XML codes for invalid
     // presigned URLs, request timestamps, bucket/object routing, or permissions.
@@ -1015,6 +1043,19 @@ fn build_client() -> reqwest::Client {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn recognizes_only_signed_cloudflare_r2_object_urls() {
+        assert!(super::is_r2_presigned_url(
+            "https://account.r2.cloudflarestorage.com/bucket/file.mkv?X-Amz-Signature=abc"
+        ));
+        assert!(!super::is_r2_presigned_url(
+            "https://account.r2.cloudflarestorage.com/bucket/file.mkv"
+        ));
+        assert!(!super::is_r2_presigned_url(
+            "https://example.com/file.mkv?X-Amz-Signature=abc"
+        ));
+    }
+
     #[test]
     fn storage_error_logging_exposes_only_allowlisted_error_codes() {
         assert_eq!(
