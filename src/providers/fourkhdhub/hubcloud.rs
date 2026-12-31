@@ -83,7 +83,9 @@ pub async fn resolve(
                                 continue;
                             };
                             if is_resolver_mirror_candidate(&candidate_url, &label)
-                                && !candidates.iter().any(|(_, existing, _)| existing == &candidate_url)
+                                && !candidates
+                                    .iter()
+                                    .any(|(_, existing, _)| existing == &candidate_url)
                             {
                                 candidates.push((
                                     score(&candidate_url, &label, intent),
