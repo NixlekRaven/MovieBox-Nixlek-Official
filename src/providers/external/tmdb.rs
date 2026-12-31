@@ -72,6 +72,33 @@ impl TmdbMatch {
     }
 }
 
+#[derive(Debug, Clone, Deserialize)]
+pub struct TmdbDetails {
+    pub id: u64,
+    pub title: Option<String>,
+    pub name: Option<String>,
+    pub overview: Option<String>,
+    pub poster_path: Option<String>,
+    pub release_date: Option<String>,
+    pub first_air_date: Option<String>,
+    pub number_of_seasons: Option<usize>,
+    #[serde(default)]
+    pub genres: Vec<TmdbGenre>,
+}
+#[derive(Debug, Clone, Deserialize)]
+pub struct TmdbGenre { pub name: String }
+
+impl TmdbDetails {
+    pub fn display_title(&self) -> Option<&str> { self.title.as_deref().or(self.name.as_deref()) }
+    pub fn year(&self) -> Option<String> {
+        self.release_date.as_deref().or(self.first_air_date.as_deref())
+            .and_then(|date| date.get(..4)).map(str::to_string)
+    }
+    pub fn poster_url(&self) -> Option<String> {
+        self.poster_path.as_deref().map(|path| format!("https://image.tmdb.org/t/p/w500{path}"))
+    }
+}
+
 impl TmdbClient {
     pub fn new(api_key: impl Into<String>) -> Result<Self, ProviderError> {
         let api_key = api_key.into();
@@ -85,6 +112,15 @@ impl TmdbClient {
             .build()
             .map_err(|error| ProviderError::Network(error.to_string()))?;
         Ok(Self { client, api_key })
+    }
+
+    pub async fn details(&self, id: u64, media_type: MediaType) -> Result<TmdbDetails, ProviderError> {
+        let kind = match media_type { MediaType::Movie => "movie", MediaType::Series => "tv" };
+        self.client.get(format!("{TMDB_API}/{kind}/{id}"))
+            .query(&[("api_key", self.api_key.as_str())])
+            .send().await.map_err(|e| ProviderError::Network(e.to_string()))?
+            .error_for_status().map_err(|e| ProviderError::Unavailable(e.to_string()))?
+            .json().await.map_err(|e| ProviderError::Parsing(e.to_string()))
     }
 
     pub async fn search(
