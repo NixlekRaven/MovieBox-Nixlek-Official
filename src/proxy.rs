@@ -535,7 +535,7 @@ async fn handle_connection(
             if manifest_bytes.len() > MAX_MANIFEST_BYTES {
                 let body = "Manifest too large";
                 let response = format!(
-                    "HTTP/1.1 502 Bad Gateway\\r\\nContent-Type: text/plain\\r\\nContent-Length: {}\\r\\nConnection: close\\r\\n\\r\\n{body}",
+                    "HTTP/1.1 502 Bad Gateway\r\nContent-Type: text/plain\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
                     body.len()
                 );
                 writer.write_all(response.as_bytes()).await?;
@@ -555,12 +555,12 @@ async fn handle_connection(
             }
             let bytes = rewritten.as_bytes();
             let conn_header = if client_close {
-                "Connection: close\\r\\n"
+                "Connection: close\r\n"
             } else {
-                "Connection: keep-alive\\r\\n"
+                "Connection: keep-alive\r\n"
             };
             let headers_out = format!(
-                "HTTP/1.1 200 OK\\r\\nContent-Type: application/vnd.apple.mpegurl\\r\\nContent-Length: {}\\r\\nAccess-Control-Allow-Origin: *\\r\\n{conn_header}\\r\\n",
+                "HTTP/1.1 200 OK\r\nContent-Type: application/vnd.apple.mpegurl\r\nContent-Length: {}\r\nAccess-Control-Allow-Origin: *\r\n{conn_header}\r\n",
                 bytes.len()
             );
             writer.write_all(headers_out.as_bytes()).await?;
@@ -705,7 +705,7 @@ fn rewrite_hls_manifest(
         let trimmed = line.trim();
         if trimmed.is_empty() {
             output.push_str(line);
-            output.push('\\n');
+            output.push('\n');
             continue;
         }
         if trimmed.starts_with('#') {
@@ -714,7 +714,7 @@ fn rewrite_hls_manifest(
             while let Some(relative) = rewritten_line[search_from..].find("URI=") {
                 let start = search_from + relative + 4;
                 let bytes = rewritten_line.as_bytes();
-                if start >= bytes.len() || (bytes[start] != b'"' && bytes[start] != b'\\'') {
+                if start >= bytes.len() || (bytes[start] != b'"' && bytes[start] != b'\'') {
                     search_from = start.min(bytes.len());
                     if search_from >= bytes.len() { break; }
                     continue;
@@ -739,7 +739,7 @@ fn rewrite_hls_manifest(
         } else {
             output.push_str(line);
         }
-        output.push('\\n');
+        output.push('\n');
     }
     (output, hosts)
 }
