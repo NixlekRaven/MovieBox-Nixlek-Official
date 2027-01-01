@@ -61,7 +61,15 @@ impl MiruroClient {
     fn identity(value: &str) -> Result<(String,String), ProviderError> {
         let clean = value.trim();
         let (id, slug) = clean.split_once('|').unwrap_or((clean, "x"));
-        if id.len() < 16 || id.len() > 64 || !id.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-') {
+        // Miruro uses AniList IDs (ordinary decimal integers) for its catalog.
+        // Keep accepting opaque IDs too, in case the site changes its key format.
+        let numeric_id = !id.is_empty() && id.len() <= 10 && id.parse::<u64>().is_ok();
+        let opaque_id = (16..=64).contains(&id.len())
+            && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-');
+        if !numeric_id && !opaque_id {
+            return Err(ProviderError::NotFound);
+        }
+        if slug.is_empty() || !slug.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') {
             return Err(ProviderError::NotFound);
         }
         Ok((id.to_string(), slug.to_string()))
@@ -76,7 +84,9 @@ impl MiruroClient {
         let episodes = page.pointer("/episodesData/episodes").and_then(Value::as_array).ok_or(ProviderError::NotFound)?;
         let mut out = Vec::new();
         for ep in episodes {
-            let number = ep.get("number").and_then(Value::as_f64).unwrap_or(0.0);
+            let number = ep.get("number").and_then(Value::as_f64)
+                .or_else(|| ep.get("number").and_then(Value::as_str).and_then(|value| value.parse::<f64>().ok()))
+                .unwrap_or(0.0);
             if number < 0.0 || number.fract() != 0.0 { continue; }
             let n = number as usize;
             out.push(Episode {
@@ -206,8 +216,13 @@ impl Provider for MiruroClient {
         let mut out = Vec::new();
         let mut seen_ids = HashSet::new();
         for item in items {
-            let id = item.get("id").and_then(Value::as_str).unwrap_or("");
-            if id.len() < 16 || !seen_ids.insert(id.to_string()) { continue; }
+            let id = item.get("id").and_then(Value::as_str).map(str::to_string)
+                .or_else(|| item.get("id").and_then(Value::as_u64).map(|value| value.to_string()))
+                .unwrap_or_default();
+            let valid_id = (!id.is_empty() && id.len() <= 10 && id.parse::<u64>().is_ok())
+                || ((16..=64).contains(&id.len())
+                    && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-'));
+            if !valid_id || !seen_ids.insert(id.clone()) { continue; }
             if item.get("status").and_then(Value::as_str) == Some("NOT_YET_RELEASED") { continue; }
             let title_obj = item.get("title");
             let title = title_obj.and_then(|v| v.get("english")).and_then(Value::as_str)
@@ -375,6 +390,18 @@ mod tests {
         );
         let parsed = parse_devalue_lines(body).unwrap();
         assert_eq!(parsed[0], "resolved");
+    }
+
+    #[test]
+    fn numeric_anilist_ids_are_accepted() {
+        let (id, slug) = MiruroClient::identity("20|naruto").unwrap();
+        assert_eq!(id, "20");
+        assert_eq!(slug, "naruto");
+    }
+
+    #[test]
+    fn malformed_slugs_are_rejected() {
+        assert!(MiruroClient::identity("20|../watch").is_err());
     }
 
 }
