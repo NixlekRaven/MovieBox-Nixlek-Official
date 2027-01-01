@@ -1,8 +1,8 @@
+use std::collections::HashSet;
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
-use std::collections::HashSet;
 use std::time::{Duration, Instant};
 
 use futures::StreamExt;
