@@ -253,7 +253,7 @@ impl App {
         state.vlc_path = config.vlc_path;
         state.mpv_path = config.mpv_path;
         state.iina_path = config.iina_path;
-        state.download_dir = config.download_dir.map(std::path::PathBuf::from);
+        state.download_dir = config.download_dir.clone().map(std::path::PathBuf::from);
         state.installed_addons = crate::config::load_addons();
 
         let env_theme = std::env::var("MOVIEBOX_THEME")
