@@ -255,6 +255,13 @@ mod tests {
     }
 
     #[test]
+    fn proxy_url_requires_https_and_a_host() {
+        assert!(TmdbClient::new_proxy("http://localhost:8787").is_err());
+        assert!(TmdbClient::new_proxy("not-a-url").is_err());
+        assert!(TmdbClient::new_proxy("https://example.workers.dev").is_ok());
+    }
+
+    #[test]
     fn accepts_exact_title_and_year() {
         assert!(sample().matches("mission-cross", Some("2024"), MediaType::Movie));
     }
