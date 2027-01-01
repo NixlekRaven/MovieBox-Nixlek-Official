@@ -312,7 +312,10 @@ pub fn hdtoday_client() -> AjaxCatalogClient {
 }
 
 pub fn sflix_client() -> AjaxCatalogClient {
-    AjaxCatalogClient::new(&["https://sflix.to", "https://sflix.ps", "https://sflix2.to"], "SFlix")
+    AjaxCatalogClient::new(
+        &["https://sflix.to", "https://sflix.ps", "https://sflix2.to"],
+        "SFlix",
+    )
 }
 
 fn normalize_slug(value: &str) -> String {

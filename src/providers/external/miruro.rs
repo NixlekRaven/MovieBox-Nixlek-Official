@@ -248,9 +248,8 @@ impl MiruroClient {
                 row.pointer("/external_ids/anilist")
                     .and_then(Value::as_array)
                     .is_some_and(|ids| {
-                        ids.iter().any(|id| {
-                            value_string(id).as_deref() == Some(expected_id.as_str())
-                        })
+                        ids.iter()
+                            .any(|id| value_string(id).as_deref() == Some(expected_id.as_str()))
                     })
             })
             .or_else(|| rows.first())
@@ -264,9 +263,7 @@ impl MiruroClient {
         aired_count: Option<usize>,
     ) -> Result<Vec<Episode>, ProviderError> {
         let payload = self
-            .api_get(&format!(
-                "/api/v1/anime/{show_id}/episodes?limit=10000"
-            ))
+            .api_get(&format!("/api/v1/anime/{show_id}/episodes?limit=10000"))
             .await?;
         let rows = payload
             .get("data")
@@ -290,7 +287,10 @@ impl MiruroClient {
             episodes.push(Episode {
                 season: 1,
                 number,
-                title: item.get("title").and_then(Value::as_str).map(str::to_string),
+                title: item
+                    .get("title")
+                    .and_then(Value::as_str)
+                    .map(str::to_string),
                 overview: item
                     .get("synopsis")
                     .and_then(Value::as_str)
@@ -316,9 +316,7 @@ impl MiruroClient {
             .filter(|id| !id.is_empty())
             .ok_or(ProviderError::NotFound)?;
         let payload = self
-            .api_get(&format!(
-                "/api/v1/anime/{show_id}/episodes/{episode}/play"
-            ))
+            .api_get(&format!("/api/v1/anime/{show_id}/episodes/{episode}/play"))
             .await?;
         let mirrors = source_mirrors_from_data(&payload, "Miruro", "sub");
         if mirrors.is_empty() {
@@ -559,9 +557,8 @@ fn decode_catalog_response(bytes: &[u8], content_type: &str) -> Result<Value, Pr
     } else {
         bytes.to_vec()
     };
-    serde_json::from_slice(&decoded).map_err(|error| {
-        ProviderError::Parsing(format!("invalid Miruro catalogue JSON: {error}"))
-    })
+    serde_json::from_slice(&decoded)
+        .map_err(|error| ProviderError::Parsing(format!("invalid Miruro catalogue JSON: {error}")))
 }
 
 fn value_string(value: &Value) -> Option<String> {
@@ -922,5 +919,4 @@ mod tests {
         }));
         assert!(!mirrors[0].direct_file);
     }
-
 }

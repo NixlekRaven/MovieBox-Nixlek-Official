@@ -100,7 +100,11 @@ impl HdBoxClient {
                 .into_iter()
                 .filter_map(|href| {
                     let clean_href = href.split(['?', '#']).next().unwrap_or(href);
-                    let slug = clean_href.rsplit('/').next().unwrap_or_default().to_string();
+                    let slug = clean_href
+                        .rsplit('/')
+                        .next()
+                        .unwrap_or_default()
+                        .to_string();
                     if slug.is_empty() {
                         return None;
                     }

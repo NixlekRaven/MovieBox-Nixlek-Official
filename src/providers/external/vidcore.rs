@@ -59,17 +59,22 @@ impl VidCoreClient {
                 ProviderError::Unavailable(format!("VidCore {stage} request could not be retried"))
             })?;
             match cloned.send().await {
-                Ok(response) if response.status().is_server_error()
-                    || response.status() == reqwest::StatusCode::TOO_MANY_REQUESTS => {
+                Ok(response)
+                    if response.status().is_server_error()
+                        || response.status() == reqwest::StatusCode::TOO_MANY_REQUESTS =>
+                {
                     let status = response.status();
                     last_error = Some(ProviderError::Unavailable(format!(
-                        "VidCore {stage} returned HTTP {}", status.as_u16()
+                        "VidCore {stage} returned HTTP {}",
+                        status.as_u16()
                     )));
                 }
                 Ok(response) => return Ok(response),
-                Err(error) => last_error = Some(ProviderError::Network(format!(
-                    "VidCore {stage} request failed: {error}"
-                ))),
+                Err(error) => {
+                    last_error = Some(ProviderError::Network(format!(
+                        "VidCore {stage} request failed: {error}"
+                    )))
+                }
             }
             if attempt < 2 {
                 tokio::time::sleep(Duration::from_millis(350 * (attempt + 1))).await;
@@ -111,10 +116,13 @@ impl VidCoreClient {
             .headers(Self::headers(None))
             .header(reqwest::header::CONTENT_TYPE, "application/json")
             .json(&serde_json::json!({"text": encrypted}));
-        let response: Value = self.send_retry(request, "decrypt service")
+        let response: Value = self
+            .send_retry(request, "decrypt service")
             .await?
             .error_for_status()
-            .map_err(|e| ProviderError::Unavailable(format!("VidCore decrypt service failed: {e}")))?
+            .map_err(|e| {
+                ProviderError::Unavailable(format!("VidCore decrypt service failed: {e}"))
+            })?
             .json()
             .await
             .map_err(|e| ProviderError::Parsing(e.to_string()))?;
@@ -214,13 +222,16 @@ impl VidCoreClient {
                 episode.unwrap_or(1)
             ),
         };
-        let page = self.send_retry(
-            self.client.get(&embed_url).headers(Self::headers(None)),
-            "player page",
-        ).await?
+        let page = self
+            .send_retry(
+                self.client.get(&embed_url).headers(Self::headers(None)),
+                "player page",
+            )
+            .await?
             .error_for_status()
             .map_err(|e| ProviderError::Unavailable(format!("VidCore player page failed: {e}")))?
-            .text().await
+            .text()
+            .await
             .map_err(|e| ProviderError::Network(format!("VidCore player page read failed: {e}")))?;
         let token = Self::extract_token(&page)?;
 

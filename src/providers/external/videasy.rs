@@ -74,11 +74,13 @@ impl VideasyClient {
         }
         let mut last_error = None;
         for api_base in API_BASES {
-            let response = self.client
+            let response = self
+                .client
                 .get(format!("{api_base}/seed"))
                 .headers(Self::headers())
                 .query(&[("mediaId", tmdb_id.to_string())])
-                .send().await;
+                .send()
+                .await;
             match response {
                 Ok(response) if response.status().is_success() => {
                     match response.json::<Value>().await {
@@ -86,18 +88,27 @@ impl VideasyClient {
                             if let Some(seed) = payload.get("seed").and_then(Value::as_str) {
                                 self.seed_cache.lock().await.insert(
                                     tmdb_id,
-                                    (seed.to_string(), api_base.to_string(), Instant::now() + Duration::from_secs(25)),
+                                    (
+                                        seed.to_string(),
+                                        api_base.to_string(),
+                                        Instant::now() + Duration::from_secs(25),
+                                    ),
                                 );
                                 return Ok((seed.to_string(), api_base.to_string()));
                             }
-                            last_error = Some(ProviderError::Unavailable(format!("Videasy seed endpoint {api_base} returned no seed")));
+                            last_error = Some(ProviderError::Unavailable(format!(
+                                "Videasy seed endpoint {api_base} returned no seed"
+                            )));
                         }
                         Err(error) => last_error = Some(ProviderError::Parsing(error.to_string())),
                     }
                 }
-                Ok(response) => last_error = Some(ProviderError::Unavailable(format!(
-                    "Videasy seed endpoint {api_base} returned HTTP {}", response.status().as_u16()
-                ))),
+                Ok(response) => {
+                    last_error = Some(ProviderError::Unavailable(format!(
+                        "Videasy seed endpoint {api_base} returned HTTP {}",
+                        response.status().as_u16()
+                    )))
+                }
                 Err(error) => last_error = Some(ProviderError::Network(error.to_string())),
             }
             tokio::time::sleep(Duration::from_millis(250)).await;

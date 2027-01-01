@@ -39,7 +39,11 @@ impl FlixHqzClient {
             return Err(ProviderError::NotFound);
         }
         let mut last_error = None;
-        let media_path = if media_type == MediaType::Movie { "movie" } else { "tv" };
+        let media_path = if media_type == MediaType::Movie {
+            "movie"
+        } else {
+            "tv"
+        };
         for base in BASES {
             let mut params = vec![
                 ("id".to_string(), tmdb_id.to_string()),

@@ -154,7 +154,10 @@ impl TmdbClient {
         };
         self.client
             .get(format!("https://api.themoviedb.org/3/{kind}/{id}"))
-            .query(&[("api_key", self.api_key.as_str()), ("append_to_response", "external_ids")])
+            .query(&[
+                ("api_key", self.api_key.as_str()),
+                ("append_to_response", "external_ids"),
+            ])
             .send()
             .await
             .map_err(|e| ProviderError::Network(e.to_string()))?
