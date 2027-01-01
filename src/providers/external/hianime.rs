@@ -13,7 +13,7 @@ use scraper::{Html, Selector};
 use serde::Deserialize;
 use std::time::Duration;
 
-const BASE: &str = "https://hianime.at";
+const BASE: &str = "https://hianime.fm";
 const UA: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 const EMBED_KEY: &[u8] = b"otaku-embed-v1";
 
