@@ -298,7 +298,10 @@ mod tests {
         assert_eq!(source.subtitles[0].0, "English");
         let mirror = source.into_mirror();
         assert!(!mirror.direct_file);
-        assert_eq!(mirror.headers.len(), 2);
+        assert_eq!(mirror.headers.len(), 3);
+        assert!(mirror.headers.iter().any(|(name, value)| {
+            name == "X-MovieBox-Subtitle" && value == "https://cdn.example/en.vtt"
+        }));
     }
 
     #[test]
