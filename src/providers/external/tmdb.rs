@@ -9,12 +9,10 @@ use reqwest::Client;
 use serde::Deserialize;
 use std::time::Duration;
 
-const TMDB_API: &str = "https://api.themoviedb.org/3";
-
 #[derive(Debug, Clone)]
 pub struct TmdbClient {
     client: Client,
-    api_key: String,
+    base_url: String,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -131,18 +129,25 @@ impl TmdbDetails {
 }
 
 impl TmdbClient {
-    pub fn new(api_key: impl Into<String>) -> Result<Self, ProviderError> {
-        let api_key = api_key.into();
-        if api_key.trim().is_empty() {
+    pub fn new_proxy(base_url: impl Into<String>) -> Result<Self, ProviderError> {
+        let base_url = base_url.into().trim().trim_end_matches('/').to_string();
+        let parsed = url::Url::parse(&base_url).map_err(|_| {
+            ProviderError::Unavailable("TMDB proxy URL is invalid".into())
+        })?;
+        if parsed.scheme() != "https"
+            || parsed.host_str().is_none()
+            || parsed.query().is_some()
+            || parsed.fragment().is_some()
+        {
             return Err(ProviderError::Unavailable(
-                "TMDB API key is not configured".into(),
+                "TMDB proxy must be an HTTPS base URL without query or fragment".into(),
             ));
         }
         let client = crate::net::http_client_builder()
             .timeout(Duration::from_secs(12))
             .build()
             .map_err(|error| ProviderError::Network(error.to_string()))?;
-        Ok(Self { client, api_key })
+        Ok(Self { client, base_url })
     }
 
     pub async fn details(
@@ -155,11 +160,8 @@ impl TmdbClient {
             MediaType::Series => "tv",
         };
         self.client
-            .get(format!("{TMDB_API}/{kind}/{id}"))
-            .query(&[
-                ("api_key", self.api_key.as_str()),
-                ("append_to_response", "external_ids"),
-            ])
+            .get(format!("{}/3/{kind}/{id}", self.base_url))
+            .query(&[("append_to_response", "external_ids")])
             .send()
             .await
             .map_err(|e| ProviderError::Network(e.to_string()))?
@@ -182,8 +184,8 @@ impl TmdbClient {
         };
         let mut request = self
             .client
-            .get(format!("{TMDB_API}/{endpoint}"))
-            .query(&[("api_key", self.api_key.as_str()), ("query", title)]);
+            .get(format!("{}/3/{endpoint}", self.base_url))
+            .query(&[("query", title)]);
         if let Some(year) = year.map(str::trim).filter(|value| value.len() == 4) {
             let key = match media_type {
                 MediaType::Movie => "year",
