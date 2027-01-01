@@ -82,46 +82,8 @@ impl HdBoxClient {
             .text()
             .await
             .map_err(|e| ProviderError::Network(e.to_string()))?;
-        let resolved_slug = {
-            let document = Html::parse_document(&search_html);
-            let selector = Selector::parse("a[href]").expect("static selector");
-            let target = match media_type {
-                MediaType::Movie => "moviedetail",
-                MediaType::Series => "tvdetail",
-            };
-            let links = document
-                .select(&selector)
-                .filter_map(|node| node.value().attr("href"))
-                .filter(|href| href.contains(target) || href.contains("/detail/"))
-                .map(str::to_string)
-                .collect::<Vec<_>>();
-            let normalized_title = normalize_slug(title);
-            let mut ranked = links
-                .into_iter()
-                .filter_map(|href| {
-                    let clean_href = href.split(['?', '#']).next().unwrap_or(href.as_str());
-                    let slug = clean_href
-                        .rsplit('/')
-                        .next()
-                        .unwrap_or_default()
-                        .to_string();
-                    if slug.is_empty() {
-                        return None;
-                    }
-                    let score = if normalize_slug(&slug).contains(&normalized_title) {
-                        2
-                    } else {
-                        1
-                    };
-                    Some((score, slug))
-                })
-                .collect::<Vec<_>>();
-            ranked.sort_by(|a, b| b.0.cmp(&a.0));
-            ranked
-                .first()
-                .map(|(_, slug)| slug.clone())
-                .ok_or(ProviderError::NotFound)?
-        };
+        let resolved_slug = find_matching_detail_slug(&search_html, title, media_type)
+            .ok_or(ProviderError::NotFound)?;
 
         let detail = self
             .get_json(
@@ -290,6 +252,84 @@ fn collect_source_objects(value: &Value, output: &mut Vec<Value>, depth: usize) 
         }
     }
 }
+
+/// Select only a search result that actually matches the requested title.
+/// The old implementation assigned unrelated results a fallback score of 1,
+/// which meant it could resolve the first unrelated title on an unsuccessful
+/// search and later report the misleading "Item not found on provider" error.
+fn find_matching_detail_slug(
+    search_html: &str,
+    title: &str,
+    media_type: MediaType,
+) -> Option<String> {
+    let document = Html::parse_document(search_html);
+    let selector = Selector::parse("a[href]").expect("static selector");
+    let target_kind = match media_type {
+        MediaType::Movie => "moviedetail",
+        MediaType::Series => "tvdetail",
+    };
+    let target = normalize_slug(title);
+    if target.is_empty() {
+        return None;
+    }
+
+    let mut ranked = Vec::new();
+    for node in document.select(&selector) {
+        let href = node.value().attr("href")?;
+        if !href.contains(target_kind) && !href.contains("/detail/") {
+            continue;
+        }
+        let clean_href = href.split(['?', '#']).next().unwrap_or(href);
+        let slug = clean_href.rsplit('/').next().unwrap_or_default();
+        if slug.is_empty() {
+            continue;
+        }
+        let visible_title = node
+            .value()
+            .attr("title")
+            .map(str::to_string)
+            .unwrap_or_else(|| node.text().collect::<String>());
+        let normalized_visible = normalize_slug(&visible_title);
+        let normalized_slug = normalize_slug(slug);
+        let score = if normalized_visible == target || normalized_slug == target {
+            4
+        } else if (!normalized_visible.is_empty() && normalized_visible.contains(&target))
+            || normalized_slug.starts_with(&target)
+            || normalized_slug.contains(&target)
+        {
+            3
+        } else if target.starts_with(&normalized_visible) && normalized_visible.len() >= 5 {
+            2
+        } else {
+            continue;
+        };
+        ranked.push((score, slug.to_string()));
+    }
+    ranked.sort_by(|a, b| b.0.cmp(&a.0));
+    ranked.first().map(|(_, slug)| slug.clone())
+}
+
+    #[test]
+    fn hdbox_search_never_selects_an_unrelated_fallback_result() {
+        let html = r#"
+            <a href="/web/detail/unrelated-title-123" title="Unrelated Title">Unrelated</a>
+            <a href="/web/moviedetail/spider-man-brand-new-day-456" title="Spider-Man: Brand New Day">Spider-Man</a>
+        "#;
+        assert_eq!(
+            find_matching_detail_slug(html, "Spider-Man: Brand New Day", MediaType::Movie)
+                .as_deref(),
+            Some("spider-man-brand-new-day-456")
+        );
+    }
+
+    #[test]
+    fn hdbox_search_returns_none_when_only_unrelated_titles_exist() {
+        let html = r#"<a href="/web/moviedetail/unrelated-title-123" title="Unrelated Title">Unrelated</a>"#;
+        assert_eq!(
+            find_matching_detail_slug(html, "Spider-Man: Brand New Day", MediaType::Movie),
+            None
+        );
+    }
 
 fn normalize_slug(value: &str) -> String {
     value
