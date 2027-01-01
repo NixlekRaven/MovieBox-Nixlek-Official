@@ -163,11 +163,7 @@ impl MiruroClient {
         Ok(id)
     }
 
-    async fn anilist_query(
-        &self,
-        query: &str,
-        variables: Value,
-    ) -> Result<Value, ProviderError> {
+    async fn anilist_query(&self, query: &str, variables: Value) -> Result<Value, ProviderError> {
         let response = self
             .catalogue_client
             .post(ANILIST_URL)
@@ -189,8 +185,8 @@ impl MiruroClient {
                 status.as_u16()
             )));
         }
-        let value: Value =
-            serde_json::from_str(&body).map_err(|error| ProviderError::Parsing(error.to_string()))?;
+        let value: Value = serde_json::from_str(&body)
+            .map_err(|error| ProviderError::Parsing(error.to_string()))?;
         if let Some(errors) = value.get("errors").and_then(Value::as_array) {
             if let Some(message) = errors
                 .first()
@@ -309,11 +305,7 @@ impl MiruroClient {
         rows
     }
 
-    fn episode_ids(
-        data: &Value,
-        category: &str,
-        wanted_episode: usize,
-    ) -> Vec<(String, String)> {
+    fn episode_ids(data: &Value, category: &str, wanted_episode: usize) -> Vec<(String, String)> {
         let mut found = Vec::new();
         let Some(providers) = data.get("providers").and_then(Value::as_object) else {
             return found;
@@ -397,11 +389,9 @@ impl MiruroClient {
         let mut seen = HashSet::new();
 
         for category in ["sub", "dub"] {
-            for (provider_name, raw_episode_id) in
-                Self::episode_ids(&catalogue, category, episode)
+            for (provider_name, raw_episode_id) in Self::episode_ids(&catalogue, category, episode)
             {
-                let encoded_episode_id =
-                    URL_SAFE_NO_PAD.encode(raw_episode_id.as_bytes());
+                let encoded_episode_id = URL_SAFE_NO_PAD.encode(raw_episode_id.as_bytes());
                 let sources = self
                     .pipe(
                         "sources",
@@ -533,9 +523,7 @@ impl Provider for MiruroClient {
                 }
             }
         "#;
-        let data = self
-            .anilist_query(gql, json!({ "id": anime_id }))
-            .await?;
+        let data = self.anilist_query(gql, json!({ "id": anime_id })).await?;
         let media = data.get("Media").ok_or(ProviderError::NotFound)?;
         let title = media
             .pointer("/title/english")
@@ -959,10 +947,12 @@ mod tests {
         let mirrors = source_mirrors_from_data(&sources, "arc", "sub");
         assert_eq!(mirrors.len(), 1);
         assert!(!mirrors[0].direct_file);
-        assert!(mirrors[0]
-            .headers
-            .iter()
-            .any(|(name, value)| name == "Referer" && value == "https://embed.example/"));
+        assert!(
+            mirrors[0]
+                .headers
+                .iter()
+                .any(|(name, value)| name == "Referer" && value == "https://embed.example/")
+        );
         assert!(mirrors[0].headers.iter().any(|(name, value)| {
             name == "X-MovieBox-Subtitle" && value == "https://subs.example/episode.vtt"
         }));
@@ -992,7 +982,9 @@ mod tests {
         });
         let rows = MiruroClient::episode_rows(&catalogue);
         assert_eq!(
-            rows.iter().map(|episode| episode.number).collect::<Vec<_>>(),
+            rows.iter()
+                .map(|episode| episode.number)
+                .collect::<Vec<_>>(),
             vec![1, 2, 3]
         );
         assert_eq!(rows[0].title.as_deref(), Some("First"));
