@@ -192,7 +192,13 @@ pub fn provider_badge_span<'a>(
             ProviderKind::BdixDhakaFlix => theme.sapphire,
             ProviderKind::Addons => theme.accent,
             ProviderKind::Dramachi => theme.rosewater,
-            ProviderKind::Videasy | ProviderKind::HdBox | ProviderKind::FlixHqz | ProviderKind::HdToday | ProviderKind::SFlix | ProviderKind::MultiEmbed | ProviderKind::VidCore => theme.sapphire,
+            ProviderKind::Videasy
+            | ProviderKind::HdBox
+            | ProviderKind::FlixHqz
+            | ProviderKind::HdToday
+            | ProviderKind::SFlix
+            | ProviderKind::MultiEmbed
+            | ProviderKind::VidCore => theme.sapphire,
             ProviderKind::HiAnime | ProviderKind::Miruro => theme.rosewater,
         };
         Span::styled(tag, style)
