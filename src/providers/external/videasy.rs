@@ -14,29 +14,18 @@ use std::{
     time::{Duration, Instant},
 };
 
-const API: &str = "https://api.wecollege.net";
+const API: &str = "https://api.speedracelight.com";
 const DECRYPT_API: &str = "https://enc-dec.app/api/dec-videasy";
-const PLAYER: &str = "https://vidy.st";
+const PLAYER: &str = "https://player.videasy.to";
 const UA: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/137.0.0.0 Safari/537.36";
-const PROVIDERS: [(&str, &str); 18] = [
-    ("miami", "Miami"),
-    ("boise", "Boise"),
-    ("vegas", "Vegas"),
-    ("reno", "Reno"),
-    ("oakland", "Oakland"),
-    ("seattle", "Seattle"),
-    ("phoenix", "Phoenix"),
-    ("atlanta", "Atlanta"),
-    ("portland", "Portland"),
-    ("austin", "Austin"),
-    ("dallas", "Dallas"),
-    ("tampa", "Tampa"),
-    ("orlando", "Orlando"),
-    ("munich", "Munich"),
-    ("berlin", "Berlin"),
-    ("paris", "Paris"),
-    ("delhi", "Delhi"),
-    ("cancun", "Cancun"),
+const PROVIDERS: [(&str, &str); 7] = [
+    ("cdn", "Yoru"),
+    ("m4uhd", "Breach"),
+    ("vsrc", "Neon"),
+    ("hdmovie", "Vyse"),
+    ("meine", "Killjoy (German)"),
+    ("lamovie", "Omen (Spanish)"),
+    ("superflix", "Raze (Portuguese)"),
 ];
 
 #[derive(Debug, Clone)]
@@ -151,7 +140,7 @@ impl VideasyClient {
             params.push(("episodeId", episode.unwrap_or(1).to_string()));
         }
         self.client
-            .get(format!("{API}/{server}/sources"))
+            .get(format!("{API}/{server}/sources-with-title"))
             .headers(Self::headers())
             .query(&params)
             .send()
