@@ -192,7 +192,7 @@ impl AjaxCatalogClient {
             let Some(media_id) = media_id else { continue };
 
             let is_sflix = self.label == "SFlix";
-            let (episode_html, server_ids) = if is_sflix && media_type == MediaType::Movie {
+            let (_episode_html, server_ids) = if is_sflix && media_type == MediaType::Movie {
                 let html = match self
                     .get_text(&format!("{base}/ajax/movie/episodes/{media_id}"), &watch_url, true)
                     .await
@@ -266,7 +266,7 @@ impl AjaxCatalogClient {
                     }
                 };
                 let episodes_doc = Html::parse_fragment(&episodes_html);
-                let episode_selector = Selector::parse(".episode-item[data-id], [data-id][data-number]")
+                let episode_selector = Selector::parse("div.flw-item[id^=\"episode-\"], .episode-item[data-id], [data-id][data-number]")
                     .expect("static selector");
                 let wanted_episode = episode.unwrap_or(1);
                 let episode_id = episodes_doc
@@ -277,16 +277,29 @@ impl AjaxCatalogClient {
                             .attr("data-number")
                             .and_then(|value| value.parse::<usize>().ok())
                             .or_else(|| {
-                                let title = node.value().attr("title").unwrap_or_default();
+                                let title = node
+                                    .value()
+                                    .attr("title")
+                                    .or_else(|| node.value().attr("data-title"))
+                                    .unwrap_or_default();
                                 title
                                     .split(|c: char| !c.is_ascii_digit())
                                     .filter(|part| !part.is_empty())
-                                    .last()
+                                    .next()
                                     .and_then(|part| part.parse::<usize>().ok())
                             });
-                        (number == Some(wanted_episode))
-                            .then(|| node.value().attr("data-id").map(str::to_string))
-                            .flatten()
+                        if number != Some(wanted_episode) {
+                            return None;
+                        }
+                        node.value()
+                            .attr("data-id")
+                            .map(str::to_string)
+                            .or_else(|| {
+                                node.value()
+                                    .attr("id")
+                                    .and_then(|value| value.strip_prefix("episode-"))
+                                    .map(str::to_string)
+                            })
                     });
                 let Some(episode_id) = episode_id else {
                     last_error = Some(ProviderError::NotFound);
