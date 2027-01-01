@@ -854,10 +854,18 @@ impl App {
                     || self.current_subject_provider() == ProviderKind::Addons
                     || self.current_subject_provider() == ProviderKind::Dramachi
                     || self.current_subject_provider().is_bdix()
-                    || matches!(self.current_subject_provider(),
-                        ProviderKind::Videasy | ProviderKind::HdBox | ProviderKind::FlixHqz |
-                        ProviderKind::HdToday | ProviderKind::SFlix | ProviderKind::MultiEmbed |
-                        ProviderKind::VidCore | ProviderKind::HiAnime | ProviderKind::Miruro)
+                    || matches!(
+                        self.current_subject_provider(),
+                        ProviderKind::Videasy
+                            | ProviderKind::HdBox
+                            | ProviderKind::FlixHqz
+                            | ProviderKind::HdToday
+                            | ProviderKind::SFlix
+                            | ProviderKind::MultiEmbed
+                            | ProviderKind::VidCore
+                            | ProviderKind::HiAnime
+                            | ProviderKind::Miruro
+                    )
                 {
                     if let Some(release) = self.get_selected_release() {
                         let Some(first_mirror) = release.mirrors.first().cloned() else {
@@ -875,12 +883,17 @@ impl App {
                             format!("Resolving {}...", first_mirror.label),
                         );
                         let max_height = Some(release.resolution_u64()).filter(|&h| h > 0);
-                        let subtitle = first_mirror.headers.iter()
+                        let subtitle = first_mirror
+                            .headers
+                            .iter()
                             .find(|(name, _)| name.eq_ignore_ascii_case("X-MovieBox-Subtitle"))
                             .map(|(_, value)| value.clone());
-                        let playback_headers = first_mirror.headers.iter()
+                        let playback_headers = first_mirror
+                            .headers
+                            .iter()
                             .filter(|(name, _)| !name.eq_ignore_ascii_case("X-MovieBox-Subtitle"))
-                            .cloned().collect();
+                            .cloned()
+                            .collect();
                         let direct_source = crate::providers::models::PlaybackSource {
                             provider: release.provider,
                             url: first_mirror.resolver_url.clone(),
@@ -893,11 +906,18 @@ impl App {
                             || release.provider == ProviderKind::Dramachi
                             || release.provider == ProviderKind::BdixCircleFtp
                             || release.provider == ProviderKind::BdixDhakaFlix
-                            || matches!(release.provider,
-                                ProviderKind::Videasy | ProviderKind::HdBox | ProviderKind::FlixHqz |
-                                ProviderKind::HdToday | ProviderKind::SFlix | ProviderKind::MultiEmbed |
-                                ProviderKind::VidCore | ProviderKind::HiAnime | ProviderKind::Miruro)
-                        {
+                            || matches!(
+                                release.provider,
+                                ProviderKind::Videasy
+                                    | ProviderKind::HdBox
+                                    | ProviderKind::FlixHqz
+                                    | ProviderKind::HdToday
+                                    | ProviderKind::SFlix
+                                    | ProviderKind::MultiEmbed
+                                    | ProviderKind::VidCore
+                                    | ProviderKind::HiAnime
+                                    | ProviderKind::Miruro
+                            ) {
                             self.dispatch_playback_or_notify(direct_source);
                             return None;
                         } else {
