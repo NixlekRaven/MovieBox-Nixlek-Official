@@ -1,5 +1,5 @@
 //! FlixHQz source API resolver.
-use super::{source_from_json, ResolvedExternalSource};
+use super::{ResolvedExternalSource, source_from_json};
 use crate::providers::models::{MediaType, ProviderError};
 use reqwest::Client;
 use serde_json::Value;
@@ -14,7 +14,9 @@ pub struct FlixHqzClient {
 }
 
 impl Default for FlixHqzClient {
-    fn default() -> Self { Self::new() }
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 impl FlixHqzClient {
@@ -26,34 +28,63 @@ impl FlixHqzClient {
         Self { client }
     }
 
-    pub async fn resolve(&self, tmdb_id: u64, media_type: MediaType, season: Option<usize>, episode: Option<usize>) -> Result<Vec<ResolvedExternalSource>, ProviderError> {
-        if tmdb_id == 0 { return Err(ProviderError::NotFound); }
+    pub async fn resolve(
+        &self,
+        tmdb_id: u64,
+        media_type: MediaType,
+        season: Option<usize>,
+        episode: Option<usize>,
+    ) -> Result<Vec<ResolvedExternalSource>, ProviderError> {
+        if tmdb_id == 0 {
+            return Err(ProviderError::NotFound);
+        }
         let mut last_error = None;
         for base in BASES {
             let mut params = vec![
                 ("id".to_string(), tmdb_id.to_string()),
-                ("type".to_string(), if media_type == MediaType::Movie { "movie".to_string() } else { "tv".to_string() }),
+                (
+                    "type".to_string(),
+                    if media_type == MediaType::Movie {
+                        "movie".to_string()
+                    } else {
+                        "tv".to_string()
+                    },
+                ),
             ];
             if media_type == MediaType::Series {
-                if let Some(season) = season { params.push(("season".into(), season.to_string())); }
-                if let Some(episode) = episode { params.push(("episode".into(), episode.to_string())); }
+                if let Some(season) = season {
+                    params.push(("season".into(), season.to_string()));
+                }
+                if let Some(episode) = episode {
+                    params.push(("episode".into(), episode.to_string()));
+                }
             }
-            let response = match self.client
+            let response = match self
+                .client
                 .get(format!("{base}/api/movie/{tmdb_id}"))
                 .query(&params)
                 .header(reqwest::header::USER_AGENT, USER_AGENT)
                 .header(reqwest::header::REFERER, format!("{base}/"))
                 .header(reqwest::header::ORIGIN, base)
                 .header(reqwest::header::ACCEPT, "application/json")
-                .send().await
+                .send()
+                .await
             {
                 Ok(response) => match response.error_for_status() {
                     Ok(response) => response,
-                    Err(error) => { last_error = Some(ProviderError::Unavailable(error.to_string())); continue; }
+                    Err(error) => {
+                        last_error = Some(ProviderError::Unavailable(error.to_string()));
+                        continue;
+                    }
                 },
-                Err(error) => { last_error = Some(ProviderError::Network(error.to_string())); continue; }
+                Err(error) => {
+                    last_error = Some(ProviderError::Network(error.to_string()));
+                    continue;
+                }
             };
-            let payload: Value = response.json().await
+            let payload: Value = response
+                .json()
+                .await
                 .map_err(|error| ProviderError::Parsing(error.to_string()))?;
             let Some(entries) = payload.get("sources").and_then(Value::as_array) else {
                 continue;
@@ -70,12 +101,17 @@ impl FlixHqzClient {
                     normalized["type"] = Value::String("application/vnd.apple.mpegurl".into());
                 }
                 if let Ok(source) = source_from_json(&normalized, "FlixHQz", &inherited) {
-                    if !sources.iter().any(|item: &ResolvedExternalSource| item.url == source.url) {
+                    if !sources
+                        .iter()
+                        .any(|item: &ResolvedExternalSource| item.url == source.url)
+                    {
                         sources.push(source);
                     }
                 }
             }
-            if !sources.is_empty() { return Ok(sources); }
+            if !sources.is_empty() {
+                return Ok(sources);
+            }
         }
         Err(last_error.unwrap_or(ProviderError::NotFound))
     }
