@@ -4,7 +4,7 @@
 //! Miruro's current /api/secure/pipe protocol with a dedicated browser-like
 //! TLS/HTTP2 transport. The browser transport is isolated to Miruro so the
 //! other providers continue using the shared reqwest client.
-use super::{ResolvedExternalSource, normalize_headers, source_from_json};
+use super::{normalize_headers, source_from_json};
 use crate::providers::{
     Provider, ProviderCapabilities, ReleaseProvider,
     models::{
@@ -387,12 +387,13 @@ impl MiruroClient {
         let catalogue = self.episode_catalogue(anime_id).await?;
         let mut mirrors = Vec::new();
         let mut seen = HashSet::new();
+        let mut last_source_error = None;
 
         for category in ["sub", "dub"] {
             for (provider_name, raw_episode_id) in Self::episode_ids(&catalogue, category, episode)
             {
                 let encoded_episode_id = URL_SAFE_NO_PAD.encode(raw_episode_id.as_bytes());
-                let sources = self
+                let sources = match self
                     .pipe(
                         "sources",
                         json!({
@@ -402,9 +403,13 @@ impl MiruroClient {
                             "anilistId": anime_id,
                         }),
                     )
-                    .await;
-                let Ok(sources) = sources else {
-                    continue;
+                    .await
+                {
+                    Ok(sources) => sources,
+                    Err(error) => {
+                        last_source_error = Some(error.to_string());
+                        continue;
+                    }
                 };
                 for mirror in source_mirrors_from_data(&sources, &provider_name, category) {
                     if !seen.insert(mirror.resolver_url.clone()) {
@@ -421,9 +426,12 @@ impl MiruroClient {
         }
 
         if mirrors.is_empty() {
-            return Err(ProviderError::Unavailable(
-                "Miruro did not return a reachable HLS or MP4 source for this episode".into(),
-            ));
+            let detail = last_source_error
+                .map(|error| format!(": {error}"))
+                .unwrap_or_default();
+            return Err(ProviderError::Unavailable(format!(
+                "Miruro did not return a reachable HLS or MP4 source for this episode{detail}"
+            )));
         }
         Ok(mirrors)
     }
@@ -541,11 +549,6 @@ impl Provider for MiruroClient {
         if episodes.is_empty() {
             return Err(ProviderError::NotFound);
         }
-        let dubs = if catalogue_has_category(&catalogue, "dub") {
-            vec!["English".to_string()]
-        } else {
-            Vec::new()
-        };
         Ok(MediaDetails {
             id: ProviderMediaId {
                 provider: ProviderKind::Miruro,
@@ -584,7 +587,7 @@ impl Provider for MiruroClient {
                 number: 1,
                 episodes,
             }],
-            dubs,
+            dubs: Vec::new(),
         })
     }
 }
@@ -598,13 +601,18 @@ impl ReleaseProvider for MiruroClient {
     ) -> Result<Vec<Release>, ProviderError> {
         let anime_id = Self::identity(id)?;
         let mirrors = self.resolve_episode(anime_id, episode).await?;
-        let language = if mirrors
+        let has_dub = mirrors
             .iter()
-            .any(|mirror| mirror.label.to_ascii_lowercase().contains("· dub"))
-        {
-            "English"
-        } else {
-            "Japanese"
+            .any(|mirror| mirror.label.to_ascii_lowercase().contains("· dub"));
+        let has_sub = mirrors.iter().any(|mirror| {
+            let label = mirror.label.to_ascii_lowercase();
+            label.contains("· sub") || label.contains("· ssub")
+        });
+        let language = match (has_sub, has_dub) {
+            (true, true) => "Japanese / English",
+            (false, true) => "English",
+            (true, false) => "Japanese",
+            (false, false) => "Unknown",
         };
         Ok(vec![Release {
             provider: ProviderKind::Miruro,
@@ -659,23 +667,6 @@ fn episode_number(item: &Value) -> Option<usize> {
         })
 }
 
-fn catalogue_has_category(data: &Value, wanted: &str) -> bool {
-    data.get("providers")
-        .and_then(Value::as_object)
-        .is_some_and(|providers| {
-            providers.values().any(|provider| {
-                provider
-                    .get("episodes")
-                    .and_then(Value::as_object)
-                    .is_some_and(|categories| {
-                        categories
-                            .keys()
-                            .any(|category| category.eq_ignore_ascii_case(wanted))
-                    })
-            })
-        })
-}
-
 fn source_mirrors_from_data(
     data: &Value,
     provider_name: &str,
@@ -716,7 +707,10 @@ fn source_mirrors_from_data(
                 if is_mp4 {
                     mirror.direct_file = true;
                 }
-                mirror.label = format!("Miruro · {provider_name} · {}", mirror.label);
+                mirror.label = format!(
+                    "Miruro · {provider_name} · {requested_category} · {}",
+                    mirror.label
+                );
                 Some(mirror)
             })
             .collect();
@@ -781,15 +775,11 @@ fn source_mirrors_from_data(
                 .unwrap_or_default();
 
             for server in servers {
-                let mut headers = vec![
-                    ("User-Agent".to_string(), USER_AGENT.to_string()),
-                    ("Referer".to_string(), format!("{BASE}/")),
-                    ("Origin".to_string(), BASE.to_string()),
-                ];
+                let mut headers = vec![("User-Agent".to_string(), USER_AGENT.to_string())];
                 if let Some(object) = server.get("headers").and_then(Value::as_object) {
                     for (name, value) in object {
                         if let Some(value) = value.as_str() {
-                            headers.push((name.clone(), value.to_string()));
+                            set_header(&mut headers, name.clone(), value.to_string());
                         }
                     }
                 }
@@ -833,12 +823,28 @@ fn source_mirrors_from_data(
                     if let Some(object) = stream.get("headers").and_then(Value::as_object) {
                         for (name, value) in object {
                             if let Some(value) = value.as_str() {
-                                source_headers.push((name.clone(), value.to_string()));
+                                set_header(&mut source_headers, name.clone(), value.to_string());
                             }
                         }
                     }
+                    if !source_headers
+                        .iter()
+                        .any(|(name, _)| name.eq_ignore_ascii_case("Referer"))
+                    {
+                        set_header(&mut source_headers, "Referer".into(), format!("{BASE}/"));
+                    }
+                    if !source_headers
+                        .iter()
+                        .any(|(name, _)| name.eq_ignore_ascii_case("Origin"))
+                    {
+                        set_header(&mut source_headers, "Origin".into(), BASE.into());
+                    }
                     if let Some(subtitle) = &subtitle_url {
-                        source_headers.push(("X-MovieBox-Subtitle".into(), subtitle.clone()));
+                        set_header(
+                            &mut source_headers,
+                            "X-MovieBox-Subtitle".into(),
+                            subtitle.clone(),
+                        );
                     }
                     mirrors.push(SourceMirror {
                         label: format!(
@@ -854,6 +860,18 @@ fn source_mirrors_from_data(
         }
     }
     mirrors
+}
+
+fn set_header(headers: &mut Vec<(String, String)>, name: String, value: String) {
+    if let Some((existing_name, existing_value)) = headers
+        .iter_mut()
+        .find(|(existing, _)| existing.eq_ignore_ascii_case(&name))
+    {
+        *existing_name = name;
+        *existing_value = value;
+    } else {
+        headers.push((name, value));
+    }
 }
 
 fn choose_subtitle(subtitles: Option<&Vec<Value>>) -> Option<String> {
@@ -957,7 +975,8 @@ mod tests {
                         "headers": {"Referer": "https://embed.example/"},
                         "streams": [{
                             "url": "https://cdn.example/episode.m3u8",
-                            "format": "hls"
+                            "format": "hls",
+                            "headers": {"Origin": "https://stream.example"}
                         }]
                     }]
                 }]
@@ -972,6 +991,9 @@ mod tests {
                 .iter()
                 .any(|(name, value)| name == "Referer" && value == "https://embed.example/")
         );
+        assert!(mirrors[0].headers.iter().any(|(name, value)| {
+            name == "Origin" && value == "https://stream.example"
+        }));
         assert!(mirrors[0].headers.iter().any(|(name, value)| {
             name == "X-MovieBox-Subtitle" && value == "https://subs.example/episode.vtt"
         }));
