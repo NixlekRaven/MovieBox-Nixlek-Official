@@ -91,9 +91,9 @@ impl VidCoreClient {
         .await?
         .error_for_status()
         .map_err(|e| ProviderError::Unavailable(format!("VidCore metadata failed: {e}")))?
-            .json()
-            .await
-            .map_err(|e| ProviderError::Parsing(e.to_string()))
+        .json()
+        .await
+        .map_err(|e| ProviderError::Parsing(e.to_string()))
     }
 
     async fn text_post(&self, url: &str, csrf: &str) -> Result<String, ProviderError> {
@@ -104,9 +104,9 @@ impl VidCoreClient {
         .await?
         .error_for_status()
         .map_err(|e| ProviderError::Unavailable(format!("VidCore server handshake failed: {e}")))?
-            .text()
-            .await
-            .map_err(|e| ProviderError::Network(e.to_string()))
+        .text()
+        .await
+        .map_err(|e| ProviderError::Network(e.to_string()))
     }
 
     async fn decrypt(&self, encrypted: &str) -> Result<Value, ProviderError> {
@@ -124,7 +124,7 @@ impl VidCoreClient {
                 ProviderError::Unavailable(format!("VidCore decrypt service failed: {e}"))
             })?
             .json()
-            .await
+        .await
             .map_err(|e| ProviderError::Parsing(e.to_string()))?;
         Self::result(response)
     }
@@ -231,7 +231,7 @@ impl VidCoreClient {
             .error_for_status()
             .map_err(|e| ProviderError::Unavailable(format!("VidCore player page failed: {e}")))?
             .text()
-            .await
+        .await
             .map_err(|e| ProviderError::Network(format!("VidCore player page read failed: {e}")))?;
         let token = Self::extract_token(&page)?;
 
