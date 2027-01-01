@@ -208,7 +208,6 @@ impl App {
         state.vidcore_enabled = config.vidcore_enabled;
         state.hianime_enabled = config.hianime_enabled;
         state.miruro_enabled = config.miruro_enabled;
-        state.tmdb_api_key = config.tmdb_api_key.clone();
         state.bdix_probed = config.bdix_probed;
         state.streaming_enabled = config.streaming_enabled;
         state.tv_enabled = config.tv_enabled;
@@ -357,7 +356,7 @@ impl App {
             vidcore_enabled: self.state.vidcore_enabled,
             hianime_enabled: self.state.hianime_enabled,
             miruro_enabled: self.state.miruro_enabled,
-            tmdb_api_key: self.state.tmdb_api_key.clone(),
+            external_providers_initialized: true,
             bdix_probed: self.state.bdix_probed,
             streaming_enabled: self.state.streaming_enabled,
             tv_enabled: self.state.tv_enabled,
