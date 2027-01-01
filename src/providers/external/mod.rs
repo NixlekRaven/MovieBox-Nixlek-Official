@@ -4,15 +4,15 @@
 //! same authenticated request context.
 
 pub mod ajax_catalog;
+pub mod flixhqz;
 pub mod hdbox;
 pub mod hianime;
 pub mod miruro;
 pub mod movie_tv;
 pub mod multiembed;
-pub mod videasy;
-pub mod flixhqz;
 pub mod tmdb;
 pub mod vidcore;
+pub mod videasy;
 
 use std::collections::HashSet;
 
@@ -184,7 +184,10 @@ pub fn source_from_json(
         }
     }
     for (name, value) in inherited_headers {
-        if !headers.iter().any(|(existing, _): &(String, String)| existing.eq_ignore_ascii_case(name)) {
+        if !headers
+            .iter()
+            .any(|(existing, _): &(String, String)| existing.eq_ignore_ascii_case(name))
+        {
             headers.push((name.clone(), value.clone()));
         }
     }
@@ -195,7 +198,11 @@ pub fn source_from_json(
         .into_iter()
         .flatten()
         .filter_map(|track| {
-            let url = track.get("url").or_else(|| track.get("file"))?.as_str()?.to_string();
+            let url = track
+                .get("url")
+                .or_else(|| track.get("file"))?
+                .as_str()?
+                .to_string();
             let label = track
                 .get("label")
                 .or_else(|| track.get("language"))
@@ -247,9 +254,18 @@ mod tests {
 
     #[test]
     fn direct_media_detection_ignores_query_strings() {
-        assert!(is_direct_media_url("https://cdn.example/file.mp4?token=x", None));
-        assert!(!is_direct_media_url("https://cdn.example/master.m3u8", None));
-        assert!(is_direct_media_url("https://cdn.example/video", Some("video/mp4")));
+        assert!(is_direct_media_url(
+            "https://cdn.example/file.mp4?token=x",
+            None
+        ));
+        assert!(!is_direct_media_url(
+            "https://cdn.example/master.m3u8",
+            None
+        ));
+        assert!(is_direct_media_url(
+            "https://cdn.example/video",
+            Some("video/mp4")
+        ));
     }
 
     #[test]
@@ -296,8 +312,14 @@ mod tests {
             ("Origin".into(), "https://provider.example".into()),
         ];
         let source = source_from_json(&value, "Provider", &inherited).unwrap();
-        assert_eq!(source.headers[0], ("Referer".into(), "https://player.example/watch".into()));
-        assert_eq!(source.headers[1], ("Origin".into(), "https://provider.example".into()));
+        assert_eq!(
+            source.headers[0],
+            ("Referer".into(), "https://player.example/watch".into())
+        );
+        assert_eq!(
+            source.headers[1],
+            ("Origin".into(), "https://provider.example".into())
+        );
     }
 
     #[test]
