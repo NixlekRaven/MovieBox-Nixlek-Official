@@ -222,7 +222,9 @@ pub async fn resolve() -> Result<DownloadTools, String> {
         if is_executable(Path::new(&path), "--version").await {
             path
         } else {
-            log::warn!("yt-dlp found on PATH could not be executed ({path}); installing the pinned copy.");
+            log::warn!(
+                "yt-dlp found on PATH could not be executed ({path}); installing the pinned copy."
+            );
             if !is_executable(&yt_path, "--version").await {
                 log::info!("Installing yt-dlp {YTDLP_VERSION} for DASH downloads.");
                 download_verified(&client, yt_url, yt_hash, &yt_path, false).await?;
@@ -241,7 +243,9 @@ pub async fn resolve() -> Result<DownloadTools, String> {
         if is_executable(Path::new(&path), "-version").await {
             path
         } else {
-            log::warn!("FFmpeg found on PATH could not be executed ({path}); installing the pinned copy.");
+            log::warn!(
+                "FFmpeg found on PATH could not be executed ({path}); installing the pinned copy."
+            );
             if !is_executable(&ff_path, "-version").await {
                 log::info!("Installing FFmpeg {FFMPEG_VERSION} for DASH downloads.");
                 download_verified(&client, ff_url, ff_hash, &ff_path, ff_gzip).await?;
