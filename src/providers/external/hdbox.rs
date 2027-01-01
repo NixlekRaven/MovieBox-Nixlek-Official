@@ -82,40 +82,38 @@ impl HdBoxClient {
             .text()
             .await
             .map_err(|e| ProviderError::Network(e.to_string()))?;
-        let document = Html::parse_document(&search_html);
-        let selector = Selector::parse("a[href]").expect("static selector");
-        let target = match media_type {
-            MediaType::Movie => "moviedetail",
-            MediaType::Series => "tvdetail",
+        let resolved_slug = {
+            let document = Html::parse_document(&search_html);
+            let selector = Selector::parse("a[href]").expect("static selector");
+            let target = match media_type {
+                MediaType::Movie => "moviedetail",
+                MediaType::Series => "tvdetail",
+            };
+            let links = document
+                .select(&selector)
+                .filter_map(|node| node.value().attr("href"))
+                .filter(|href| href.contains(target) || href.contains("/detail/"))
+                .map(str::to_string)
+                .collect::<Vec<_>>();
+            let normalized_title = normalize_slug(title);
+            let mut ranked = links
+                .into_iter()
+                .filter_map(|href| {
+                    let slug = href.rsplit('/').next().unwrap_or_default().to_string();
+                    let score = if normalize_slug(&slug).contains(&normalized_title) {
+                        2
+                    } else {
+                        0
+                    };
+                    (score > 0).then_some((score, slug))
+                })
+                .collect::<Vec<_>>();
+            ranked.sort_by(|a, b| b.0.cmp(&a.0));
+            ranked
+                .first()
+                .map(|(_, slug)| slug.clone())
+                .ok_or(ProviderError::NotFound)?
         };
-        let links = document
-            .select(&selector)
-            .filter_map(|node| node.value().attr("href"))
-            .filter(|href| href.contains(target) || href.contains("/detail/"))
-            .map(str::to_string)
-            .collect::<Vec<_>>();
-        let normalized_title = normalize_slug(title);
-        let mut ranked = links
-            .into_iter()
-            .filter_map(|href| {
-                let slug = href.rsplit('/').next().unwrap_or_default().to_string();
-                let score = if normalize_slug(&slug).contains(&normalized_title) {
-                    2
-                } else {
-                    0
-                };
-                if score == 0 {
-                    None
-                } else {
-                    Some((score, slug))
-                }
-            })
-            .collect::<Vec<_>>();
-        ranked.sort_by(|a, b| b.0.cmp(&a.0));
-        let resolved_slug = ranked
-            .first()
-            .map(|(_, slug)| slug.clone())
-            .ok_or(ProviderError::NotFound)?;
 
         let detail = self
             .get_json(
