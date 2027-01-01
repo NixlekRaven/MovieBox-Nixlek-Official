@@ -1,10 +1,13 @@
 //! HiAnime catalog and ZokoAnime HLS resolver.
 use super::normalize_headers;
 use crate::providers::{
-    models::{CatalogItem, Episode, MediaDetails, MediaType, ProviderError, ProviderKind, ProviderMediaId, Release, Season, SourceMirror},
     Provider, ProviderCapabilities, ReleaseProvider,
+    models::{
+        CatalogItem, Episode, MediaDetails, MediaType, ProviderError, ProviderKind,
+        ProviderMediaId, Release, Season, SourceMirror,
+    },
 };
-use base64::{engine::general_purpose::STANDARD, Engine as _};
+use base64::{Engine as _, engine::general_purpose::STANDARD};
 use reqwest::Client;
 use scraper::{Html, Selector};
 use serde::Deserialize;
@@ -15,112 +18,224 @@ const UA: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (
 const EMBED_KEY: &[u8] = b"otaku-embed-v1";
 
 #[derive(Debug, Clone)]
-pub struct HiAnimeClient { client: Client }
-impl Default for HiAnimeClient { fn default() -> Self { Self::new() } }
+pub struct HiAnimeClient {
+    client: Client,
+}
+impl Default for HiAnimeClient {
+    fn default() -> Self {
+        Self::new()
+    }
+}
 impl HiAnimeClient {
     pub fn new() -> Self {
-        let client = crate::net::http_client_builder().timeout(Duration::from_secs(18)).build().unwrap_or_default();
+        let client = crate::net::http_client_builder()
+            .timeout(Duration::from_secs(18))
+            .build()
+            .unwrap_or_default();
         Self { client }
     }
     fn request(&self, url: &str, referer: &str) -> reqwest::RequestBuilder {
-        self.client.get(url).header(reqwest::header::USER_AGENT, UA)
+        self.client
+            .get(url)
+            .header(reqwest::header::USER_AGENT, UA)
             .header(reqwest::header::REFERER, referer)
             .header(reqwest::header::ACCEPT_LANGUAGE, "en-US,en;q=0.9")
     }
     async fn text(&self, url: &str, referer: &str) -> Result<String, ProviderError> {
-        self.request(url, referer).send().await
+        self.request(url, referer)
+            .send()
+            .await
             .map_err(|e| ProviderError::Network(e.to_string()))?
-            .error_for_status().map_err(|e| ProviderError::Unavailable(e.to_string()))?
-            .text().await.map_err(|e| ProviderError::Network(e.to_string()))
+            .error_for_status()
+            .map_err(|e| ProviderError::Unavailable(e.to_string()))?
+            .text()
+            .await
+            .map_err(|e| ProviderError::Network(e.to_string()))
     }
     async fn fragment(&self, url: &str, referer: &str) -> Result<String, ProviderError> {
-        self.request(url, referer).header("X-Requested-With", "XMLHttpRequest")
-            .header(reqwest::header::ACCEPT, "application/json, text/javascript, */*; q=0.01")
-            .send().await.map_err(|e| ProviderError::Network(e.to_string()))?
-            .error_for_status().map_err(|e| ProviderError::Unavailable(e.to_string()))?
-            .json::<Fragment>().await.map(|v| v.html)
+        self.request(url, referer)
+            .header("X-Requested-With", "XMLHttpRequest")
+            .header(
+                reqwest::header::ACCEPT,
+                "application/json, text/javascript, */*; q=0.01",
+            )
+            .send()
+            .await
+            .map_err(|e| ProviderError::Network(e.to_string()))?
+            .error_for_status()
+            .map_err(|e| ProviderError::Unavailable(e.to_string()))?
+            .json::<Fragment>()
+            .await
+            .map(|v| v.html)
             .map_err(|e| ProviderError::Parsing(e.to_string()))
     }
-    fn parse_identity(id: &str) -> Result<(String,String), ProviderError> {
+    fn parse_identity(id: &str) -> Result<(String, String), ProviderError> {
         let clean = id.trim().trim_end_matches('/');
         let tail = clean.rsplit('/').next().unwrap_or(clean);
         let (slug, numeric) = tail.rsplit_once('-').ok_or(ProviderError::NotFound)?;
-        if slug.is_empty() || numeric.parse::<u64>().is_err() { return Err(ProviderError::NotFound); }
+        if slug.is_empty() || numeric.parse::<u64>().is_err() {
+            return Err(ProviderError::NotFound);
+        }
         Ok((slug.to_string(), numeric.to_string()))
     }
     async fn episode_list(&self, id: &str) -> Result<Vec<EpisodeRow>, ProviderError> {
         let (slug, anime_id) = Self::parse_identity(id)?;
-        let html = self.fragment(&format!("{BASE}/api/theme/episode/list/{anime_id}"), &format!("{BASE}/")).await?;
+        let html = self
+            .fragment(
+                &format!("{BASE}/api/theme/episode/list/{anime_id}"),
+                &format!("{BASE}/"),
+            )
+            .await?;
         let doc = Html::parse_fragment(&html);
         let selector = Selector::parse("a.ep-item").expect("static selector");
         let mut episodes = Vec::new();
         for node in doc.select(&selector) {
-            let Some(ep_id) = node.value().attr("data-id").filter(|v| !v.is_empty()) else { continue };
-            let Some(number) = node.value().attr("data-number").and_then(|v| v.parse::<usize>().ok()) else { continue };
-            let title = node.value().attr("title").map(str::to_string)
-                .or_else(|| node.select(&Selector::parse(".ep-name").expect("selector")).next().map(|n| n.text().collect::<String>().trim().to_string()));
-            episodes.push(EpisodeRow { id: ep_id.to_string(), number, title });
+            let Some(ep_id) = node.value().attr("data-id").filter(|v| !v.is_empty()) else {
+                continue;
+            };
+            let Some(number) = node
+                .value()
+                .attr("data-number")
+                .and_then(|v| v.parse::<usize>().ok())
+            else {
+                continue;
+            };
+            let title = node.value().attr("title").map(str::to_string).or_else(|| {
+                node.select(&Selector::parse(".ep-name").expect("selector"))
+                    .next()
+                    .map(|n| n.text().collect::<String>().trim().to_string())
+            });
+            episodes.push(EpisodeRow {
+                id: ep_id.to_string(),
+                number,
+                title,
+            });
         }
-        if episodes.is_empty() { return Err(ProviderError::NotFound); }
+        if episodes.is_empty() {
+            return Err(ProviderError::NotFound);
+        }
         let _ = slug;
         episodes.sort_by_key(|e| e.number);
         Ok(episodes)
     }
-    async fn resolve_episode(&self, id: &str, episode: usize) -> Result<Vec<SourceMirror>, ProviderError> {
+    async fn resolve_episode(
+        &self,
+        id: &str,
+        episode: usize,
+    ) -> Result<Vec<SourceMirror>, ProviderError> {
         let rows = self.episode_list(id).await?;
-        let row = rows.iter().find(|e| e.number == episode).ok_or(ProviderError::NotFound)?;
+        let row = rows
+            .iter()
+            .find(|e| e.number == episode)
+            .ok_or(ProviderError::NotFound)?;
         let (slug, anime_id) = Self::parse_identity(id)?;
         let watch_url = format!("{BASE}/watch/{slug}-{anime_id}?ep={}", row.id);
-        let html = self.fragment(&format!("{BASE}/api/theme/episode/servers?episodeId={}", row.id), &watch_url).await?;
+        let html = self
+            .fragment(
+                &format!("{BASE}/api/theme/episode/servers?episodeId={}", row.id),
+                &watch_url,
+            )
+            .await?;
         let doc = Html::parse_fragment(&html);
         let selector = Selector::parse(".server-item").expect("static selector");
-        let mut servers = doc.select(&selector)
-            .filter(|server| server.value().attr("data-server-name").unwrap_or("").eq_ignore_ascii_case("ZokoAnime"))
+        let mut servers = doc
+            .select(&selector)
+            .filter(|server| {
+                server
+                    .value()
+                    .attr("data-server-name")
+                    .unwrap_or("")
+                    .eq_ignore_ascii_case("ZokoAnime")
+            })
             .collect::<Vec<_>>();
         if let Some(preferred) = servers.iter().position(|server| {
-            server.value().attr("data-type").unwrap_or("").eq_ignore_ascii_case("sub")
+            server
+                .value()
+                .attr("data-type")
+                .unwrap_or("")
+                .eq_ignore_ascii_case("sub")
         }) {
             servers.rotate_left(preferred);
         }
         let mut mirrors = Vec::new();
         for server in servers {
-            let Some(hash) = server.value().attr("data-hash") else { continue };
-            let Ok(embed_bytes) = STANDARD.decode(hash) else { continue };
-            let Ok(embed_url) = String::from_utf8(embed_bytes) else { continue };
-            if !embed_url.starts_with("https://") { continue; }
+            let Some(hash) = server.value().attr("data-hash") else {
+                continue;
+            };
+            let Ok(embed_bytes) = STANDARD.decode(hash) else {
+                continue;
+            };
+            let Ok(embed_url) = String::from_utf8(embed_bytes) else {
+                continue;
+            };
+            if !embed_url.starts_with("https://") {
+                continue;
+            }
             let page = self.text(&embed_url, &format!("{BASE}/")).await?;
-            let blob = extract_player_blob(&page).ok_or_else(|| ProviderError::Parsing("HiAnime player payload is missing".into()))?;
-            let mut bytes = STANDARD.decode(blob).map_err(|e| ProviderError::Parsing(e.to_string()))?;
-            for (i, byte) in bytes.iter_mut().enumerate() { *byte ^= EMBED_KEY[i % EMBED_KEY.len()]; }
-            let payload: EmbedPayload = serde_json::from_slice(&bytes).map_err(|e| ProviderError::Parsing(e.to_string()))?;
-            if !payload.src.starts_with("http") { continue; }
-            let embed_origin = reqwest::Url::parse(&embed_url).ok().map(|u| format!("{}://{}",u.scheme(),u.host_str().unwrap_or_default())).unwrap_or_else(|| BASE.into());
+            let blob = extract_player_blob(&page).ok_or_else(|| {
+                ProviderError::Parsing("HiAnime player payload is missing".into())
+            })?;
+            let mut bytes = STANDARD
+                .decode(blob)
+                .map_err(|e| ProviderError::Parsing(e.to_string()))?;
+            for (i, byte) in bytes.iter_mut().enumerate() {
+                *byte ^= EMBED_KEY[i % EMBED_KEY.len()];
+            }
+            let payload: EmbedPayload = serde_json::from_slice(&bytes)
+                .map_err(|e| ProviderError::Parsing(e.to_string()))?;
+            if !payload.src.starts_with("http") {
+                continue;
+            }
+            let embed_origin = reqwest::Url::parse(&embed_url)
+                .ok()
+                .map(|u| format!("{}://{}", u.scheme(), u.host_str().unwrap_or_default()))
+                .unwrap_or_else(|| BASE.into());
             let mut headers = vec![
                 ("User-Agent".into(), UA.into()),
                 ("Referer".into(), format!("{embed_origin}/")),
                 ("Origin".into(), embed_origin.clone()),
             ];
-            if let Some(subtitle) = payload.subtitles.iter()
+            if let Some(subtitle) = payload
+                .subtitles
+                .iter()
                 .find(|subtitle| subtitle.default)
                 .or_else(|| payload.subtitles.first())
             {
                 let subtitle_url = reqwest::Url::parse(&subtitle.src)
                     .or_else(|_| reqwest::Url::parse(&embed_url)?.join(&subtitle.src))
-                    .map(|url| url.to_string()).unwrap_or_else(|_| subtitle.src.clone());
+                    .map(|url| url.to_string())
+                    .unwrap_or_else(|_| subtitle.src.clone());
                 headers.push(("X-MovieBox-Subtitle".into(), subtitle_url));
             }
             let headers = normalize_headers(headers);
-            let mirror = SourceMirror { label: format!("HiAnime · {}", server.value().attr("data-type").unwrap_or("sub")), resolver_url: payload.src, headers, direct_file: false };
+            let mirror = SourceMirror {
+                label: format!(
+                    "HiAnime · {}",
+                    server.value().attr("data-type").unwrap_or("sub")
+                ),
+                resolver_url: payload.src,
+                headers,
+                direct_file: false,
+            };
             mirrors.push(mirror);
-            if !mirrors.is_empty() { break; }
+            if !mirrors.is_empty() {
+                break;
+            }
         }
-        if mirrors.is_empty() { return Err(ProviderError::Unavailable("HiAnime has no supported ZokoAnime stream for this episode".into())); }
+        if mirrors.is_empty() {
+            return Err(ProviderError::Unavailable(
+                "HiAnime has no supported ZokoAnime stream for this episode".into(),
+            ));
+        }
         Ok(mirrors)
     }
 }
 
 #[derive(Debug, Deserialize)]
-struct Fragment { #[serde(default)] html: String }
+struct Fragment {
+    #[serde(default)]
+    html: String,
+}
 #[derive(Debug, Deserialize)]
 struct EmbedPayload {
     src: String,
@@ -136,7 +251,11 @@ struct EmbedSubtitle {
     default: bool,
 }
 #[derive(Debug, Clone)]
-struct EpisodeRow { id: String, number: usize, title: Option<String> }
+struct EpisodeRow {
+    id: String,
+    number: usize,
+    title: Option<String>,
+}
 
 fn extract_player_blob(html: &str) -> Option<&str> {
     let marker = "window.__P";
@@ -148,10 +267,17 @@ fn extract_player_blob(html: &str) -> Option<&str> {
 }
 
 impl Provider for HiAnimeClient {
-    fn id(&self) -> ProviderKind { ProviderKind::HiAnime }
-    fn capabilities(&self) -> ProviderCapabilities { ProviderCapabilities::default() }
+    fn id(&self) -> ProviderKind {
+        ProviderKind::HiAnime
+    }
+    fn capabilities(&self) -> ProviderCapabilities {
+        ProviderCapabilities::default()
+    }
     async fn search(&self, query: &str, _page: usize) -> Result<Vec<CatalogItem>, ProviderError> {
-        let url = format!("{BASE}/search?keyword={}", url::form_urlencoded::byte_serialize(query.as_bytes()).collect::<String>());
+        let url = format!(
+            "{BASE}/search?keyword={}",
+            url::form_urlencoded::byte_serialize(query.as_bytes()).collect::<String>()
+        );
         let html = self.text(&url, &format!("{BASE}/")).await?;
         let doc = Html::parse_document(&html);
         let card_sel = Selector::parse(".flw-item").expect("selector");
@@ -159,16 +285,43 @@ impl Provider for HiAnimeClient {
         let image_sel = Selector::parse("img.film-poster-img").expect("selector");
         let mut results = Vec::new();
         for card in doc.select(&card_sel) {
-            let Some(link) = card.select(&link_sel).next() else { continue };
+            let Some(link) = card.select(&link_sel).next() else {
+                continue;
+            };
             let href = link.value().attr("href").unwrap_or("");
-            let Some((slug, id)) = href.trim_end_matches('/').rsplit_once('-') else { continue };
-            if id.parse::<u64>().is_err() { continue; }
-            let title = link.value().attr("title").map(str::to_string).unwrap_or_else(|| link.text().collect::<String>().trim().to_string());
-            if title.is_empty() { continue; }
-            let poster = card.select(&image_sel).next().and_then(|img| img.value().attr("data-src").or_else(|| img.value().attr("src"))).map(str::to_string);
+            let Some((slug, id)) = href.trim_end_matches('/').rsplit_once('-') else {
+                continue;
+            };
+            if id.parse::<u64>().is_err() {
+                continue;
+            }
+            let title = link
+                .value()
+                .attr("title")
+                .map(str::to_string)
+                .unwrap_or_else(|| link.text().collect::<String>().trim().to_string());
+            if title.is_empty() {
+                continue;
+            }
+            let poster = card
+                .select(&image_sel)
+                .next()
+                .and_then(|img| {
+                    img.value()
+                        .attr("data-src")
+                        .or_else(|| img.value().attr("src"))
+                })
+                .map(str::to_string);
             results.push(CatalogItem {
-                id: ProviderMediaId { provider: ProviderKind::HiAnime, value: format!("{slug}-{id}") },
-                title, media_type: MediaType::Series, year: None, poster_url: poster, season_count: Some(1),
+                id: ProviderMediaId {
+                    provider: ProviderKind::HiAnime,
+                    value: format!("{slug}-{id}"),
+                },
+                title,
+                media_type: MediaType::Series,
+                year: None,
+                poster_url: poster,
+                season_count: Some(1),
             });
         }
         Ok(results)
@@ -178,22 +331,68 @@ impl Provider for HiAnimeClient {
         let episodes = self.episode_list(id).await?;
         let title = slug.replace('-', " ");
         Ok(MediaDetails {
-            id: ProviderMediaId { provider: ProviderKind::HiAnime, value: id.to_string() },
-            title, media_type: MediaType::Series, year: None, description: None, tagline: None,
-            imdb_rating: None, director: None, stars: None, prints: None, audios: None,
-            poster_url: None, duration: None, genres: Vec::new(),
-            seasons: vec![Season { number: 1, episodes: episodes.into_iter().map(|e| Episode { season: 1, number: e.number, title: e.title, overview: None }).collect() }],
+            id: ProviderMediaId {
+                provider: ProviderKind::HiAnime,
+                value: id.to_string(),
+            },
+            title,
+            media_type: MediaType::Series,
+            year: None,
+            description: None,
+            tagline: None,
+            imdb_rating: None,
+            director: None,
+            stars: None,
+            prints: None,
+            audios: None,
+            poster_url: None,
+            duration: None,
+            genres: Vec::new(),
+            seasons: vec![Season {
+                number: 1,
+                episodes: episodes
+                    .into_iter()
+                    .map(|e| Episode {
+                        season: 1,
+                        number: e.number,
+                        title: e.title,
+                        overview: None,
+                    })
+                    .collect(),
+            }],
             dubs: Vec::new(),
         })
     }
 }
 impl ReleaseProvider for HiAnimeClient {
-    async fn episode_streams(&self, id: &str, _season: usize, episode: usize) -> Result<Vec<Release>, ProviderError> {
+    async fn episode_streams(
+        &self,
+        id: &str,
+        _season: usize,
+        episode: usize,
+    ) -> Result<Vec<Release>, ProviderError> {
         let mirrors = self.resolve_episode(id, episode).await?;
         Ok(vec![Release {
-            provider: ProviderKind::HiAnime, filename: format!("Episode {episode}"), quality: Some("Auto".into()),
-            codec: None, language: Some(if mirrors.first().is_some_and(|mirror| mirror.label.to_ascii_lowercase().contains("dub")) { "English" } else { "Japanese" }.into()), size_bytes: None, season: Some(1), episode: Some(episode),
-            mirrors, resource_id: None,
+            provider: ProviderKind::HiAnime,
+            filename: format!("Episode {episode}"),
+            quality: Some("Auto".into()),
+            codec: None,
+            language: Some(
+                if mirrors
+                    .first()
+                    .is_some_and(|mirror| mirror.label.to_ascii_lowercase().contains("dub"))
+                {
+                    "English"
+                } else {
+                    "Japanese"
+                }
+                .into(),
+            ),
+            size_bytes: None,
+            season: Some(1),
+            episode: Some(episode),
+            mirrors,
+            resource_id: None,
         }])
     }
 }
@@ -203,11 +402,17 @@ mod tests {
     use super::*;
     #[test]
     fn parses_numeric_anime_identity() {
-        assert_eq!(HiAnimeClient::parse_identity("naruto-20").unwrap(), ("naruto".into(), "20".into()));
+        assert_eq!(
+            HiAnimeClient::parse_identity("naruto-20").unwrap(),
+            ("naruto".into(), "20".into())
+        );
         assert!(HiAnimeClient::parse_identity("not-valid").is_err());
     }
     #[test]
     fn decodes_player_payload_shape() {
-        assert_eq!(extract_player_blob(r#"<script>window.__P="YWJj"</script>"#), Some("YWJj"));
+        assert_eq!(
+            extract_player_blob(r#"<script>window.__P="YWJj"</script>"#),
+            Some("YWJj")
+        );
     }
 }
