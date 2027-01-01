@@ -382,11 +382,11 @@ impl Provider for MiruroClient {
             .and_then(Value::as_str)
             .or_else(|| media.pointer("/coverImage/large").and_then(Value::as_str))
             .map(str::to_string);
-        let catalogue = self.episode_catalogue(anime_id).await?;
-        let episodes = Self::episode_rows(&catalogue);
-        if episodes.is_empty() {
-            return Err(ProviderError::NotFound);
-        }
+        let miruro = self.lookup_anime(anime_id).await?;
+        let show_id = miruro.get("id").and_then(Value::as_str).ok_or(ProviderError::NotFound)?;
+        let aired_count = miruro.pointer("/episode_counts/raw").and_then(Value::as_u64).map(|n| n as usize)
+            .or_else(|| miruro.get("episode_count").and_then(Value::as_u64).map(|n| n as usize));
+        let episodes = self.episode_rows(show_id, aired_count).await?;
         Ok(MediaDetails {
             id: ProviderMediaId {
                 provider: ProviderKind::Miruro,
@@ -467,18 +467,28 @@ impl ReleaseProvider for MiruroClient {
     }
 }
 
-fn decode_pipe_response(body: &str) -> Result<Value, ProviderError> {
-    let encoded = body.trim().trim_end_matches('=');
-    let compressed = URL_SAFE_NO_PAD
-        .decode(encoded)
-        .map_err(|error| ProviderError::Parsing(format!("invalid Miruro pipe base64: {error}")))?;
-    let mut decoder = GzDecoder::new(compressed.as_slice());
-    let mut decoded = Vec::new();
-    decoder
-        .read_to_end(&mut decoded)
-        .map_err(|error| ProviderError::Parsing(format!("invalid Miruro pipe gzip: {error}")))?;
+fn decode_catalog_response(bytes: &[u8], content_type: &str) -> Result<Value, ProviderError> {
+    const XOR_KEY: &[u8] = b"miruro/catalog";
+    const MAX_DECODED: u64 = 8 * 1024 * 1024;
+    let decoded = if content_type.to_ascii_lowercase().contains("application/octet-stream") {
+        let mut masked = bytes.to_vec();
+        for (index, byte) in masked.iter_mut().enumerate() {
+            *byte ^= XOR_KEY[index % XOR_KEY.len()];
+        }
+        let decoder = GzDecoder::new(masked.as_slice());
+        let mut bounded = decoder.take(MAX_DECODED + 1);
+        let mut output = Vec::new();
+        bounded.read_to_end(&mut output)
+            .map_err(|error| ProviderError::Parsing(format!("invalid Miruro catalogue gzip: {error}")))?;
+        if output.len() as u64 > MAX_DECODED {
+            return Err(ProviderError::Parsing("Miruro catalogue response exceeded the size limit".into()));
+        }
+        output
+    } else {
+        bytes.to_vec()
+    };
     serde_json::from_slice(&decoded)
-        .map_err(|error| ProviderError::Parsing(format!("invalid Miruro pipe JSON: {error}")))
+        .map_err(|error| ProviderError::Parsing(format!("invalid Miruro catalogue JSON: {error}")))
 }
 
 fn value_string(value: &Value) -> Option<String> {
@@ -489,20 +499,13 @@ fn value_string(value: &Value) -> Option<String> {
 }
 
 fn episode_number(item: &Value) -> Option<usize> {
-    item.get("number")
-        .and_then(Value::as_u64)
+    let value = item.get("episode_number").or_else(|| item.get("number"))?;
+    value.as_u64()
         .and_then(|number| usize::try_from(number).ok())
-        .or_else(|| {
-            item.get("number")
-                .and_then(Value::as_f64)
-                .filter(|number| number.is_finite() && *number >= 0.0 && number.fract() == 0.0)
-                .map(|number| number as usize)
-        })
-        .or_else(|| {
-            item.get("number")
-                .and_then(Value::as_str)
-                .and_then(|number| number.parse::<usize>().ok())
-        })
+        .or_else(|| value.as_f64()
+            .filter(|number| number.is_finite() && *number >= 0.0 && number.fract() == 0.0)
+            .map(|number| number as usize))
+        .or_else(|| value.as_str().and_then(|number| number.parse::<usize>().ok()))
 }
 
 fn source_mirrors_from_data(
@@ -757,42 +760,18 @@ mod tests {
     }
 
     #[test]
-    fn decodes_secure_pipe_base64_gzip_json() {
-        let source = json!({"providers": {"arc": {"episodes": {"sub": []}}}});
+    fn decodes_miruro_v1_xor_gzip_json() {
+        let source = json!({"data": [{"id": "show-123"}]});
         let mut encoder = GzEncoder::new(Vec::new(), Compression::default());
         encoder.write_all(source.to_string().as_bytes()).unwrap();
-        let compressed = encoder.finish().unwrap();
-        let encoded = URL_SAFE_NO_PAD.encode(compressed);
-        assert_eq!(decode_pipe_response(&encoded).unwrap(), source);
-    }
-
-    #[test]
-    fn extracts_episode_ids_for_each_provider_and_category() {
-        let catalogue = json!({
-            "providers": {
-                "arc": {
-                    "episodes": {
-                        "sub": [{"id": "arc:123", "number": 4}],
-                        "dub": [{"id": "arc:456", "number": 4}]
-                    }
-                },
-                "kiwi": {
-                    "episodes": {
-                        "sub": [{"id": "kiwi:789", "number": 4}]
-                    }
-                }
-            }
-        });
+        let mut encoded = encoder.finish().unwrap();
+        let key = b"miruro/catalog";
+        for (index, byte) in encoded.iter_mut().enumerate() {
+            *byte ^= key[index % key.len()];
+        }
         assert_eq!(
-            MiruroClient::episode_ids(&catalogue, "sub", 4),
-            vec![
-                ("arc".to_string(), "arc:123".to_string()),
-                ("kiwi".to_string(), "kiwi:789".to_string())
-            ]
-        );
-        assert_eq!(
-            MiruroClient::episode_ids(&catalogue, "dub", 4),
-            vec![("arc".to_string(), "arc:456".to_string())]
+            decode_catalog_response(&encoded, "application/octet-stream").unwrap(),
+            source
         );
     }
 
