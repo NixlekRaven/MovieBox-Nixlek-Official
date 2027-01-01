@@ -94,7 +94,7 @@ impl MovieTvExtractors {
         match provider {
             ExternalProvider::Videasy => {
                 self.videasy
-                    .resolve(tmdb_id, media_type, season, episode)
+                    .resolve(&self.tmdb, tmdb_id, media_type, season, episode)
                     .await
             }
             ExternalProvider::HdBox => {
