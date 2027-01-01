@@ -495,18 +495,6 @@ impl App {
             return None;
         }
         if self.state.show_settings_popup {
-            if let Some(input) = &mut self.state.settings_tmdb_api_key_input {
-                match key.code {
-                    KeyCode::Esc => self.state.settings_tmdb_api_key_input = None,
-                    KeyCode::Enter => {
-                        self.action_sender.send(Action::SettingsActivateRow).ok();
-                    }
-                    _ => {
-                        input.handle_key(key);
-                    }
-                }
-                return None;
-            }
             if let Some(input) = &mut self.state.settings_download_dir_input {
                 match key.code {
                     KeyCode::Esc => {
@@ -529,7 +517,6 @@ impl App {
                 KeyCode::Esc | KeyCode::Char('q') | KeyCode::Char('Q') => {
                     self.state.show_settings_popup = false;
                     self.state.settings_download_dir_input = None;
-                    self.state.settings_tmdb_api_key_input = None;
                     self.state.pending_download_after_path = None;
                     self.persist_config();
                 }
