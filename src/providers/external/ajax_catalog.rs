@@ -168,37 +168,40 @@ impl AjaxCatalogClient {
                     continue;
                 }
             };
-            let episode_html = episode_data
-                .get("html")
-                .and_then(Value::as_str)
-                .unwrap_or_default();
-            let episode_doc = Html::parse_fragment(episode_html);
-            let episode_selector = Selector::parse("[data-id]").expect("static selector");
-            let target_episode_id = if media_type == MediaType::Series {
-                let wanted = episode.ok_or_else(|| {
-                    ProviderError::Unavailable(
-                        "episode number is required for series playback".into(),
-                    )
-                })?;
-                let number_selector = Selector::parse("[data-number]").expect("static selector");
-                episode_doc.select(&number_selector).find_map(|node| {
-                    let number = node.value().attr("data-number")?.parse::<usize>().ok()?;
-                    let listed_season = node
-                        .value()
-                        .attr("data-season")
-                        .and_then(|value| value.parse::<usize>().ok());
-                    let season_matches =
-                        listed_season.is_none_or(|listed| listed == season.unwrap_or(1));
-                    if number == wanted && season_matches {
-                        node.value().attr("data-id").map(str::to_string)
-                    } else {
-                        None
-                    }
-                })
-            } else {
-                episode_doc
-                    .select(&episode_selector)
-                    .find_map(|node| node.value().attr("data-id").map(str::to_string))
+            let target_episode_id = {
+                let episode_html = episode_data
+                    .get("html")
+                    .and_then(Value::as_str)
+                    .unwrap_or_default();
+                let episode_doc = Html::parse_fragment(episode_html);
+                let episode_selector = Selector::parse("[data-id]").expect("static selector");
+                if media_type == MediaType::Series {
+                    let wanted = episode.ok_or_else(|| {
+                        ProviderError::Unavailable(
+                            "episode number is required for series playback".into(),
+                        )
+                    })?;
+                    let number_selector =
+                        Selector::parse("[data-number]").expect("static selector");
+                    episode_doc.select(&number_selector).find_map(|node| {
+                        let number = node.value().attr("data-number")?.parse::<usize>().ok()?;
+                        let listed_season = node
+                            .value()
+                            .attr("data-season")
+                            .and_then(|value| value.parse::<usize>().ok());
+                        let season_matches =
+                            listed_season.is_none_or(|listed| listed == season.unwrap_or(1));
+                        if number == wanted && season_matches {
+                            node.value().attr("data-id").map(str::to_string)
+                        } else {
+                            None
+                        }
+                    })
+                } else {
+                    episode_doc
+                        .select(&episode_selector)
+                        .find_map(|node| node.value().attr("data-id").map(str::to_string))
+                }
             };
             let Some(target_episode_id) = target_episode_id else {
                 continue;
@@ -217,16 +220,20 @@ impl AjaxCatalogClient {
                     continue;
                 }
             };
-            let server_html = servers
-                .get("html")
-                .and_then(Value::as_str)
-                .unwrap_or_default();
-            let server_doc = Html::parse_fragment(server_html);
-            let server_ids = server_doc
-                .select(&episode_selector)
-                .filter_map(|node| node.value().attr("data-id").map(str::to_string))
-                .take(4)
-                .collect::<Vec<_>>();
+            let server_ids = {
+                let server_html = servers
+                    .get("html")
+                    .and_then(Value::as_str)
+                    .unwrap_or_default();
+                let server_doc = Html::parse_fragment(server_html);
+                let episode_selector =
+                    Selector::parse("[data-id]").expect("static selector");
+                server_doc
+                    .select(&episode_selector)
+                    .filter_map(|node| node.value().attr("data-id").map(str::to_string))
+                    .take(4)
+                    .collect::<Vec<_>>()
+            };
             let inherited = vec![
                 ("Referer".to_string(), format!("{base}/")),
                 ("Origin".to_string(), base.to_string()),
