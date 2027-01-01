@@ -191,39 +191,161 @@ impl AjaxCatalogClient {
             });
             let Some(media_id) = media_id else { continue };
 
-            let episode_data = match self
-                .get_json(&format!("{base}/ajax/episode/list/{media_id}"), &watch_url)
-                .await
-            {
-                Ok(value) => value,
-                Err(error) => {
-                    last_error = Some(error);
+            let is_sflix = self.label == "SFlix";
+            let (episode_html, server_ids) = if is_sflix && media_type == MediaType::Movie {
+                let html = match self
+                    .get_text(&format!("{base}/ajax/movie/episodes/{media_id}"), &watch_url, true)
+                    .await
+                {
+                    Ok(value) => value,
+                    Err(error) => {
+                        last_error = Some(error);
+                        continue;
+                    }
+                };
+                let doc = Html::parse_fragment(&html);
+                let selector = Selector::parse(".link-item[data-id]").expect("static selector");
+                let ids = doc
+                    .select(&selector)
+                    .filter_map(|node| node.value().attr("data-id").map(str::to_string))
+                    .take(4)
+                    .collect::<Vec<_>>();
+                (html, ids)
+            } else if is_sflix {
+                let seasons_html = match self
+                    .get_text(&format!("{base}/ajax/v2/tv/seasons/{media_id}"), &watch_url, true)
+                    .await
+                {
+                    Ok(value) => value,
+                    Err(error) => {
+                        last_error = Some(error);
+                        continue;
+                    }
+                };
+                let seasons_doc = Html::parse_fragment(&seasons_html);
+                let season_selector = Selector::parse(".dropdown-item[data-id], a[data-id]")
+                    .expect("static selector");
+                let wanted_season = season.unwrap_or(1);
+                let season_id = seasons_doc
+                    .select(&season_selector)
+                    .filter_map(|node| {
+                        let label = node.text().collect::<String>();
+                        let number = label
+                            .split(|c: char| !c.is_ascii_digit())
+                            .find(|part| !part.is_empty())
+                            .and_then(|part| part.parse::<usize>().ok());
+                        let id = node.value().attr("data-id")?;
+                        (number == Some(wanted_season)).then(|| id.to_string())
+                    })
+                    .next()
+                    .or_else(|| {
+                        (wanted_season == 1)
+                            .then(|| {
+                                seasons_doc
+                                    .select(&season_selector)
+                                    .find_map(|node| node.value().attr("data-id").map(str::to_string))
+                            })
+                            .flatten()
+                    });
+                let Some(season_id) = season_id else {
+                    last_error = Some(ProviderError::NotFound);
                     continue;
-                }
-            };
-            let target_episode_id = {
+                };
+                let episodes_html = match self
+                    .get_text(
+                        &format!("{base}/ajax/v2/season/episodes/{season_id}"),
+                        &watch_url,
+                        true,
+                    )
+                    .await
+                {
+                    Ok(value) => value,
+                    Err(error) => {
+                        last_error = Some(error);
+                        continue;
+                    }
+                };
+                let episodes_doc = Html::parse_fragment(&episodes_html);
+                let episode_selector = Selector::parse(".episode-item[data-id], [data-id][data-number]")
+                    .expect("static selector");
+                let wanted_episode = episode.unwrap_or(1);
+                let episode_id = episodes_doc
+                    .select(&episode_selector)
+                    .find_map(|node| {
+                        let number = node
+                            .value()
+                            .attr("data-number")
+                            .and_then(|value| value.parse::<usize>().ok())
+                            .or_else(|| {
+                                let title = node.value().attr("title").unwrap_or_default();
+                                title
+                                    .split(|c: char| !c.is_ascii_digit())
+                                    .filter(|part| !part.is_empty())
+                                    .last()
+                                    .and_then(|part| part.parse::<usize>().ok())
+                            });
+                        (number == Some(wanted_episode))
+                            .then(|| node.value().attr("data-id").map(str::to_string))
+                            .flatten()
+                    });
+                let Some(episode_id) = episode_id else {
+                    last_error = Some(ProviderError::NotFound);
+                    continue;
+                };
+                let servers_html = match self
+                    .get_text(
+                        &format!("{base}/ajax/v2/episode/servers/{episode_id}"),
+                        &watch_url,
+                        true,
+                    )
+                    .await
+                {
+                    Ok(value) => value,
+                    Err(error) => {
+                        last_error = Some(error);
+                        continue;
+                    }
+                };
+                let servers_doc = Html::parse_fragment(&servers_html);
+                let server_selector = Selector::parse(".link-item[data-id]").expect("static selector");
+                let ids = servers_doc
+                    .select(&server_selector)
+                    .filter_map(|node| node.value().attr("data-id").map(str::to_string))
+                    .take(4)
+                    .collect::<Vec<_>>();
+                (episodes_html, ids)
+            } else {
+                let episode_data = match self
+                    .get_json(&format!("{base}/ajax/episode/list/{media_id}"), &watch_url)
+                    .await
+                {
+                    Ok(value) => value,
+                    Err(error) => {
+                        last_error = Some(error);
+                        continue;
+                    }
+                };
                 let episode_html = episode_data
                     .get("html")
                     .and_then(Value::as_str)
-                    .unwrap_or_default();
-                let episode_doc = Html::parse_fragment(episode_html);
+                    .unwrap_or_default()
+                    .to_string();
+                let episode_doc = Html::parse_fragment(&episode_html);
                 let episode_selector = Selector::parse("[data-id]").expect("static selector");
-                if media_type == MediaType::Series {
+                let target_episode_id = if media_type == MediaType::Series {
                     let wanted = episode.ok_or_else(|| {
                         ProviderError::Unavailable(
                             "episode number is required for series playback".into(),
                         )
                     })?;
-                    let number_selector =
-                        Selector::parse("[data-number]").expect("static selector");
+                    let number_selector = Selector::parse("[data-number]").expect("static selector");
                     episode_doc.select(&number_selector).find_map(|node| {
                         let number = node.value().attr("data-number")?.parse::<usize>().ok()?;
                         let listed_season = node
                             .value()
                             .attr("data-season")
                             .and_then(|value| value.parse::<usize>().ok());
-                        let season_matches =
-                            listed_season.is_none_or(|listed| listed == season.unwrap_or(1));
+                        let season_matches = listed_season.is_none_or(|listed| listed == season.unwrap_or(1));
                         if number == wanted && season_matches {
                             node.value().attr("data-id").map(str::to_string)
                         } else {
@@ -234,37 +356,32 @@ impl AjaxCatalogClient {
                     episode_doc
                         .select(&episode_selector)
                         .find_map(|node| node.value().attr("data-id").map(str::to_string))
-                }
-            };
-            let Some(target_episode_id) = target_episode_id else {
-                continue;
-            };
-
-            let servers = match self
-                .get_json(
-                    &format!("{base}/ajax/episode/servers/{target_episode_id}"),
-                    &watch_url,
-                )
-                .await
-            {
-                Ok(value) => value,
-                Err(error) => {
-                    last_error = Some(error);
+                };
+                let Some(target_episode_id) = target_episode_id else {
                     continue;
-                }
-            };
-            let server_ids = {
-                let server_html = servers
-                    .get("html")
-                    .and_then(Value::as_str)
-                    .unwrap_or_default();
+                };
+                let servers = match self
+                    .get_json(
+                        &format!("{base}/ajax/episode/servers/{target_episode_id}"),
+                        &watch_url,
+                    )
+                    .await
+                {
+                    Ok(value) => value,
+                    Err(error) => {
+                        last_error = Some(error);
+                        continue;
+                    }
+                };
+                let server_html = servers.get("html").and_then(Value::as_str).unwrap_or_default();
                 let server_doc = Html::parse_fragment(server_html);
-                let episode_selector = Selector::parse("[data-id]").expect("static selector");
-                server_doc
-                    .select(&episode_selector)
+                let selector = Selector::parse("[data-id]").expect("static selector");
+                let ids = server_doc
+                    .select(&selector)
                     .filter_map(|node| node.value().attr("data-id").map(str::to_string))
                     .take(4)
-                    .collect::<Vec<_>>()
+                    .collect::<Vec<_>>();
+                (episode_html, ids)
             };
             let inherited = vec![
                 ("Referer".to_string(), format!("{base}/")),
@@ -273,15 +390,22 @@ impl AjaxCatalogClient {
             ];
             let mut sources = Vec::new();
             for server_id in server_ids {
-                let source_data = match self
-                    .get_json(
-                        &format!("{base}/ajax/episode/sources/{server_id}"),
-                        &watch_url,
-                    )
-                    .await
-                {
-                    Ok(value) => value,
-                    Err(_) => continue,
+                let source_data = if is_sflix {
+                    match self
+                        .get_json(&format!("{base}/ajax/sources/{server_id}"), &watch_url)
+                        .await
+                    {
+                        Ok(value) => value,
+                        Err(_) => continue,
+                    }
+                } else {
+                    match self
+                        .get_json(&format!("{base}/ajax/episode/sources/{server_id}"), &watch_url)
+                        .await
+                    {
+                        Ok(value) => value,
+                        Err(_) => continue,
+                    }
                 };
                 let Some(raw_url) = source_data.get("link").and_then(Value::as_str) else {
                     continue;
