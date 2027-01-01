@@ -245,7 +245,7 @@ impl MovieBoxService {
             kind => {
                 let external = self.external_movie_tv.get(&kind).ok_or_else(|| {
                     ProviderError::Unavailable(format!(
-                        "{} requires an enabled provider and a configured TMDB API key",
+                        "{} requires an enabled provider and the MovieBox TMDB proxy",
                         kind.label()
                     ))
                 })?;
