@@ -99,7 +99,7 @@ impl HdBoxClient {
             let mut ranked = links
                 .into_iter()
                 .filter_map(|href| {
-                    let clean_href = href.split(['?', '#']).next().unwrap_or(href);
+                    let clean_href = href.split(['?', '#']).next().unwrap_or(href.as_str());
                     let slug = clean_href
                         .rsplit('/')
                         .next()
