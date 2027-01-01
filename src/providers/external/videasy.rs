@@ -14,14 +14,42 @@ use std::{
     time::{Duration, Instant},
 };
 
-const API_BASES: [&str; 2] = ["https://api.speedracelight.com", "https://api.videasy.net"];
 const DECRYPT_API: &str = "https://enc-dec.app/api/dec-videasy";
-const PLAYER: &str = "https://player.videasy.to";
+const PLAYER: &str = "https://vidy.st";
 const UA: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/137.0.0.0 Safari/537.36";
-const PROVIDERS: [(&str, &str); 3] = [
+const CURRENT_PROVIDERS: [(&str, &str); 18] = [
+    ("miami", "Miami"),
+    ("boise", "Boise"),
+    ("vegas", "Vegas"),
+    ("reno", "Reno"),
+    ("oakland", "Oakland"),
+    ("seattle", "Seattle"),
+    ("phoenix", "Phoenix"),
+    ("atlanta", "Atlanta"),
+    ("portland", "Portland"),
+    ("austin", "Austin"),
+    ("dallas", "Dallas"),
+    ("tampa", "Tampa"),
+    ("orlando", "Orlando"),
+    ("munich", "Munich"),
+    ("berlin", "Berlin"),
+    ("paris", "Paris"),
+    ("delhi", "Delhi"),
+    ("cancun", "Cancun"),
+];
+const LEGACY_PROVIDERS: [(&str, &str); 8] = [
     ("cdn", "Hydrogen"),
-    ("tejo", "Titanium"),
-    ("neon2", "Oxygen"),
+    ("m4uhd", "Breach"),
+    ("vsrc", "Neon"),
+    ("hdmovie", "Vyse"),
+    ("meine", "Killjoy"),
+    ("lamovie", "Omen"),
+    ("superflix", "Raze"),
+    ("hdmovie", "Fade"),
+];
+const API_CONFIGS: [(&str, &str, &[(&str, &str)]); 2] = [
+    ("https://api.wecollege.net", "sources", &CURRENT_PROVIDERS),
+    ("https://api.speedracelight.com", "sources-with-title", &LEGACY_PROVIDERS),
 ];
 
 #[derive(Debug, Clone)]
@@ -73,7 +101,7 @@ impl VideasyClient {
             }
         }
         let mut last_error = None;
-        for api_base in API_BASES {
+        for (api_base, _, _) in API_CONFIGS {
             let response = self
                 .client
                 .get(format!("{api_base}/seed"))
@@ -127,6 +155,7 @@ impl VideasyClient {
         imdb: &str,
         season: Option<usize>,
         episode: Option<usize>,
+        endpoint: &str,
         seed: &str,
     ) -> Result<String, ProviderError> {
         // The source API expects the title to be URL-encoded twice. reqwest's
@@ -148,7 +177,7 @@ impl VideasyClient {
             params.push(("episodeId", episode.unwrap_or(1).to_string()));
         }
         self.client
-            .get(format!("{api_base}/{server}/sources-with-title"))
+            .get(format!("{api_base}/{server}/{endpoint}"))
             .headers(Self::headers())
             .query(&params)
             .send()
@@ -229,16 +258,22 @@ impl VideasyClient {
             MediaType::Series => "tv",
         };
         let (seed, api_base) = self.get_seed(tmdb_id).await?;
+        let (_, endpoint, providers) = API_CONFIGS
+            .iter()
+            .find(|(base, _, _)| *base == api_base)
+            .copied()
+            .ok_or_else(|| ProviderError::Unavailable("Unknown Videasy API endpoint".into()))?;
         let mut sources = Vec::new();
         let mut seen = HashSet::new();
 
         // Query all independently hosted source servers together. Sequential
         // requests made a full fallback sweep unnecessarily slow.
-        let payloads = join_all(PROVIDERS.iter().map(|(server, label)| async {
+        let payloads = join_all(providers.iter().map(|(server, label)| async {
             (
                 *label,
                 self.provider_payload(
-                    &api_base, server, tmdb_id, kind, title, &year, imdb, season, episode, &seed,
+                    &api_base, server, tmdb_id, kind, title, &year, imdb, season, episode,
+                    endpoint, &seed,
                 )
                 .await,
             )
