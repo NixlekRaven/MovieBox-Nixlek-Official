@@ -977,7 +977,6 @@ mod tests {
         }));
     }
 
-
     #[test]
     fn maps_current_miruro_pipe_streams_and_top_level_subtitles() {
         let sources = json!({
