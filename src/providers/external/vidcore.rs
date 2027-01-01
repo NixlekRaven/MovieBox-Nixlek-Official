@@ -145,7 +145,7 @@ impl VidCoreClient {
                 }
             }
             Value::Object(map) => {
-                if object_string(
+                if Self::object_string(
                     value,
                     &["url", "file", "src", "link", "stream", "hls", "mp4"],
                 )
