@@ -5,6 +5,7 @@
 use super::{ResolvedExternalSource, validate_media_url};
 use super::tmdb::TmdbClient;
 use crate::providers::models::{MediaType, ProviderError};
+use futures::future::join_all;
 use reqwest::Client;
 use serde_json::Value;
 use std::{
@@ -236,9 +237,12 @@ impl VideasyClient {
         let mut sources = Vec::new();
         let mut seen = HashSet::new();
 
-        for (server, label) in PROVIDERS {
-            let body = match self
-                .provider_payload(
+        // Query all independently hosted source servers together. Sequential
+        // requests made a full fallback sweep unnecessarily slow.
+        let payloads = join_all(PROVIDERS.iter().map(|(server, label)| async {
+            (
+                *label,
+                self.provider_payload(
                     server,
                     tmdb_id,
                     kind,
@@ -249,8 +253,13 @@ impl VideasyClient {
                     episode,
                     &seed,
                 )
-                .await
-            {
+                .await,
+            )
+        }))
+        .await;
+
+        for (label, body_result) in payloads {
+            let body = match body_result {
                 Ok(body) if !body.trim().is_empty() => body,
                 _ => continue,
             };
