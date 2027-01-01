@@ -4,7 +4,7 @@
 //! retain per-server headers, de-duplicate URLs, and use its skip parameter to
 //! request additional server groups without depending on a third-party proxy.
 
-use super::{source_from_json, validate_media_url, ResolvedExternalSource};
+use super::{ResolvedExternalSource, source_from_json, validate_media_url};
 use crate::providers::models::{MediaType, ProviderError};
 use reqwest::Client;
 use serde_json::Value;
@@ -59,7 +59,10 @@ impl VidCoreClient {
                     .get(format!("{base}/api/sources"))
                     .query(&[("id", tmdb_id.to_string()), ("type", kind.to_string())])
                     .header(reqwest::header::USER_AGENT, USER_AGENT)
-                    .header(reqwest::header::REFERER, format!("{base}/embed/{kind}/{tmdb_id}"))
+                    .header(
+                        reqwest::header::REFERER,
+                        format!("{base}/embed/{kind}/{tmdb_id}"),
+                    )
                     .header(reqwest::header::ORIGIN, base)
                     .header(reqwest::header::ACCEPT, "application/json");
                 if media_type == MediaType::Series {
@@ -71,7 +74,10 @@ impl VidCoreClient {
                     }
                 }
                 if round > 0 && !skipped.is_empty() {
-                    request = request.query(&[("skip", skipped.iter().cloned().collect::<Vec<_>>().join(","))]);
+                    request = request.query(&[(
+                        "skip",
+                        skipped.iter().cloned().collect::<Vec<_>>().join(","),
+                    )]);
                 }
 
                 let response = match request.send().await {
@@ -125,20 +131,35 @@ impl VidCoreClient {
                         ("Origin".to_string(), base.to_string()),
                         ("User-Agent".to_string(), USER_AGENT.to_string()),
                     ] {
-                        if !inherited.iter().any(|(existing, _): &(String,String)| existing.eq_ignore_ascii_case(&name)) {
+                        if !inherited.iter().any(|(existing, _): &(String, String)| {
+                            existing.eq_ignore_ascii_case(&name)
+                        }) {
                             inherited.push((name, value));
                         }
                     }
-                    let group_subtitles = group.get("data")
+                    let group_subtitles = group
+                        .get("data")
                         .and_then(|data| data.get("subtitles"))
                         .and_then(Value::as_array)
-                        .map(|subs| subs.iter().filter_map(|sub| {
-                            let url = sub.get("url").or_else(|| sub.get("file")).and_then(Value::as_str)?;
-                            if validate_media_url(url).is_err() { return None; }
-                            let label = sub.get("label").or_else(|| sub.get("lang"))
-                                .and_then(Value::as_str).unwrap_or("Subtitle");
-                            Some((label.to_string(),url.to_string()))
-                        }).collect::<Vec<_>>())
+                        .map(|subs| {
+                            subs.iter()
+                                .filter_map(|sub| {
+                                    let url = sub
+                                        .get("url")
+                                        .or_else(|| sub.get("file"))
+                                        .and_then(Value::as_str)?;
+                                    if validate_media_url(url).is_err() {
+                                        return None;
+                                    }
+                                    let label = sub
+                                        .get("label")
+                                        .or_else(|| sub.get("lang"))
+                                        .and_then(Value::as_str)
+                                        .unwrap_or("Subtitle");
+                                    Some((label.to_string(), url.to_string()))
+                                })
+                                .collect::<Vec<_>>()
+                        })
                         .unwrap_or_default();
                     let nested = group
                         .get("data")
@@ -175,9 +196,13 @@ impl VidCoreClient {
                                         .contains(".mpd")
                                         .then(|| "application/dash+xml".into());
                                 }
-                                for (label,url) in &group_subtitles {
-                                    if !source.subtitles.iter().any(|(existing,_)| existing == label) {
-                                        source.subtitles.push((label.clone(),url.clone()));
+                                for (label, url) in &group_subtitles {
+                                    if !source
+                                        .subtitles
+                                        .iter()
+                                        .any(|(existing, _)| existing == label)
+                                    {
+                                        source.subtitles.push((label.clone(), url.clone()));
                                     }
                                 }
                                 output.push(source);
@@ -185,7 +210,6 @@ impl VidCoreClient {
                             Err(_) => continue,
                         }
                     }
-
                 }
                 if output.is_empty() || round == 3 || skipped.len() >= 12 {
                     break;
