@@ -227,7 +227,7 @@ pub async fn run_sidecar(
     if let Some(host) = &target_host {
         allowed_hosts.insert(host.clone());
     }
-    if let Some(host) = subtitle_url.and_then(extract_host_authority) {
+    if let Some(host) = subtitle_url.as_deref().and_then(extract_host_authority) {
         allowed_hosts.insert(host);
     }
     let ctx = ProxyContext {
