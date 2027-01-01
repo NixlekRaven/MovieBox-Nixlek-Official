@@ -14,7 +14,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-const API: &str = "https://api.speedracelight.com";
+const API_BASES: [&str; 2] = ["https://api.speedracelight.com", "https://api.videasy.net"];
 const DECRYPT_API: &str = "https://enc-dec.app/api/dec-videasy";
 const PLAYER: &str = "https://player.videasy.to";
 const UA: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/137.0.0.0 Safari/537.36";
@@ -31,7 +31,7 @@ const PROVIDERS: [(&str, &str); 7] = [
 #[derive(Debug, Clone)]
 pub struct VideasyClient {
     client: Client,
-    seed_cache: Arc<tokio::sync::Mutex<HashMap<u64, (String, Instant)>>>,
+    seed_cache: Arc<tokio::sync::Mutex<HashMap<u64, (String, String, Instant)>>>,
 }
 
 impl Default for VideasyClient {
@@ -64,52 +64,51 @@ impl VideasyClient {
         headers
     }
 
-    async fn get_seed(&self, tmdb_id: u64) -> Result<String, ProviderError> {
+    async fn get_seed(&self, tmdb_id: u64) -> Result<(String, String), ProviderError> {
         {
             let cache = self.seed_cache.lock().await;
-            if let Some((seed, expires_at)) = cache.get(&tmdb_id) {
+            if let Some((seed, api_base, expires_at)) = cache.get(&tmdb_id) {
                 if Instant::now() + Duration::from_secs(5) < *expires_at {
-                    return Ok(seed.clone());
+                    return Ok((seed.clone(), api_base.clone()));
                 }
             }
         }
         let mut last_error = None;
-        for attempt in 0..3u64 {
-            let response = self
-                .client
-                .get(format!("{API}/seed"))
+        for api_base in API_BASES {
+            let response = self.client
+                .get(format!("{api_base}/seed"))
                 .headers(Self::headers())
                 .query(&[("mediaId", tmdb_id.to_string())])
-                .send()
-                .await;
+                .send().await;
             match response {
-                Ok(response) => match response.error_for_status() {
-                    Ok(response) => match response.json::<Value>().await {
+                Ok(response) if response.status().is_success() => {
+                    match response.json::<Value>().await {
                         Ok(payload) => {
                             if let Some(seed) = payload.get("seed").and_then(Value::as_str) {
                                 self.seed_cache.lock().await.insert(
                                     tmdb_id,
-                                    (seed.to_string(), Instant::now() + Duration::from_secs(25)),
+                                    (seed.to_string(), api_base.to_string(), Instant::now() + Duration::from_secs(25)),
                                 );
-                                return Ok(seed.to_string());
+                                return Ok((seed.to_string(), api_base.to_string()));
                             }
-                            last_error = Some(ProviderError::Unavailable(
-                                "Videasy seed endpoint returned no seed".into(),
-                            ));
+                            last_error = Some(ProviderError::Unavailable(format!("Videasy seed endpoint {api_base} returned no seed")));
                         }
                         Err(error) => last_error = Some(ProviderError::Parsing(error.to_string())),
-                    },
-                    Err(error) => last_error = Some(ProviderError::Unavailable(error.to_string())),
-                },
+                    }
+                }
+                Ok(response) => last_error = Some(ProviderError::Unavailable(format!(
+                    "Videasy seed endpoint {api_base} returned HTTP {}", response.status().as_u16()
+                ))),
                 Err(error) => last_error = Some(ProviderError::Network(error.to_string())),
             }
-            tokio::time::sleep(Duration::from_millis(300 * (attempt + 1))).await;
+            tokio::time::sleep(Duration::from_millis(250)).await;
         }
         Err(last_error.unwrap_or(ProviderError::NotFound))
     }
 
     async fn provider_payload(
         &self,
+        api_base: &str,
         server: &str,
         tmdb_id: u64,
         kind: &str,
@@ -139,7 +138,7 @@ impl VideasyClient {
             params.push(("episodeId", episode.unwrap_or(1).to_string()));
         }
         self.client
-            .get(format!("{API}/{server}/sources-with-title"))
+            .get(format!("{api_base}/{server}/sources-with-title"))
             .headers(Self::headers())
             .query(&params)
             .send()
@@ -219,7 +218,7 @@ impl VideasyClient {
             MediaType::Movie => "movie",
             MediaType::Series => "tv",
         };
-        let seed = self.get_seed(tmdb_id).await?;
+        let (seed, api_base) = self.get_seed(tmdb_id).await?;
         let mut sources = Vec::new();
         let mut seen = HashSet::new();
 
