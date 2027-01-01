@@ -61,6 +61,9 @@ impl VideasyClient {
         );
         headers.insert(reqwest::header::ORIGIN, PLAYER.parse().unwrap());
         headers.insert(reqwest::header::ACCEPT, "*/*".parse().unwrap());
+        headers.insert("sec-fetch-site", "same-site".parse().unwrap());
+        headers.insert("sec-fetch-mode", "cors".parse().unwrap());
+        headers.insert("sec-fetch-dest", "empty".parse().unwrap());
         headers
     }
 
@@ -228,7 +231,7 @@ impl VideasyClient {
             (
                 *label,
                 self.provider_payload(
-                    server, tmdb_id, kind, title, &year, imdb, season, episode, &seed,
+                    &api_base, server, tmdb_id, kind, title, &year, imdb, season, episode, &seed,
                 )
                 .await,
             )
