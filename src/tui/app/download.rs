@@ -727,10 +727,18 @@ impl App {
                     || self.current_subject_provider() == ProviderKind::Addons
                     || self.current_subject_provider() == ProviderKind::Dramachi
                     || self.current_subject_provider().is_bdix()
-                    || matches!(self.current_subject_provider(),
-                        ProviderKind::Videasy | ProviderKind::HdBox | ProviderKind::FlixHqz |
-                        ProviderKind::HdToday | ProviderKind::SFlix | ProviderKind::MultiEmbed |
-                        ProviderKind::VidCore | ProviderKind::HiAnime | ProviderKind::Miruro)
+                    || matches!(
+                        self.current_subject_provider(),
+                        ProviderKind::Videasy
+                            | ProviderKind::HdBox
+                            | ProviderKind::FlixHqz
+                            | ProviderKind::HdToday
+                            | ProviderKind::SFlix
+                            | ProviderKind::MultiEmbed
+                            | ProviderKind::VidCore
+                            | ProviderKind::HiAnime
+                            | ProviderKind::Miruro
+                    )
                 {
                     if let Some(release) = self.get_selected_release() {
                         let Some(first_mirror) = release.mirrors.first().cloned() else {
@@ -755,16 +763,25 @@ impl App {
                             || release.provider == ProviderKind::Dramachi
                             || release.provider == ProviderKind::BdixCircleFtp
                             || release.provider == ProviderKind::BdixDhakaFlix
-                            || matches!(release.provider,
-                                ProviderKind::Videasy | ProviderKind::HdBox | ProviderKind::FlixHqz |
-                                ProviderKind::HdToday | ProviderKind::SFlix | ProviderKind::MultiEmbed |
-                                ProviderKind::VidCore | ProviderKind::HiAnime | ProviderKind::Miruro)
-                        {
+                            || matches!(
+                                release.provider,
+                                ProviderKind::Videasy
+                                    | ProviderKind::HdBox
+                                    | ProviderKind::FlixHqz
+                                    | ProviderKind::HdToday
+                                    | ProviderKind::SFlix
+                                    | ProviderKind::MultiEmbed
+                                    | ProviderKind::VidCore
+                                    | ProviderKind::HiAnime
+                                    | ProviderKind::Miruro
+                            ) {
                             let sender_clone = self.action_sender.clone();
                             let max_height = Some(release.resolution_u64()).filter(|&h| h > 0);
                             let mut download_mirrors = release.mirrors.clone();
                             for mirror in &mut download_mirrors {
-                                mirror.headers.retain(|(name, _)| !name.eq_ignore_ascii_case("X-MovieBox-Subtitle"));
+                                mirror.headers.retain(|(name, _)| {
+                                    !name.eq_ignore_ascii_case("X-MovieBox-Subtitle")
+                                });
                             }
                             sender_clone
                                 .send(Action::StartDownload(
