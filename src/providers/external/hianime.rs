@@ -143,12 +143,16 @@ impl HiAnimeClient {
             let mut servers = doc
                 .select(&selector)
                 .filter_map(|server| {
-                    if !server
+                    let server_name = server
                         .value()
                         .attr("data-server-name")
                         .unwrap_or("")
-                        .eq_ignore_ascii_case("ZokoAnime")
-                    {
+                        .trim()
+                        .to_ascii_lowercase();
+                    // HiAnime now advertises ZokoStream as an alternative to
+                    // ZokoAnime. Both are attempted through the same embed
+                    // payload parser; an unknown payload is skipped safely.
+                    if server_name != "zokoanime" && server_name != "zokostream" {
                         return None;
                     }
                     let hash = server.value().attr("data-hash")?.to_string();
@@ -170,18 +174,23 @@ impl HiAnimeClient {
             if !embed_url.starts_with("https://") {
                 continue;
             }
-            let page = self.text(&embed_url, &format!("{BASE}/")).await?;
-            let blob = extract_player_blob(&page).ok_or_else(|| {
-                ProviderError::Parsing("HiAnime player payload is missing".into())
-            })?;
-            let mut bytes = STANDARD
-                .decode(blob)
-                .map_err(|e| ProviderError::Parsing(e.to_string()))?;
+            let Ok(page) = self.text(&embed_url, &format!("{BASE}/")).await else {
+                continue;
+            };
+            let Some(blob) = extract_player_blob(&page) else {
+                // Server implementations rotate independently. Do not let a
+                // stale/unsupported embed format prevent trying the next one.
+                continue;
+            };
+            let Ok(mut bytes) = STANDARD.decode(blob) else {
+                continue;
+            };
             for (i, byte) in bytes.iter_mut().enumerate() {
                 *byte ^= EMBED_KEY[i % EMBED_KEY.len()];
             }
-            let payload: EmbedPayload = serde_json::from_slice(&bytes)
-                .map_err(|e| ProviderError::Parsing(e.to_string()))?;
+            let Ok(payload) = serde_json::from_slice::<EmbedPayload>(&bytes) else {
+                continue;
+            };
             if !payload.src.starts_with("http") {
                 continue;
             }
@@ -197,7 +206,26 @@ impl HiAnimeClient {
             if let Some(subtitle) = payload
                 .subtitles
                 .iter()
-                .find(|subtitle| subtitle.default)
+                .find(|subtitle| {
+                    subtitle.default
+                        && subtitle
+                            .label
+                            .as_deref()
+                            .unwrap_or("")
+                            .to_ascii_lowercase()
+                            .contains("english")
+                })
+                .or_else(|| {
+                    payload.subtitles.iter().find(|subtitle| {
+                        subtitle
+                            .label
+                            .as_deref()
+                            .unwrap_or("")
+                            .to_ascii_lowercase()
+                            .contains("english")
+                    })
+                })
+                .or_else(|| payload.subtitles.iter().find(|subtitle| subtitle.default))
                 .or_else(|| payload.subtitles.first())
             {
                 let subtitle_url = reqwest::Url::parse(&subtitle.src)
@@ -257,6 +285,13 @@ struct EpisodeRow {
     id: String,
     number: usize,
     title: Option<String>,
+}
+
+fn is_supported_server(name: &str) -> bool {
+    matches!(
+        name.trim().to_ascii_lowercase().as_str(),
+        "zokoanime" | "zokostream"
+    )
 }
 
 fn extract_player_blob(html: &str) -> Option<&str> {
@@ -410,6 +445,14 @@ mod tests {
         );
         assert!(HiAnimeClient::parse_identity("not-valid").is_err());
     }
+    #[test]
+    fn recognizes_current_hianime_server_fallbacks() {
+        assert!(is_supported_server("ZokoAnime"));
+        assert!(is_supported_server("ZokoStream"));
+        assert!(is_supported_server("zokostream"));
+        assert!(!is_supported_server("MegaPlay"));
+    }
+
     #[test]
     fn decodes_player_payload_shape() {
         assert_eq!(
