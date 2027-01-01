@@ -404,11 +404,10 @@ impl App {
                             self.persist_config();
                         }
                         3 => {
-                            self.state.settings_tmdb_api_key_input = Some(
-                                crate::tui::text::TextInputBuffer::from_str(
-                                    self.state.tmdb_api_key.as_deref().unwrap_or("")
-                                )
-                            );
+                            self.state.settings_tmdb_api_key_input =
+                                Some(crate::tui::text::TextInputBuffer::from_str(
+                                    self.state.tmdb_api_key.as_deref().unwrap_or(""),
+                                ));
                         }
                         _ => {}
                     }
@@ -513,11 +512,12 @@ impl App {
                         3 => {
                             if let Some(input) = self.state.settings_tmdb_api_key_input.take() {
                                 let key = input.as_str().trim().to_string();
-                                self.state.tmdb_api_key = if key.is_empty() { None } else { Some(key) };
+                                self.state.tmdb_api_key =
+                                    if key.is_empty() { None } else { Some(key) };
                                 self.persist_config();
                                 let config = crate::tui::config::load();
                                 self.service = std::sync::Arc::new(
-                                    crate::service::MovieBoxService::new_with_config(&config)
+                                    crate::service::MovieBoxService::new_with_config(&config),
                                 );
                                 self.state.notify(
                                     NotificationKind::Success,
@@ -529,11 +529,10 @@ impl App {
                                     },
                                 );
                             } else {
-                                self.state.settings_tmdb_api_key_input = Some(
-                                    crate::tui::text::TextInputBuffer::from_str(
-                                        self.state.tmdb_api_key.as_deref().unwrap_or("")
-                                    )
-                                );
+                                self.state.settings_tmdb_api_key_input =
+                                    Some(crate::tui::text::TextInputBuffer::from_str(
+                                        self.state.tmdb_api_key.as_deref().unwrap_or(""),
+                                    ));
                                 self.state.notify(
                                     NotificationKind::Info,
                                     "TMDB API Key",
