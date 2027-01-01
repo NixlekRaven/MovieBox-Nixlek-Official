@@ -30,17 +30,9 @@ pub struct MovieTvExtractors {
 }
 
 impl MovieTvExtractors {
-    pub fn from_config(config: &crate::config::Config) -> Result<Self, ProviderError> {
-        let key = config.tmdb_api_key.as_deref().ok_or_else(|| {
-            ProviderError::Unavailable(
-                "configure a TMDB API key in MovieBox settings to use these providers".into(),
-            )
-        })?;
-        Self::new(key.to_string())
-    }
-    pub fn new(tmdb_api_key: impl Into<String>) -> Result<Self, ProviderError> {
+    pub fn new_proxy(proxy_base_url: impl Into<String>) -> Result<Self, ProviderError> {
         Ok(Self {
-            tmdb: TmdbClient::new(tmdb_api_key)?,
+            tmdb: TmdbClient::new_proxy(proxy_base_url)?,
             hdbox: HdBoxClient::new(),
             flixhqz: FlixHqzClient::new(),
             vidcore: VidCoreClient::new(),
