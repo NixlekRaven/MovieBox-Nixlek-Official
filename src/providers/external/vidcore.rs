@@ -157,19 +157,8 @@ impl VidCoreClient {
                         }
                     }
                 } else {
-                    for (key, child) in map {
-                        if matches!(
-                            key.as_str(),
-                            "sources"
-                                | "source"
-                                | "streams"
-                                | "files"
-                                | "data"
-                                | "result"
-                                | "links"
-                        ) {
-                            Self::collect_sources(child, label, inherited, output, seen);
-                        }
+                    for child in map.values() {
+                        Self::collect_sources(child, label, inherited, output, seen);
                     }
                 }
             }
