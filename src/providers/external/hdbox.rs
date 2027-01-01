@@ -99,13 +99,17 @@ impl HdBoxClient {
             let mut ranked = links
                 .into_iter()
                 .filter_map(|href| {
-                    let slug = href.rsplit('/').next().unwrap_or_default().to_string();
+                    let clean_href = href.split(['?', '#']).next().unwrap_or(href);
+                    let slug = clean_href.rsplit('/').next().unwrap_or_default().to_string();
+                    if slug.is_empty() {
+                        return None;
+                    }
                     let score = if normalize_slug(&slug).contains(&normalized_title) {
                         2
                     } else {
-                        0
+                        1
                     };
-                    (score > 0).then_some((score, slug))
+                    Some((score, slug))
                 })
                 .collect::<Vec<_>>();
             ranked.sort_by(|a, b| b.0.cmp(&a.0));
