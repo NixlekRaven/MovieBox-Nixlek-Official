@@ -18,14 +18,10 @@ const API_BASES: [&str; 2] = ["https://api.speedracelight.com", "https://api.vid
 const DECRYPT_API: &str = "https://enc-dec.app/api/dec-videasy";
 const PLAYER: &str = "https://player.videasy.to";
 const UA: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/137.0.0.0 Safari/537.36";
-const PROVIDERS: [(&str, &str); 7] = [
-    ("cdn", "Yoru"),
-    ("m4uhd", "Breach"),
-    ("vsrc", "Neon"),
-    ("hdmovie", "Vyse"),
-    ("meine", "Killjoy (German)"),
-    ("lamovie", "Omen (Spanish)"),
-    ("superflix", "Raze (Portuguese)"),
+const PROVIDERS: [(&str, &str); 3] = [
+    ("cdn", "Hydrogen"),
+    ("tejo", "Titanium"),
+    ("neon2", "Oxygen"),
 ];
 
 #[derive(Debug, Clone)]
@@ -61,7 +57,7 @@ impl VideasyClient {
         );
         headers.insert(reqwest::header::ORIGIN, PLAYER.parse().unwrap());
         headers.insert(reqwest::header::ACCEPT, "*/*".parse().unwrap());
-        headers.insert("sec-fetch-site", "same-site".parse().unwrap());
+        headers.insert("sec-fetch-site", "cross-site".parse().unwrap());
         headers.insert("sec-fetch-mode", "cors".parse().unwrap());
         headers.insert("sec-fetch-dest", "empty".parse().unwrap());
         headers
