@@ -471,7 +471,10 @@ fn render_general_settings(frame: &mut Frame, area: Rect, state: &AppState, them
         let is_selected = state.settings_selected_row == 3;
         let value = if let Some(input) = &state.settings_tmdb_api_key_input {
             "*".repeat(input.as_str().chars().count())
-        } else if state.tmdb_api_key.as_deref().is_some_and(|key| !key.trim().is_empty())
+        } else if state
+            .tmdb_api_key
+            .as_deref()
+            .is_some_and(|key| !key.trim().is_empty())
             || std::env::var("TMDB_API_KEY").is_ok_and(|key| !key.trim().is_empty())
         {
             "Configured".to_string()
