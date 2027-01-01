@@ -278,35 +278,35 @@ impl AjaxCatalogClient {
                     .expect("static selector");
                 let wanted_episode = episode.unwrap_or(1);
                 let episode_id = episodes_doc.select(&episode_selector).find_map(|node| {
-                        let number = node
-                            .value()
-                            .attr("data-number")
-                            .and_then(|value| value.parse::<usize>().ok())
-                            .or_else(|| {
-                                let title = node
-                                    .value()
-                                    .attr("title")
-                                    .or_else(|| node.value().attr("data-title"))
-                                    .unwrap_or_default();
-                                title
-                                    .split(|c: char| !c.is_ascii_digit())
-                                    .filter(|part| !part.is_empty())
-                                    .next()
-                                    .and_then(|part| part.parse::<usize>().ok())
-                            });
-                        if number != Some(wanted_episode) {
-                            return None;
-                        }
-                        node.value()
-                            .attr("data-id")
-                            .map(str::to_string)
-                            .or_else(|| {
-                                node.value()
-                                    .attr("id")
-                                    .and_then(|value| value.strip_prefix("episode-"))
-                                    .map(str::to_string)
-                            })
-                    });
+                    let number = node
+                        .value()
+                        .attr("data-number")
+                        .and_then(|value| value.parse::<usize>().ok())
+                        .or_else(|| {
+                            let title = node
+                                .value()
+                                .attr("title")
+                                .or_else(|| node.value().attr("data-title"))
+                                .unwrap_or_default();
+                            title
+                                .split(|c: char| !c.is_ascii_digit())
+                                .filter(|part| !part.is_empty())
+                                .next()
+                                .and_then(|part| part.parse::<usize>().ok())
+                        });
+                    if number != Some(wanted_episode) {
+                        return None;
+                    }
+                    node.value()
+                        .attr("data-id")
+                        .map(str::to_string)
+                        .or_else(|| {
+                            node.value()
+                                .attr("id")
+                                .and_then(|value| value.strip_prefix("episode-"))
+                                .map(str::to_string)
+                        })
+                });
                 let Some(episode_id) = episode_id else {
                     last_error = Some(ProviderError::NotFound);
                     continue;
