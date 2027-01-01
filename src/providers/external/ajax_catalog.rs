@@ -473,8 +473,7 @@ impl AjaxCatalogClient {
 
 fn extract_sflix_season_id(html: &str, wanted_season: usize) -> Option<String> {
     let document = Html::parse_fragment(html);
-    let selector =
-        Selector::parse(".dropdown-item[data-id], a[data-id]").expect("static selector");
+    let selector = Selector::parse(".dropdown-item[data-id], a[data-id]").expect("static selector");
 
     document
         .select(&selector)
