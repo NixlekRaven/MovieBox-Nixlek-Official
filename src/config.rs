@@ -394,6 +394,9 @@ mod tests {
         let config = Config::default();
         assert!(config.auto_update);
         assert!(config.external_providers_initialized);
+        assert!(config.videasy_enabled && config.hdbox_enabled && config.flixhqz_enabled);
+        assert!(config.hdtoday_enabled && config.sflix_enabled && config.multiembed_enabled);
+        assert!(config.vidcore_enabled && config.hianime_enabled && config.miruro_enabled);
         assert_eq!(config.active_provider, ProviderKind::MovieBox);
 
         let json = serde_json::to_string(&config).expect("serialize");
