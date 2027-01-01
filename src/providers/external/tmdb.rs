@@ -56,7 +56,11 @@ impl TmdbMatch {
             MediaType::Movie => "movie",
             MediaType::Series => "tv",
         };
-        if self.media_type.as_deref().is_some_and(|kind| kind != expected_type) {
+        if self
+            .media_type
+            .as_deref()
+            .is_some_and(|kind| kind != expected_type)
+        {
             return false;
         }
         let Some(actual) = self.display_title() else {
@@ -65,7 +69,10 @@ impl TmdbMatch {
         if normalize_title(actual) != normalize_title(title) {
             return false;
         }
-        match (year.map(str::trim).filter(|s| !s.is_empty()), self.release_year()) {
+        match (
+            year.map(str::trim).filter(|s| !s.is_empty()),
+            self.release_year(),
+        ) {
             (Some(expected), Some(actual)) => expected == actual,
             (Some(_), None) => false,
             (None, _) => true,
@@ -94,16 +101,25 @@ pub struct TmdbSeason {
     pub episode_count: Option<usize>,
 }
 #[derive(Debug, Clone, Deserialize)]
-pub struct TmdbGenre { pub name: String }
+pub struct TmdbGenre {
+    pub name: String,
+}
 
 impl TmdbDetails {
-    pub fn display_title(&self) -> Option<&str> { self.title.as_deref().or(self.name.as_deref()) }
+    pub fn display_title(&self) -> Option<&str> {
+        self.title.as_deref().or(self.name.as_deref())
+    }
     pub fn year(&self) -> Option<String> {
-        self.release_date.as_deref().or(self.first_air_date.as_deref())
-            .and_then(|date| date.get(..4)).map(str::to_string)
+        self.release_date
+            .as_deref()
+            .or(self.first_air_date.as_deref())
+            .and_then(|date| date.get(..4))
+            .map(str::to_string)
     }
     pub fn poster_url(&self) -> Option<String> {
-        self.poster_path.as_deref().map(|path| format!("https://image.tmdb.org/t/p/w500{path}"))
+        self.poster_path
+            .as_deref()
+            .map(|path| format!("https://image.tmdb.org/t/p/w500{path}"))
     }
 }
 
@@ -122,13 +138,26 @@ impl TmdbClient {
         Ok(Self { client, api_key })
     }
 
-    pub async fn details(&self, id: u64, media_type: MediaType) -> Result<TmdbDetails, ProviderError> {
-        let kind = match media_type { MediaType::Movie => "movie", MediaType::Series => "tv" };
-        self.client.get(format!("{TMDB_API}/{kind}/{id}"))
+    pub async fn details(
+        &self,
+        id: u64,
+        media_type: MediaType,
+    ) -> Result<TmdbDetails, ProviderError> {
+        let kind = match media_type {
+            MediaType::Movie => "movie",
+            MediaType::Series => "tv",
+        };
+        self.client
+            .get(format!("{TMDB_API}/{kind}/{id}"))
             .query(&[("api_key", self.api_key.as_str())])
-            .send().await.map_err(|e| ProviderError::Network(e.to_string()))?
-            .error_for_status().map_err(|e| ProviderError::Unavailable(e.to_string()))?
-            .json().await.map_err(|e| ProviderError::Parsing(e.to_string()))
+            .send()
+            .await
+            .map_err(|e| ProviderError::Network(e.to_string()))?
+            .error_for_status()
+            .map_err(|e| ProviderError::Unavailable(e.to_string()))?
+            .json()
+            .await
+            .map_err(|e| ProviderError::Parsing(e.to_string()))
     }
 
     pub async fn search(
