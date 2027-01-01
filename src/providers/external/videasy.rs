@@ -341,15 +341,7 @@ mod tests {
             .map(|(server, _)| *server)
             .collect::<HashSet<_>>();
         assert_eq!(unique.len(), PROVIDERS.len());
-        for expected in [
-            "cdn",
-            "m4uhd",
-            "vsrc",
-            "hdmovie",
-            "meine",
-            "lamovie",
-            "superflix",
-        ] {
+        for expected in ["cdn", "tejo", "neon2"] {
             assert!(
                 unique.contains(expected),
                 "missing Videasy server: {expected}"
