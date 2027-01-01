@@ -12,7 +12,6 @@ use crate::providers::{
         ProviderMediaId, Release, Season, SourceMirror,
     },
 };
-use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
 use flate2::read::GzDecoder;
 use reqwest::{Client, Url};
 use serde_json::{Value, json};
@@ -22,8 +21,7 @@ use std::{
     time::Duration,
 };
 
-const BASE: &str = "https://www.miruro.tv";
-const PIPE_URL: &str = "https://www.miruro.tv/api/secure/pipe";
+const BASE: &str = "https://www.miruro.ru";
 const ANILIST_URL: &str = "https://graphql.anilist.co";
 const USER_AGENT: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/110.0.0.0 Safari/537.36";
 
@@ -31,7 +29,6 @@ const USER_AGENT: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/
 pub struct MiruroClient {
     browser_client: wreq::Client,
     catalogue_client: Client,
-    probe_client: Client,
 }
 
 impl Default for MiruroClient {
@@ -61,11 +58,11 @@ impl MiruroClient {
         );
         headers.insert(
             "referer",
-            wreq::header::HeaderValue::from_static("https://www.miruro.tv/"),
+            wreq::header::HeaderValue::from_static("https://www.miruro.ru/"),
         );
         headers.insert(
             "origin",
-            wreq::header::HeaderValue::from_static("https://www.miruro.tv"),
+            wreq::header::HeaderValue::from_static("https://www.miruro.ru"),
         );
         headers.insert(
             "sec-fetch-site",
@@ -140,15 +137,9 @@ impl MiruroClient {
             .timeout(Duration::from_secs(18))
             .build()
             .unwrap_or_default();
-        let probe_client = crate::net::http_client_builder()
-            .timeout(Duration::from_secs(10))
-            .build()
-            .unwrap_or_default();
-
         Self {
             browser_client,
             catalogue_client,
-            probe_client,
         }
     }
 
