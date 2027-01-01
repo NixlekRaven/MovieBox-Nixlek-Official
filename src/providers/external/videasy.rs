@@ -49,7 +49,11 @@ const LEGACY_PROVIDERS: [(&str, &str); 8] = [
 ];
 const API_CONFIGS: [(&str, &str, &[(&str, &str)]); 2] = [
     ("https://api.wecollege.net", "sources", &CURRENT_PROVIDERS),
-    ("https://api.speedracelight.com", "sources-with-title", &LEGACY_PROVIDERS),
+    (
+        "https://api.speedracelight.com",
+        "sources-with-title",
+        &LEGACY_PROVIDERS,
+    ),
 ];
 
 #[derive(Debug, Clone)]
