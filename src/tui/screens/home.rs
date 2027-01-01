@@ -74,8 +74,15 @@ pub(super) fn provider_accent(
         crate::providers::models::ProviderKind::BdixDhakaFlix => theme.success,
         crate::providers::models::ProviderKind::Addons => theme.flamingo,
         crate::providers::models::ProviderKind::Dramachi => theme.rosewater,
-        crate::providers::models::ProviderKind::Videasy | crate::providers::models::ProviderKind::HdBox | crate::providers::models::ProviderKind::FlixHqz | crate::providers::models::ProviderKind::HdToday | crate::providers::models::ProviderKind::SFlix | crate::providers::models::ProviderKind::MultiEmbed | crate::providers::models::ProviderKind::VidCore => theme.sapphire,
-        crate::providers::models::ProviderKind::HiAnime | crate::providers::models::ProviderKind::Miruro => theme.rosewater,
+        crate::providers::models::ProviderKind::Videasy
+        | crate::providers::models::ProviderKind::HdBox
+        | crate::providers::models::ProviderKind::FlixHqz
+        | crate::providers::models::ProviderKind::HdToday
+        | crate::providers::models::ProviderKind::SFlix
+        | crate::providers::models::ProviderKind::MultiEmbed
+        | crate::providers::models::ProviderKind::VidCore => theme.sapphire,
+        crate::providers::models::ProviderKind::HiAnime
+        | crate::providers::models::ProviderKind::Miruro => theme.rosewater,
     }
 }
 
