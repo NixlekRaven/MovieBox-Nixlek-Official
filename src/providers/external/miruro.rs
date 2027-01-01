@@ -96,15 +96,11 @@ impl MiruroClient {
 
         // A focused Chrome 110-style profile. No GPL browser-profile crate is
         // required; wreq itself is Apache-2.0 and exposes these transport knobs.
-        let tls = wreq::tls::TlsOptions::builder()
-            .alpn_protocols([
-                wreq::tls::AlpnProtocol::HTTP2,
-                wreq::tls::AlpnProtocol::HTTP1,
-            ])
-            .grease_enabled(true)
+        let tls = wreq::TlsConfig::builder()
+            .alpn_protos(wreq::AlpnProtos::ALL)
+            .grease_enabled(Some(true))
             .enable_ocsp_stapling(true)
             .enable_signed_cert_timestamps(true)
-            .curves_list("X25519:P-256:P-384")
             .sigalgs_list(
                 "ecdsa_secp256r1_sha256:rsa_pss_rsae_sha256:rsa_pkcs1_sha256:\
                  ecdsa_secp384r1_sha384:rsa_pss_rsae_sha384:rsa_pkcs1_sha384:\
@@ -117,20 +113,23 @@ impl MiruroClient {
                  AES128-GCM-SHA256:AES256-GCM-SHA384",
             )
             .build();
-        let http2 = wreq::http2::Http2Options::builder()
-            .initial_window_size(6_291_456)
-            .initial_connection_window_size(15_663_105)
-            .max_concurrent_streams(1_000)
-            .header_table_size(65_536)
-            .enable_push(false)
-            .max_header_list_size(262_144)
+        let http2 = wreq::Http2Config::builder()
+            .initial_connection_window_size(Some(15_663_105))
+            .initial_stream_window_size(Some(6_291_456))
+            .max_concurrent_streams(Some(1_000))
+            .header_table_size(Some(65_536))
+            .enable_push(Some(false))
+            .max_header_list_size(Some(262_144))
+            .build();
+        let emulation = wreq::EmulationProvider::builder()
+            .tls_config(tls)
+            .http2_config(http2)
+            .default_headers(headers)
             .build();
 
         let browser_client = wreq::Client::builder()
+            .emulation(emulation)
             .timeout(Duration::from_secs(22))
-            .default_headers(headers)
-            .tls_options(tls)
-            .http2_options(http2)
             .gzip(true)
             .brotli(true)
             .deflate(true)
