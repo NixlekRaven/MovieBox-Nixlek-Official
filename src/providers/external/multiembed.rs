@@ -277,7 +277,7 @@ fn extract_direct_m3u8s(html: &str) -> Vec<String> {
     let mut rest = normalized.as_str();
     while let Some(index) = rest.find("https://") {
         rest = &rest[index..];
-        let end = rest.find(|character: char| character == '"' || character == '\\'' || character.is_whitespace())
+        let end = rest.find(|character: char| character == '"' || character == '\'' || character.is_whitespace())
             .unwrap_or(rest.len());
         let candidate = rest[..end].replace("&amp;", "&").replace("\\/", "/");
         if candidate.to_ascii_lowercase().contains(".m3u8") && !urls.contains(&candidate) {
