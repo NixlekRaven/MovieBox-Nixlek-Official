@@ -235,6 +235,7 @@ impl Provider for MovieTvProvider {
         } else {
             Vec::new()
         };
+        let poster_url = detail.poster_url();
         Ok(MediaDetails {
             id: ProviderMediaId {
                 provider: self.kind,
@@ -250,7 +251,7 @@ impl Provider for MovieTvProvider {
             stars: None,
             prints: None,
             audios: None,
-            poster_url: detail.poster_url(),
+            poster_url,
             duration: None,
             genres: detail.genres.into_iter().map(|g| g.name).collect(),
             seasons,
