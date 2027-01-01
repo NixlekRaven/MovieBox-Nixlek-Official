@@ -195,234 +195,81 @@ impl MiruroClient {
             .ok_or_else(|| ProviderError::Parsing("AniList response has no data object".into()))
     }
 
-    async fn pipe(&self, path: &str, query: Value) -> Result<Value, ProviderError> {
-        let payload = json!({
-            "path": path,
-            "method": "GET",
-            "query": query,
-            "body": null,
-            "version": "0.1.0",
-        });
-        let bytes = serde_json::to_vec(&payload)
-            .map_err(|error| ProviderError::Parsing(error.to_string()))?;
-        let encoded = URL_SAFE_NO_PAD.encode(bytes);
-        let url = format!("{PIPE_URL}?e={encoded}");
-        let response = self
-            .browser_client
-            .get(&url)
-            .send()
-            .await
-            .map_err(|error| {
-                ProviderError::Network(format!("Miruro secure-pipe request failed: {error}"))
-            })?;
+    async fn api_get(&self, path: &str) -> Result<Value, ProviderError> {
+        if !path.starts_with("/api/v1/anime") || path.contains("..") {
+            return Err(ProviderError::Unavailable("Miruro API path was rejected".into()));
+        }
+        let url = format!("{BASE}{path}");
+        let response = self.browser_client.get(&url).send().await
+            .map_err(|error| ProviderError::Network(format!("Miruro API request failed: {error}")))?;
         let status = response.status();
-        let body = response
-            .text()
-            .await
-            .map_err(|error| ProviderError::Network(error.to_string()))?;
+        let content_type = response.headers().get("content-type")
+            .and_then(|value| value.to_str().ok()).unwrap_or("").to_string();
+        let bytes = response.bytes().await
+            .map_err(|error| ProviderError::Network(format!("Miruro API response read failed: {error}")))?;
         if !status.is_success() {
-            let detail = body.chars().take(180).collect::<String>();
+            let detail = String::from_utf8_lossy(&bytes[..bytes.len().min(180)]).to_string();
             return Err(ProviderError::Unavailable(format!(
-                "Miruro secure pipe returned HTTP {}: {}",
-                status.as_u16(),
-                detail
+                "Miruro catalogue API returned HTTP {}: {}",
+                status.as_u16(), detail
             )));
         }
-        decode_pipe_response(&body)
+        decode_catalog_response(&bytes, &content_type)
     }
 
-    async fn episode_catalogue(&self, anime_id: u64) -> Result<Value, ProviderError> {
-        self.pipe("episodes", json!({ "anilistId": anime_id }))
-            .await
+    async fn lookup_anime(&self, anilist_id: u64) -> Result<Value, ProviderError> {
+        let payload = self.api_get(&format!(
+            "/api/v1/anime?anilist_id_in={anilist_id}&limit=100"
+        )).await?;
+        let rows = payload.get("data").and_then(Value::as_array)
+            .ok_or_else(|| ProviderError::Parsing("Miruro catalogue response has no data array".into()))?;
+        rows.iter()
+            .find(|row| row.pointer("/external_ids/anilist").and_then(Value::as_array)
+                .is_some_and(|ids| ids.iter().any(|id| value_string(id).as_deref() == Some(anilist_id.to_string().as_str()))))
+            .or_else(|| rows.first())
+            .cloned()
+            .ok_or(ProviderError::NotFound)
     }
 
-    fn episode_rows(data: &Value) -> Vec<Episode> {
-        let mut rows = Vec::new();
+    async fn episode_rows(&self, show_id: &str, aired_count: Option<usize>) -> Result<Vec<Episode>, ProviderError> {
+        let payload = self.api_get(&format!(
+            "/api/v1/anime/{show_id}/episodes?limit=10000"
+        )).await?;
+        let rows = payload.get("data").and_then(Value::as_array)
+            .ok_or_else(|| ProviderError::Parsing("Miruro episode response has no data array".into()))?;
+        let mut episodes = Vec::new();
         let mut seen = HashSet::new();
-        let Some(providers) = data.get("providers").and_then(Value::as_object) else {
-            return rows;
-        };
-        for provider in providers.values() {
-            let Some(episodes) = provider.get("episodes") else {
+        for item in rows {
+            let Some(number) = episode_number(item) else { continue };
+            if number == 0 || number >= 10_000
+                || aired_count.is_some_and(|count| number > count)
+                || !seen.insert(number) {
                 continue;
-            };
-            if let Some(categories) = episodes.as_object() {
-                for list in categories.values().filter_map(Value::as_array) {
-                    for item in list {
-                        let Some(number) = episode_number(item) else {
-                            continue;
-                        };
-                        if number == 0 || !seen.insert(number) {
-                            continue;
-                        }
-                        rows.push(Episode {
-                            season: 1,
-                            number,
-                            title: item
-                                .get("title")
-                                .and_then(Value::as_str)
-                                .map(str::to_string),
-                            overview: item
-                                .get("description")
-                                .and_then(Value::as_str)
-                                .map(str::to_string),
-                        });
-                    }
-                }
-            } else if let Some(list) = episodes.as_array() {
-                for item in list {
-                    let Some(number) = episode_number(item) else {
-                        continue;
-                    };
-                    if number == 0 || !seen.insert(number) {
-                        continue;
-                    }
-                    rows.push(Episode {
-                        season: 1,
-                        number,
-                        title: item
-                            .get("title")
-                            .and_then(Value::as_str)
-                            .map(str::to_string),
-                        overview: item
-                            .get("description")
-                            .and_then(Value::as_str)
-                            .map(str::to_string),
-                    });
-                }
             }
+            episodes.push(Episode {
+                season: 1,
+                number,
+                title: item.get("title").and_then(Value::as_str).map(str::to_string),
+                overview: item.get("synopsis").and_then(Value::as_str).map(str::to_string),
+            });
         }
-        rows.sort_by_key(|episode| episode.number);
-        rows
+        episodes.sort_by_key(|episode| episode.number);
+        if episodes.is_empty() { return Err(ProviderError::NotFound); }
+        Ok(episodes)
     }
 
-    fn episode_ids(data: &Value, category: &str, wanted_episode: usize) -> Vec<(String, String)> {
-        let mut found = Vec::new();
-        let Some(providers) = data.get("providers").and_then(Value::as_object) else {
-            return found;
-        };
-        for (provider_name, provider) in providers {
-            let Some(episodes) = provider.get("episodes") else {
-                continue;
-            };
-            let list = if let Some(categories) = episodes.as_object() {
-                categories
-                    .iter()
-                    .find(|(name, _)| name.eq_ignore_ascii_case(category))
-                    .and_then(|(_, list)| list.as_array())
-            } else if category == "sub" {
-                episodes.as_array()
-            } else {
-                None
-            };
-            let Some(list) = list else {
-                continue;
-            };
-            let Some(item) = list
-                .iter()
-                .find(|item| episode_number(item) == Some(wanted_episode))
-            else {
-                continue;
-            };
-            let Some(id) = item.get("id").and_then(value_string) else {
-                continue;
-            };
-            if !id.trim().is_empty() {
-                found.push((provider_name.clone(), id));
-            }
-        }
-        found
-    }
-
-    async fn probe_stream(&self, mirror: &SourceMirror) -> bool {
-        let mut request = self
-            .probe_client
-            .get(&mirror.resolver_url)
-            .header(reqwest::header::RANGE, "bytes=0-2047");
-        for (name, value) in &mirror.headers {
-            if !name.eq_ignore_ascii_case("X-MovieBox-Subtitle") {
-                request = request.header(name, value);
-            }
-        }
-        let response = match tokio::time::timeout(Duration::from_secs(7), request.send()).await {
-            Ok(Ok(response))
-                if response.status().is_success() || response.status().as_u16() == 206 =>
-            {
-                response
-            }
-            _ => return false,
-        };
-        if mirror.direct_file {
-            return true;
-        }
-        let content_type = response
-            .headers()
-            .get(reqwest::header::CONTENT_TYPE)
-            .and_then(|value| value.to_str().ok())
-            .unwrap_or("")
-            .to_ascii_lowercase();
-        if content_type.contains("mpegurl") {
-            return true;
-        }
-        match tokio::time::timeout(Duration::from_secs(4), response.bytes()).await {
-            Ok(Ok(bytes)) => bytes.starts_with(b"#EXTM3U"),
-            _ => false,
-        }
-    }
-
-    async fn resolve_episode(
-        &self,
-        anime_id: u64,
-        episode: usize,
-    ) -> Result<Vec<SourceMirror>, ProviderError> {
-        let catalogue = self.episode_catalogue(anime_id).await?;
-        let mut mirrors = Vec::new();
-        let mut seen = HashSet::new();
-        let mut last_source_error = None;
-
-        for category in ["sub", "dub"] {
-            for (provider_name, raw_episode_id) in Self::episode_ids(&catalogue, category, episode)
-            {
-                let encoded_episode_id = URL_SAFE_NO_PAD.encode(raw_episode_id.as_bytes());
-                let sources = match self
-                    .pipe(
-                        "sources",
-                        json!({
-                            "episodeId": encoded_episode_id,
-                            "provider": provider_name,
-                            "category": category,
-                            "anilistId": anime_id,
-                        }),
-                    )
-                    .await
-                {
-                    Ok(sources) => sources,
-                    Err(error) => {
-                        last_source_error = Some(error.to_string());
-                        continue;
-                    }
-                };
-                for mirror in source_mirrors_from_data(&sources, &provider_name, category) {
-                    if !seen.insert(mirror.resolver_url.clone()) {
-                        continue;
-                    }
-                    if self.probe_stream(&mirror).await {
-                        mirrors.push(mirror);
-                        if mirrors.len() >= 8 {
-                            return Ok(mirrors);
-                        }
-                    }
-                }
-            }
-        }
-
+    async fn resolve_episode(&self, anime_id: u64, episode: usize) -> Result<Vec<SourceMirror>, ProviderError> {
+        let anime = self.lookup_anime(anime_id).await?;
+        let show_id = anime.get("id").and_then(Value::as_str)
+            .filter(|id| !id.is_empty()).ok_or(ProviderError::NotFound)?;
+        let payload = self.api_get(&format!(
+            "/api/v1/anime/{show_id}/episodes/{episode}/play"
+        )).await?;
+        let mirrors = source_mirrors_from_data(&payload, "Miruro", "sub");
         if mirrors.is_empty() {
-            let detail = last_source_error
-                .map(|error| format!(": {error}"))
-                .unwrap_or_default();
-            return Err(ProviderError::Unavailable(format!(
-                "Miruro did not return a reachable HLS or MP4 source for this episode{detail}"
-            )));
+            return Err(ProviderError::Unavailable(
+                "Miruro returned no playable HLS or MP4 streams for this episode".into()
+            ));
         }
         Ok(mirrors)
     }
