@@ -1,5 +1,5 @@
 //! VidCore staged token, server, and stream resolver.
-use super::{ResolvedExternalSource, source_from_json, validate_media_url};
+use super::{source_from_json, ResolvedExternalSource};
 use crate::providers::models::{MediaType, ProviderError};
 use reqwest::{Client, Url};
 use serde_json::Value;
@@ -13,9 +13,13 @@ const USER_AGENT: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/
 pub struct VidCoreClient {
     client: Client,
 }
+
 impl Default for VidCoreClient {
-    fn default() -> Self { Self::new() }
+    fn default() -> Self {
+        Self::new()
+    }
 }
+
 impl VidCoreClient {
     pub fn new() -> Self {
         Self {
@@ -29,7 +33,10 @@ impl VidCoreClient {
     fn headers(csrf: Option<&str>) -> reqwest::header::HeaderMap {
         let mut headers = reqwest::header::HeaderMap::new();
         headers.insert(reqwest::header::USER_AGENT, USER_AGENT.parse().unwrap());
-        headers.insert(reqwest::header::REFERER, format!("{PLAYER}/").parse().unwrap());
+        headers.insert(
+            reqwest::header::REFERER,
+            format!("{PLAYER}/").parse().unwrap(),
+        );
         headers.insert("X-Requested-With", "XMLHttpRequest".parse().unwrap());
         if let Some(token) = csrf.filter(|token| !token.is_empty()) {
             if let Ok(value) = token.parse() {
@@ -40,58 +47,92 @@ impl VidCoreClient {
     }
 
     async fn json_get(&self, url: &str) -> Result<Value, ProviderError> {
-        self.client.get(url).headers(Self::headers(None)).send().await
+        self.client
+            .get(url)
+            .headers(Self::headers(None))
+            .send()
+            .await
             .map_err(|e| ProviderError::Network(e.to_string()))?
-            .error_for_status().map_err(|e| ProviderError::Unavailable(e.to_string()))?
-            .json().await.map_err(|e| ProviderError::Parsing(e.to_string()))
+            .error_for_status()
+            .map_err(|e| ProviderError::Unavailable(e.to_string()))?
+            .json()
+            .await
+            .map_err(|e| ProviderError::Parsing(e.to_string()))
     }
 
     async fn text_post(&self, url: &str, csrf: &str) -> Result<String, ProviderError> {
-        self.client.post(url).headers(Self::headers(Some(csrf))).send().await
+        self.client
+            .post(url)
+            .headers(Self::headers(Some(csrf)))
+            .send()
+            .await
             .map_err(|e| ProviderError::Network(e.to_string()))?
-            .error_for_status().map_err(|e| ProviderError::Unavailable(e.to_string()))?
-            .text().await.map_err(|e| ProviderError::Network(e.to_string()))
+            .error_for_status()
+            .map_err(|e| ProviderError::Unavailable(e.to_string()))?
+            .text()
+            .await
+            .map_err(|e| ProviderError::Network(e.to_string()))
     }
 
     async fn decrypt(&self, encrypted: &str) -> Result<Value, ProviderError> {
-        let response: Value = self.client.post(format!("{API}/dec-vidcore"))
+        let response: Value = self
+            .client
+            .post(format!("{API}/dec-vidcore"))
             .headers(Self::headers(None))
             .json(&serde_json::json!({"text": encrypted}))
-            .send().await.map_err(|e| ProviderError::Network(e.to_string()))?
-            .error_for_status().map_err(|e| ProviderError::Unavailable(e.to_string()))?
-            .json().await.map_err(|e| ProviderError::Parsing(e.to_string()))?;
+            .send()
+            .await
+            .map_err(|e| ProviderError::Network(e.to_string()))?
+            .error_for_status()
+            .map_err(|e| ProviderError::Unavailable(e.to_string()))?
+            .json()
+            .await
+            .map_err(|e| ProviderError::Parsing(e.to_string()))?;
         Self::result(response)
     }
 
     fn result(payload: Value) -> Result<Value, ProviderError> {
         if payload.get("status").and_then(Value::as_u64) != Some(200) {
             return Err(ProviderError::Unavailable(
-                payload.get("error").and_then(Value::as_str)
-                    .unwrap_or("VidCore API rejected the request").to_string()
+                payload
+                    .get("error")
+                    .and_then(Value::as_str)
+                    .unwrap_or("VidCore API rejected the request")
+                    .to_string(),
             ));
         }
-        payload.get("result").cloned().ok_or_else(|| {
-            ProviderError::Parsing("VidCore API response has no result".into())
-        })
+        payload
+            .get("result")
+            .cloned()
+            .ok_or_else(|| ProviderError::Parsing("VidCore API response has no result".into()))
     }
 
     fn extract_token(page: &str) -> Result<String, ProviderError> {
         for key in ["en", "token"] {
-            for marker in [format!("\\\\\"{key}\\\\\":\\\\\""), format!("\\\"{key}\\\":\\\""), format!("\"{key}\":\"")] {
+            for marker in [
+                format!("\\\\\\\"{key}\\\\\\\":\\\\\\\""),
+                format!("\\\\\"{key}\\\\\":\\\\\\""),
+                format!("\"{key}\":\""),
+            ] {
                 if let Some(start) = page.find(&marker) {
                     let value = &page[start + marker.len()..];
                     if let Some(end) = value.find(['\\', '"']) {
                         let token = &value[..end];
-                        if !token.is_empty() { return Ok(token.to_string()); }
+                        if !token.is_empty() {
+                            return Ok(token.to_string());
+                        }
                     }
                 }
             }
         }
-        Err(ProviderError::Parsing("VidCore page did not contain an encryption token".into()))
+        Err(ProviderError::Parsing(
+            "VidCore page did not contain an encryption token".into(),
+        ))
     }
 
     fn object_string<'a>(value: &'a Value, keys: &[&str]) -> Option<&'a str> {
-        keys.iter().find_map(|key| value.get(*key).and_then(Value::as_str))
+        keys.iter()
+            .find_map(|key| value.get(*key).and_then(Value::as_str))
     }
 
     fn collect_sources(
@@ -103,16 +144,34 @@ impl VidCoreClient {
     ) {
         match value {
             Value::Array(items) => {
-                for item in items { Self::collect_sources(item, label, inherited, output, seen); }
+                for item in items {
+                    Self::collect_sources(item, label, inherited, output, seen);
+                }
             }
             Value::Object(map) => {
-                if object_string(value, &["url", "file", "src", "link", "stream", "hls", "mp4"]).is_some() {
+                if object_string(
+                    value,
+                    &["url", "file", "src", "link", "stream", "hls", "mp4"],
+                )
+                .is_some()
+                {
                     if let Ok(source) = source_from_json(value, label, inherited) {
-                        if seen.insert(source.url.clone()) { output.push(source); }
+                        if seen.insert(source.url.clone()) {
+                            output.push(source);
+                        }
                     }
                 } else {
                     for (key, child) in map {
-                        if matches!(key.as_str(), "sources" | "source" | "streams" | "files" | "data" | "result" | "links") {
+                        if matches!(
+                            key.as_str(),
+                            "sources"
+                                | "source"
+                                | "streams"
+                                | "files"
+                                | "data"
+                                | "result"
+                                | "links"
+                        ) {
                             Self::collect_sources(child, label, inherited, output, seen);
                         }
                     }
@@ -129,21 +188,38 @@ impl VidCoreClient {
         season: Option<usize>,
         episode: Option<usize>,
     ) -> Result<Vec<ResolvedExternalSource>, ProviderError> {
-        if tmdb_id == 0 { return Err(ProviderError::NotFound); }
+        if tmdb_id == 0 {
+            return Err(ProviderError::NotFound);
+        }
         let embed_url = match media_type {
             MediaType::Movie => format!("{PLAYER}/movie/{tmdb_id}"),
-            MediaType::Series => format!("{PLAYER}/tv/{tmdb_id}/{}/{}", season.unwrap_or(1), episode.unwrap_or(1)),
+            MediaType::Series => format!(
+                "{PLAYER}/tv/{tmdb_id}/{}/{}",
+                season.unwrap_or(1),
+                episode.unwrap_or(1)
+            ),
         };
-        let page = self.client.get(&embed_url).headers(Self::headers(None)).send().await
+        let page = self
+            .client
+            .get(&embed_url)
+            .headers(Self::headers(None))
+            .send()
+            .await
             .map_err(|e| ProviderError::Network(e.to_string()))?
-            .error_for_status().map_err(|e| ProviderError::Unavailable(e.to_string()))?
-            .text().await.map_err(|e| ProviderError::Network(e.to_string()))?;
+            .error_for_status()
+            .map_err(|e| ProviderError::Unavailable(e.to_string()))?
+            .text()
+            .await
+            .map_err(|e| ProviderError::Network(e.to_string()))?;
         let token = Self::extract_token(&page)?;
 
         // VidCore uses a two-stage server-token exchange. Each stage returns
         // a URL that must be POSTed with its corresponding CSRF token.
-        let stage1_url = Url::parse_with_params(&format!("{API}/enc-vidcore"), &[("text", token.as_str()), ("stage", "1")])
-            .map_err(|e| ProviderError::Parsing(e.to_string()))?;
+        let stage1_url = Url::parse_with_params(
+            &format!("{API}/enc-vidcore"),
+            &[("text", token.as_str()), ("stage", "1")],
+        )
+        .map_err(|e| ProviderError::Parsing(e.to_string()))?;
         let stage1 = Self::result(self.json_get(stage1_url.as_str()).await?)?;
         let stage1_target = Self::object_string(&stage1, &["stage1"])
             .ok_or_else(|| ProviderError::Parsing("VidCore stage one URL is missing".into()))?;
@@ -151,8 +227,11 @@ impl VidCoreClient {
             .ok_or_else(|| ProviderError::Parsing("VidCore stage one token is missing".into()))?;
         let stage1_text = self.text_post(stage1_target, csrf1).await?;
 
-        let stage2_url = Url::parse_with_params(&format!("{API}/enc-vidcore"), &[("text", stage1_text.as_str()), ("stage", "2")])
-            .map_err(|e| ProviderError::Parsing(e.to_string()))?;
+        let stage2_url = Url::parse_with_params(
+            &format!("{API}/enc-vidcore"),
+            &[("text", stage1_text.as_str()), ("stage", "2")],
+        )
+        .map_err(|e| ProviderError::Parsing(e.to_string()))?;
         let stage2 = Self::result(self.json_get(stage2_url.as_str()).await?)?;
         let servers_url = Self::object_string(&stage2, &["servers"])
             .ok_or_else(|| ProviderError::Parsing("VidCore server-list URL is missing".into()))?;
@@ -174,8 +253,14 @@ impl VidCoreClient {
             ("Origin".into(), PLAYER.into()),
         ];
         for (index, server) in server_list.iter().enumerate() {
-            let Some(data) = server.get("data").and_then(Value::as_str) else { continue; };
-            let target = format!("{}/{}", stream_url.trim_end_matches('/'), data.trim_start_matches('/'));
+            let Some(data) = server.get("data").and_then(Value::as_str) else {
+                continue;
+            };
+            let target = format!(
+                "{}/{}",
+                stream_url.trim_end_matches('/'),
+                data.trim_start_matches('/')
+            );
             let encrypted_stream = match self.text_post(&target, csrf2).await {
                 Ok(value) => value,
                 Err(_) => continue,
@@ -184,8 +269,8 @@ impl VidCoreClient {
                 Ok(value) => value,
                 Err(_) => continue,
             };
-            let server_name = Self::object_string(server, &["name", "title", "provider"])
-                .unwrap_or("Server");
+            let server_name =
+                Self::object_string(server, &["name", "title", "provider"]).unwrap_or("Server");
             Self::collect_sources(
                 &decrypted,
                 &format!("VidCore {server_name} {}", index + 1),
@@ -194,7 +279,9 @@ impl VidCoreClient {
                 &mut seen,
             );
         }
-        if output.is_empty() { return Err(ProviderError::NotFound); }
+        if output.is_empty() {
+            return Err(ProviderError::NotFound);
+        }
         Ok(output)
     }
 }
@@ -205,8 +292,14 @@ mod tests {
 
     #[test]
     fn token_extractor_supports_escaped_and_plain_json_fragments() {
-        assert_eq!(VidCoreClient::extract_token(r#"\"en\":\"abc123\""#).unwrap(), "abc123");
-        assert_eq!(VidCoreClient::extract_token(r#"{"token":"xyz"}"#).unwrap(), "xyz");
+        assert_eq!(
+            VidCoreClient::extract_token(r#"\"en\":\"abc123\""#).unwrap(),
+            "abc123"
+        );
+        assert_eq!(
+            VidCoreClient::extract_token(r#"{"token":"xyz"}"#).unwrap(),
+            "xyz"
+        );
     }
 
     #[test]
