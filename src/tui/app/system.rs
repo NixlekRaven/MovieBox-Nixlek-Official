@@ -340,14 +340,12 @@ impl App {
                     self.state.settings_category = crate::tui::state::SettingsCategory::General;
                     self.state.settings_selected_row = 0;
                     self.state.settings_download_dir_input = None;
-                    self.state.settings_tmdb_api_key_input = None;
                     self.state.settings_player_picker = false;
                     self.state.show_sources_popup = false;
                     self.state.input_mode = crate::tui::state::InputMode::Normal;
                 } else {
                     self.state.show_settings_popup = false;
                     self.state.settings_download_dir_input = None;
-                    self.state.settings_tmdb_api_key_input = None;
                     self.state.settings_player_picker = false;
                     self.state.show_sources_popup = false;
                     self.persist_config();
@@ -402,12 +400,6 @@ impl App {
                         1 => {
                             self.state.cycle_settings_player(forward);
                             self.persist_config();
-                        }
-                        3 => {
-                            self.state.settings_tmdb_api_key_input =
-                                Some(crate::tui::text::TextInputBuffer::from_str(
-                                    self.state.tmdb_api_key.as_deref().unwrap_or(""),
-                                ));
                         }
                         _ => {}
                     }
@@ -507,37 +499,6 @@ impl App {
                                         })
                                         .unwrap_or(0);
                                 self.state.player_picker_state.select(Some(selected_idx));
-                            }
-                        }
-                        3 => {
-                            if let Some(input) = self.state.settings_tmdb_api_key_input.take() {
-                                let key = input.as_str().trim().to_string();
-                                self.state.tmdb_api_key =
-                                    if key.is_empty() { None } else { Some(key) };
-                                self.persist_config();
-                                let config = crate::tui::config::load();
-                                self.service = std::sync::Arc::new(
-                                    crate::service::MovieBoxService::new_with_config(&config),
-                                );
-                                self.state.notify(
-                                    NotificationKind::Success,
-                                    "TMDB API Key",
-                                    if self.state.tmdb_api_key.is_some() {
-                                        "TMDB key saved. External movie and TV providers are ready."
-                                    } else {
-                                        "TMDB key cleared. External movie and TV providers are unavailable."
-                                    },
-                                );
-                            } else {
-                                self.state.settings_tmdb_api_key_input =
-                                    Some(crate::tui::text::TextInputBuffer::from_str(
-                                        self.state.tmdb_api_key.as_deref().unwrap_or(""),
-                                    ));
-                                self.state.notify(
-                                    NotificationKind::Info,
-                                    "TMDB API Key",
-                                    "Enter your TMDB API key and press Enter to save, or Esc to cancel."
-                                );
                             }
                         }
                         2 => {
