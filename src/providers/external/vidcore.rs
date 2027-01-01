@@ -205,7 +205,7 @@ mod tests {
 
     #[test]
     fn token_extractor_supports_escaped_and_plain_json_fragments() {
-        assert_eq!(VidCoreClient::extract_token(r#"\\"en\\":\\"abc123\\""#).unwrap(), "abc123");
+        assert_eq!(VidCoreClient::extract_token(r#"\"en\":\"abc123\""#).unwrap(), "abc123");
         assert_eq!(VidCoreClient::extract_token(r#"{"token":"xyz"}"#).unwrap(), "xyz");
     }
 
