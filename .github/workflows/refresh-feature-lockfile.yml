@@ -1,0 +1,33 @@
+name: Refresh feature branch Cargo.lock
+
+on:
+  push:
+    branches: [feat/multi-provider-integrations]
+
+permissions:
+  contents: write
+
+jobs:
+  refresh-lockfile:
+    if: github.repository == 'NixlekRaven/MovieBox-Nixlek-Official'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: \${{ github.ref_name }}
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: 1.90.0
+      - name: Resolve dependencies and refresh Cargo.lock
+        run: cargo metadata --format-version 1 > /dev/null
+      - name: Commit updated lockfile
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Cargo.lock
+          if git diff --cached --quiet; then
+            echo "Cargo.lock is already current."
+            exit 0
+          fi
+          git commit -m "build: update lockfile for Miruro browser transport"
+          git push origin "HEAD:\${GITHUB_REF_NAME}"
