@@ -196,78 +196,134 @@ impl MiruroClient {
 
     async fn api_get(&self, path: &str) -> Result<Value, ProviderError> {
         if !path.starts_with("/api/v1/anime") || path.contains("..") {
-            return Err(ProviderError::Unavailable("Miruro API path was rejected".into()));
+            return Err(ProviderError::Unavailable(
+                "Miruro API path was rejected".into(),
+            ));
         }
         let url = format!("{BASE}{path}");
-        let response = self.browser_client.get(&url).send().await
-            .map_err(|error| ProviderError::Network(format!("Miruro API request failed: {error}")))?;
+        let response = self
+            .browser_client
+            .get(&url)
+            .send()
+            .await
+            .map_err(|error| {
+                ProviderError::Network(format!("Miruro API request failed: {error}"))
+            })?;
         let status = response.status();
-        let content_type = response.headers().get("content-type")
-            .and_then(|value| value.to_str().ok()).unwrap_or("").to_string();
-        let bytes = response.bytes().await
-            .map_err(|error| ProviderError::Network(format!("Miruro API response read failed: {error}")))?;
+        let content_type = response
+            .headers()
+            .get("content-type")
+            .and_then(|value| value.to_str().ok())
+            .unwrap_or("")
+            .to_string();
+        let bytes = response.bytes().await.map_err(|error| {
+            ProviderError::Network(format!("Miruro API response read failed: {error}"))
+        })?;
         if !status.is_success() {
             let detail = String::from_utf8_lossy(&bytes[..bytes.len().min(180)]).to_string();
             return Err(ProviderError::Unavailable(format!(
                 "Miruro catalogue API returned HTTP {}: {}",
-                status.as_u16(), detail
+                status.as_u16(),
+                detail
             )));
         }
         decode_catalog_response(&bytes, &content_type)
     }
 
     async fn lookup_anime(&self, anilist_id: u64) -> Result<Value, ProviderError> {
-        let payload = self.api_get(&format!(
-            "/api/v1/anime?anilist_id_in={anilist_id}&limit=100"
-        )).await?;
-        let rows = payload.get("data").and_then(Value::as_array)
-            .ok_or_else(|| ProviderError::Parsing("Miruro catalogue response has no data array".into()))?;
+        let payload = self
+            .api_get(&format!(
+                "/api/v1/anime?anilist_id_in={anilist_id}&limit=100"
+            ))
+            .await?;
+        let rows = payload
+            .get("data")
+            .and_then(Value::as_array)
+            .ok_or_else(|| {
+                ProviderError::Parsing("Miruro catalogue response has no data array".into())
+            })?;
+        let expected_id = anilist_id.to_string();
         rows.iter()
-            .find(|row| row.pointer("/external_ids/anilist").and_then(Value::as_array)
-                .is_some_and(|ids| ids.iter().any(|id| value_string(id).as_deref() == Some(anilist_id.to_string().as_str()))))
+            .find(|row| {
+                row.pointer("/external_ids/anilist")
+                    .and_then(Value::as_array)
+                    .is_some_and(|ids| {
+                        ids.iter().any(|id| {
+                            value_string(id).as_deref() == Some(expected_id.as_str())
+                        })
+                    })
+            })
             .or_else(|| rows.first())
             .cloned()
             .ok_or(ProviderError::NotFound)
     }
 
-    async fn episode_rows(&self, show_id: &str, aired_count: Option<usize>) -> Result<Vec<Episode>, ProviderError> {
-        let payload = self.api_get(&format!(
-            "/api/v1/anime/{show_id}/episodes?limit=10000"
-        )).await?;
-        let rows = payload.get("data").and_then(Value::as_array)
-            .ok_or_else(|| ProviderError::Parsing("Miruro episode response has no data array".into()))?;
+    async fn episode_rows(
+        &self,
+        show_id: &str,
+        aired_count: Option<usize>,
+    ) -> Result<Vec<Episode>, ProviderError> {
+        let payload = self
+            .api_get(&format!(
+                "/api/v1/anime/{show_id}/episodes?limit=10000"
+            ))
+            .await?;
+        let rows = payload
+            .get("data")
+            .and_then(Value::as_array)
+            .ok_or_else(|| {
+                ProviderError::Parsing("Miruro episode response has no data array".into())
+            })?;
         let mut episodes = Vec::new();
         let mut seen = HashSet::new();
         for item in rows {
-            let Some(number) = episode_number(item) else { continue };
-            if number == 0 || number >= 10_000
+            let Some(number) = episode_number(item) else {
+                continue;
+            };
+            if number == 0
+                || number >= 10_000
                 || aired_count.is_some_and(|count| number > count)
-                || !seen.insert(number) {
+                || !seen.insert(number)
+            {
                 continue;
             }
             episodes.push(Episode {
                 season: 1,
                 number,
                 title: item.get("title").and_then(Value::as_str).map(str::to_string),
-                overview: item.get("synopsis").and_then(Value::as_str).map(str::to_string),
+                overview: item
+                    .get("synopsis")
+                    .and_then(Value::as_str)
+                    .map(str::to_string),
             });
         }
         episodes.sort_by_key(|episode| episode.number);
-        if episodes.is_empty() { return Err(ProviderError::NotFound); }
+        if episodes.is_empty() {
+            return Err(ProviderError::NotFound);
+        }
         Ok(episodes)
     }
 
-    async fn resolve_episode(&self, anime_id: u64, episode: usize) -> Result<Vec<SourceMirror>, ProviderError> {
+    async fn resolve_episode(
+        &self,
+        anime_id: u64,
+        episode: usize,
+    ) -> Result<Vec<SourceMirror>, ProviderError> {
         let anime = self.lookup_anime(anime_id).await?;
-        let show_id = anime.get("id").and_then(Value::as_str)
-            .filter(|id| !id.is_empty()).ok_or(ProviderError::NotFound)?;
-        let payload = self.api_get(&format!(
-            "/api/v1/anime/{show_id}/episodes/{episode}/play"
-        )).await?;
+        let show_id = anime
+            .get("id")
+            .and_then(Value::as_str)
+            .filter(|id| !id.is_empty())
+            .ok_or(ProviderError::NotFound)?;
+        let payload = self
+            .api_get(&format!(
+                "/api/v1/anime/{show_id}/episodes/{episode}/play"
+            ))
+            .await?;
         let mirrors = source_mirrors_from_data(&payload, "Miruro", "sub");
         if mirrors.is_empty() {
             return Err(ProviderError::Unavailable(
-                "Miruro returned no playable HLS or MP4 streams for this episode".into()
+                "Miruro returned no playable HLS or MP4 streams for this episode".into(),
             ));
         }
         Ok(mirrors)
@@ -469,7 +525,10 @@ impl ReleaseProvider for MiruroClient {
 fn decode_catalog_response(bytes: &[u8], content_type: &str) -> Result<Value, ProviderError> {
     const XOR_KEY: &[u8] = b"miruro/catalog";
     const MAX_DECODED: u64 = 8 * 1024 * 1024;
-    let decoded = if content_type.to_ascii_lowercase().contains("application/octet-stream") {
+    let decoded = if content_type
+        .to_ascii_lowercase()
+        .contains("application/octet-stream")
+    {
         let mut masked = bytes.to_vec();
         for (index, byte) in masked.iter_mut().enumerate() {
             *byte ^= XOR_KEY[index % XOR_KEY.len()];
@@ -477,17 +536,21 @@ fn decode_catalog_response(bytes: &[u8], content_type: &str) -> Result<Value, Pr
         let decoder = GzDecoder::new(masked.as_slice());
         let mut bounded = decoder.take(MAX_DECODED + 1);
         let mut output = Vec::new();
-        bounded.read_to_end(&mut output)
-            .map_err(|error| ProviderError::Parsing(format!("invalid Miruro catalogue gzip: {error}")))?;
+        bounded.read_to_end(&mut output).map_err(|error| {
+            ProviderError::Parsing(format!("invalid Miruro catalogue gzip: {error}"))
+        })?;
         if output.len() as u64 > MAX_DECODED {
-            return Err(ProviderError::Parsing("Miruro catalogue response exceeded the size limit".into()));
+            return Err(ProviderError::Parsing(
+                "Miruro catalogue response exceeded the size limit".into(),
+            ));
         }
         output
     } else {
         bytes.to_vec()
     };
-    serde_json::from_slice(&decoded)
-        .map_err(|error| ProviderError::Parsing(format!("invalid Miruro catalogue JSON: {error}")))
+    serde_json::from_slice(&decoded).map_err(|error| {
+        ProviderError::Parsing(format!("invalid Miruro catalogue JSON: {error}"))
+    })
 }
 
 fn value_string(value: &Value) -> Option<String> {
@@ -499,12 +562,20 @@ fn value_string(value: &Value) -> Option<String> {
 
 fn episode_number(item: &Value) -> Option<usize> {
     let value = item.get("episode_number").or_else(|| item.get("number"))?;
-    value.as_u64()
+    value
+        .as_u64()
         .and_then(|number| usize::try_from(number).ok())
-        .or_else(|| value.as_f64()
-            .filter(|number| number.is_finite() && *number >= 0.0 && number.fract() == 0.0)
-            .map(|number| number as usize))
-        .or_else(|| value.as_str().and_then(|number| number.parse::<usize>().ok()))
+        .or_else(|| {
+            value
+                .as_f64()
+                .filter(|number| number.is_finite() && *number >= 0.0 && number.fract() == 0.0)
+                .map(|number| number as usize)
+        })
+        .or_else(|| {
+            value
+                .as_str()
+                .and_then(|number| number.parse::<usize>().ok())
+        })
 }
 
 fn source_mirrors_from_data(
