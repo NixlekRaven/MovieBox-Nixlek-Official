@@ -101,11 +101,7 @@ impl HiAnimeClient {
                         return None;
                     }
                     let hash = server.value().attr("data-hash")?.to_string();
-                    let kind = server
-                        .value()
-                        .attr("data-type")
-                        .unwrap_or("")
-                        .to_string();
+                    let kind = server.value().attr("data-type").unwrap_or("").to_string();
                     Some((kind, hash))
                 })
                 .collect::<Vec<_>>();
@@ -163,7 +159,11 @@ impl HiAnimeClient {
             let mirror = SourceMirror {
                 label: format!(
                     "HiAnime · {}",
-                    if kind.is_empty() { "sub" } else { kind.as_str() }
+                    if kind.is_empty() {
+                        "sub"
+                    } else {
+                        kind.as_str()
+                    }
                 ),
                 resolver_url: payload.src,
                 headers,
