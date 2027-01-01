@@ -438,9 +438,20 @@ impl Provider for MiruroClient {
             .or_else(|| media.pointer("/coverImage/large").and_then(Value::as_str))
             .map(str::to_string);
         let miruro = self.lookup_anime(anime_id).await?;
-        let show_id = miruro.get("id").and_then(Value::as_str).ok_or(ProviderError::NotFound)?;
-        let aired_count = miruro.pointer("/episode_counts/raw").and_then(Value::as_u64).map(|n| n as usize)
-            .or_else(|| miruro.get("episode_count").and_then(Value::as_u64).map(|n| n as usize));
+        let show_id = miruro
+            .get("id")
+            .and_then(Value::as_str)
+            .ok_or(ProviderError::NotFound)?;
+        let aired_count = miruro
+            .pointer("/episode_counts/raw")
+            .and_then(Value::as_u64)
+            .map(|number| number as usize)
+            .or_else(|| {
+                miruro
+                    .get("episode_count")
+                    .and_then(Value::as_u64)
+                    .map(|number| number as usize)
+            });
         let episodes = self.episode_rows(show_id, aired_count).await?;
         Ok(MediaDetails {
             id: ProviderMediaId {
