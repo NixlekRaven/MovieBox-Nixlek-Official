@@ -79,10 +79,61 @@ impl HiAnimeClient {
         Ok((slug.to_string(), numeric.to_string()))
     }
     async fn episode_list(&self, id: &str) -> Result<Vec<EpisodeRow>, ProviderError> {
-        let (slug, anime_id) = Self::parse_identity(id)?;
+        let (_slug, anime_id) = Self::parse_identity(id)?;
         let html = self
             .fragment(
                 &format!("{BASE}/api/theme/episode/list/{anime_id}"),
+                &format!("{BASE}/"),
+            )
+            .await?;
+        let episodes = {
+            let doc = Html::parse_fragment(&html);
+            let selector = Selector::parse(".ep-item").expect("static selector");
+            doc.select(&selector)
+                .filter_map(|node| {
+                    let id = node
+                        .value()
+                        .attr("data-id")
+                        .or_else(|| node.value().attr("data-episode-id"))?
+                        .to_string();
+                    let number = node
+                        .value()
+                        .attr("data-number")
+                        .or_else(|| node.value().attr("data-episode-number"))
+                        .and_then(|value| value.parse::<usize>().ok())
+                        .or_else(|| {
+                            node.value()
+                                .attr("title")
+                                .and_then(|title| title.trim().parse::<usize>().ok())
+                        })?;
+                    let title = node
+                        .value()
+                        .attr("title")
+                        .map(str::to_string)
+                        .filter(|title| !title.trim().is_empty());
+                    Some(EpisodeRow { id, number, title })
+                })
+                .collect::<Vec<_>>()
+        };
+        if episodes.is_empty() {
+            return Err(ProviderError::NotFound);
+        }
+        Ok(episodes)
+    }
+
+    async fn resolve_episode(
+        &self,
+        id: &str,
+        episode: usize,
+    ) -> Result<Vec<SourceMirror>, ProviderError> {
+        let episodes = self.episode_list(id).await?;
+        let row = episodes
+            .iter()
+            .find(|row| row.number == episode)
+            .ok_or(ProviderError::NotFound)?;
+        let html = self
+            .fragment(
+                &format!("{BASE}/api/theme/episode/servers?episodeId={}", row.id),
                 &format!("{BASE}/"),
             )
             .await?;
@@ -156,20 +207,15 @@ impl HiAnimeClient {
                 headers.push(("X-MovieBox-Subtitle".into(), subtitle_url));
             }
             let headers = normalize_headers(headers);
-            let mirror = SourceMirror {
+            mirrors.push(SourceMirror {
                 label: format!(
                     "HiAnime · {}",
-                    if kind.is_empty() {
-                        "sub"
-                    } else {
-                        kind.as_str()
-                    }
+                    if kind.is_empty() { "sub" } else { kind.as_str() }
                 ),
                 resolver_url: payload.src,
                 headers,
                 direct_file: false,
-            };
-            mirrors.push(mirror);
+            });
             if !mirrors.is_empty() {
                 break;
             }
