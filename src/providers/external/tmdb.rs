@@ -94,6 +94,13 @@ pub struct TmdbDetails {
     pub genres: Vec<TmdbGenre>,
     #[serde(default)]
     pub seasons: Vec<TmdbSeason>,
+    #[serde(default)]
+    pub external_ids: Option<TmdbExternalIds>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct TmdbExternalIds {
+    pub imdb_id: Option<String>,
 }
 #[derive(Debug, Clone, Deserialize)]
 pub struct TmdbSeason {
@@ -149,7 +156,10 @@ impl TmdbClient {
         };
         self.client
             .get(format!("{TMDB_API}/{kind}/{id}"))
-            .query(&[("api_key", self.api_key.as_str())])
+            .query(&[
+                ("api_key", self.api_key.as_str()),
+                ("append_to_response", "external_ids"),
+            ])
             .send()
             .await
             .map_err(|e| ProviderError::Network(e.to_string()))?
