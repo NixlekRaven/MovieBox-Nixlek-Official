@@ -110,9 +110,8 @@ impl VidCoreClient {
     fn extract_token(page: &str) -> Result<String, ProviderError> {
         for key in ["en", "token"] {
             for marker in [
-                format!("\\\\\\\"{key}\\\\\\\":\\\\\\\""),
-                format!("\\\\\"{key}\\\\\":\\\\\\""),
-                format!("\"{key}\":\""),
+                format!(r#"\"{key}\":\""#),
+                format!(r#""{key}":""#),
             ] {
                 if let Some(start) = page.find(&marker) {
                     let value = &page[start + marker.len()..];
