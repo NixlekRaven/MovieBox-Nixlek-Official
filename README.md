@@ -205,6 +205,7 @@ A focused set of tools for discovering, watching, and managing your media in one
 - PowerShell 5.1 or PowerShell 7.
 - Windows Terminal is recommended.
 - VLC Media Player is the supported external player prerequisite. Install [VLC for Windows](https://www.videolan.org/vlc/).
+- You can use MPV Player also. Install [MPV for Windows]([https://www.videolan.org/vlc/](https://mpv.io/installation/)).
 
 ### macOS
 - macOS 13 or later (recommended).
