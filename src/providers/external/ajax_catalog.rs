@@ -252,7 +252,7 @@ impl AjaxCatalogClient {
                 };
                 let episode_id = {
                     let episodes_doc = Html::parse_fragment(&episodes_html);
-                    let episode_selector = Selector::parse("div.flw-item[id^=\\"episode-\\"], .episode-item[data-id], [data-id][data-number]")
+                    let episode_selector = Selector::parse(r#"div.flw-item[id^="episode-"], .episode-item[data-id], [data-id][data-number]"#)
                         .expect("static selector");
                     let wanted_episode = episode.unwrap_or(1);
                     episodes_doc.select(&episode_selector).find_map(|node| {
@@ -333,7 +333,7 @@ impl AjaxCatalogClient {
                     .to_string();
                 let target_episode_id = {
                     let episode_doc = Html::parse_fragment(&episode_html);
-                    let episode_selector = Selector::parse("[data-id]").expect("static selector");
+                    let episode_selector = Selector::parse(r#"div.flw-item[id^="episode-"], .episode-item[data-id], [data-id][data-number]"#)
                     if media_type == MediaType::Series {
                         let wanted = episode.ok_or_else(|| {
                             ProviderError::Unavailable(
