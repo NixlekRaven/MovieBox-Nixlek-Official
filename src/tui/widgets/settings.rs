@@ -465,8 +465,6 @@ fn render_general_settings(frame: &mut Frame, area: Rect, state: &AppState, them
             state.basic_terminal,
         );
     }
-
-
 }
 
 fn render_content_modes_settings(frame: &mut Frame, area: Rect, state: &AppState, theme: &Theme) {
