@@ -44,8 +44,8 @@
 > - 2 Anime Providers.
 >
 > ### 🚧 *Upcoming Platforms:*
-> - Android Phone + Tablets
-> - iOS Phones + iTabs
+> - Android
+> - iOS
 > - Google TV
 
 ## Contents
