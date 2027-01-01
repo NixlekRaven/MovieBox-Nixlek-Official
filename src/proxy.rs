@@ -580,8 +580,6 @@ async fn handle_connection(
                 .map(|ct| ct.contains("dash+xml") || ct.contains("xml"))
                 .unwrap_or(false);
 
-        let within_manifest_limit = content_length.is_none_or(|len| len <= MAX_MANIFEST_BYTES);
-
         if is_dash_manifest && status.is_success() && within_manifest_limit {
             let manifest_bytes = upstream_res.bytes().await?;
             if manifest_bytes.len() > MAX_MANIFEST_BYTES {
