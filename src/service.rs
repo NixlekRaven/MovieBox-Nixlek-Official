@@ -45,18 +45,24 @@ impl MovieBoxService {
             .filter(|key| !key.trim().is_empty())
             .or_else(|| std::env::var("TMDB_API_KEY").ok().filter(|key| !key.trim().is_empty()));
         if let Some(api_key) = configured_tmdb_key.as_deref() {
-            let providers = [
-                (ProviderKind::Videasy, crate::providers::external::ExternalProvider::Videasy),
-                (ProviderKind::HdBox, crate::providers::external::ExternalProvider::HdBox),
-                (ProviderKind::FlixHqz, crate::providers::external::ExternalProvider::FlixHqz),
-                (ProviderKind::HdToday, crate::providers::external::ExternalProvider::HdToday),
-                (ProviderKind::SFlix, crate::providers::external::ExternalProvider::SFlix),
-                (ProviderKind::MultiEmbed, crate::providers::external::ExternalProvider::MultiEmbed),
-                (ProviderKind::VidCore, crate::providers::external::ExternalProvider::VidCore),
-            ];
-            for (kind, extractor) in providers {
-                if let Ok(provider) = crate::providers::external::movie_tv::MovieTvProvider::new(kind, extractor, api_key) {
-                    external_movie_tv.insert(kind, provider);
+            if let Ok(sources) = crate::providers::external::movie_tv::MovieTvExtractors::new(api_key) {
+                let sources = Arc::new(sources);
+                let providers = [
+                    (ProviderKind::Videasy, crate::providers::external::ExternalProvider::Videasy),
+                    (ProviderKind::HdBox, crate::providers::external::ExternalProvider::HdBox),
+                    (ProviderKind::FlixHqz, crate::providers::external::ExternalProvider::FlixHqz),
+                    (ProviderKind::HdToday, crate::providers::external::ExternalProvider::HdToday),
+                    (ProviderKind::SFlix, crate::providers::external::ExternalProvider::SFlix),
+                    (ProviderKind::MultiEmbed, crate::providers::external::ExternalProvider::MultiEmbed),
+                    (ProviderKind::VidCore, crate::providers::external::ExternalProvider::VidCore),
+                ];
+                for (kind, extractor) in providers {
+                    external_movie_tv.insert(
+                        kind,
+                        crate::providers::external::movie_tv::MovieTvProvider::with_sources(
+                            kind, extractor, sources.clone(),
+                        ),
+                    );
                 }
             }
         }
