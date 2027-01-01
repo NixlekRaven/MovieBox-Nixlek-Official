@@ -131,9 +131,8 @@ impl TmdbDetails {
 impl TmdbClient {
     pub fn new_proxy(base_url: impl Into<String>) -> Result<Self, ProviderError> {
         let base_url = base_url.into().trim().trim_end_matches('/').to_string();
-        let parsed = url::Url::parse(&base_url).map_err(|_| {
-            ProviderError::Unavailable("TMDB proxy URL is invalid".into())
-        })?;
+        let parsed = url::Url::parse(&base_url)
+            .map_err(|_| ProviderError::Unavailable("TMDB proxy URL is invalid".into()))?;
         if parsed.scheme() != "https"
             || parsed.host_str().is_none()
             || parsed.query().is_some()
