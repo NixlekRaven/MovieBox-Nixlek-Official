@@ -1258,7 +1258,12 @@ mod tests {
 
     #[test]
     fn test_rewrite_hls_manifest_routes_segments_keys_maps_and_nested_playlists() {
-        let manifest = "#EXTM3U\\n#EXT-X-KEY:METHOD=AES-128,URI=\\"https://keys.example.net/key.bin?token=k\\"\\n#EXT-X-MAP:URI=\\"init.mp4\\"\\nvariant/index.m3u8\\nsegment001.ts?sig=abc\\n";
+        let manifest = r#"#EXTM3U
+#EXT-X-KEY:METHOD=AES-128,URI="https://keys.example.net/key.bin?token=k"
+#EXT-X-MAP:URI="init.mp4"
+variant/index.m3u8
+segment001.ts?sig=abc
+"#;
         let (rewritten, hosts) = rewrite_hls_manifest(
             manifest,
             "https://media.example.com/master.m3u8?auth=top",
@@ -1274,7 +1279,9 @@ mod tests {
 
     #[test]
     fn test_rewrite_hls_manifest_leaves_unsafe_uri_unproxied() {
-        let manifest = "#EXTM3U\\n#EXT-X-KEY:METHOD=NONE,URI=\\"file:///etc/passwd\\"\\n";
+        let manifest = r#"#EXTM3U
+#EXT-X-KEY:METHOD=NONE,URI="file:///etc/passwd"
+"#;
         let (rewritten, hosts) = rewrite_hls_manifest(
             manifest,
             "https://media.example.com/master.m3u8",
