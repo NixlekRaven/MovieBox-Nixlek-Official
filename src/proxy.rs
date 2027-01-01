@@ -679,13 +679,23 @@ fn hls_proxy_url(raw: &str, base: &str, proxy_port: u16) -> Option<(String, Stri
     }
     let host = resolved.host_str()?;
     let authority = if host.contains(':') {
-        format!("[{host}]{}", resolved.port().map(|p| format!(":{p}")).unwrap_or_default())
+        format!(
+            "[{host}]{}",
+            resolved.port().map(|p| format!(":{p}")).unwrap_or_default()
+        )
     } else {
-        format!("{host}{}", resolved.port().map(|p| format!(":{p}")).unwrap_or_default())
+        format!(
+            "{host}{}",
+            resolved.port().map(|p| format!(":{p}")).unwrap_or_default()
+        )
     };
     let mut local = format!(
         "http://127.0.0.1:{proxy_port}/{scheme}/{authority}{}",
-        if resolved.path().is_empty() { "/" } else { resolved.path() }
+        if resolved.path().is_empty() {
+            "/"
+        } else {
+            resolved.path()
+        }
     );
     if let Some(query) = resolved.query() {
         local.push('?');
@@ -716,12 +726,16 @@ fn rewrite_hls_manifest(
                 let bytes = rewritten_line.as_bytes();
                 if start >= bytes.len() || (bytes[start] != b'"' && bytes[start] != b'\'') {
                     search_from = start.min(bytes.len());
-                    if search_from >= bytes.len() { break; }
+                    if search_from >= bytes.len() {
+                        break;
+                    }
                     continue;
                 }
                 let quote = bytes[start] as char;
                 let value_start = start + 1;
-                let Some(end_rel) = rewritten_line[value_start..].find(quote) else { break; };
+                let Some(end_rel) = rewritten_line[value_start..].find(quote) else {
+                    break;
+                };
                 let value_end = value_start + end_rel;
                 let raw_uri = rewritten_line[value_start..value_end].to_string();
                 if let Some((local, host)) = hls_proxy_url(&raw_uri, manifest_url, proxy_port) {
@@ -1271,8 +1285,13 @@ segment001.ts?sig=abc
         );
         assert!(rewritten.contains("http://127.0.0.1:8765/https/keys.example.net/key.bin?token=k"));
         assert!(rewritten.contains("http://127.0.0.1:8765/https/media.example.com/init.mp4"));
-        assert!(rewritten.contains("http://127.0.0.1:8765/https/media.example.com/variant/index.m3u8"));
-        assert!(rewritten.contains("http://127.0.0.1:8765/https/media.example.com/segment001.ts?sig=abc"));
+        assert!(
+            rewritten.contains("http://127.0.0.1:8765/https/media.example.com/variant/index.m3u8")
+        );
+        assert!(
+            rewritten
+                .contains("http://127.0.0.1:8765/https/media.example.com/segment001.ts?sig=abc")
+        );
         assert!(hosts.contains("keys.example.net"));
         assert!(hosts.contains("media.example.com"));
     }
@@ -1282,11 +1301,8 @@ segment001.ts?sig=abc
         let manifest = r#"#EXTM3U
 #EXT-X-KEY:METHOD=NONE,URI="file:///etc/passwd"
 "#;
-        let (rewritten, hosts) = rewrite_hls_manifest(
-            manifest,
-            "https://media.example.com/master.m3u8",
-            8765,
-        );
+        let (rewritten, hosts) =
+            rewrite_hls_manifest(manifest, "https://media.example.com/master.m3u8", 8765);
         assert!(rewritten.contains("file:///etc/passwd"));
         assert!(hosts.is_empty());
     }
