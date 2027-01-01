@@ -125,13 +125,22 @@ impl HdBoxClient {
                 if is_tv { season_num.to_string() } else { String::new() },
                 if is_tv { episode_num.to_string() } else { String::new() },
             );
-            let normalized = json!({
-                "url": fallback_url,
-                "label": "HdBox · Auto",
-                "type": "application/vnd.apple.mpegurl"
-            });
-            if let Ok(source) = source_from_json(&normalized, "HdBox", &inherited) {
-                sources.push(source);
+            // This endpoint is a source API, not a media URL. Resolve its JSON
+            // payload before exposing anything to playback or the downloader.
+            if let Ok(fallback_data) = self.get_json(
+                &fallback_url,
+                &format!("{PLAYER_BASE}/"),
+                PLAYER_BASE,
+            ).await {
+                let mut candidates = Vec::new();
+                collect_source_objects(&fallback_data, &mut candidates, 0);
+                for candidate in candidates {
+                    if let Ok(source) = source_from_json(&candidate, "HdBox", &inherited) {
+                        if !sources.iter().any(|existing: &ResolvedExternalSource| existing.url == source.url) {
+                            sources.push(source);
+                        }
+                    }
+                }
             }
         }
         if let Some(subtitles) = data.get("subtitles").and_then(Value::as_array) {
@@ -146,6 +155,25 @@ impl HdBoxClient {
         }
         if sources.is_empty() { return Err(ProviderError::NotFound); }
         Ok(sources)
+    }
+}
+
+fn collect_source_objects(value: &Value, output: &mut Vec<Value>, depth: usize) {
+    if depth > 8 { return; }
+    if let Some(object) = value.as_object() {
+        let has_url = ["url", "file", "src", "link", "stream", "hls", "mp4"]
+            .iter()
+            .any(|key| object.get(*key).and_then(Value::as_str).is_some());
+        if has_url { output.push(value.clone()); }
+        for child in object.values() {
+            if child.is_object() || child.is_array() {
+                collect_source_objects(child, output, depth + 1);
+            }
+        }
+    } else if let Some(array) = value.as_array() {
+        for child in array {
+            collect_source_objects(child, output, depth + 1);
+        }
     }
 }
 
