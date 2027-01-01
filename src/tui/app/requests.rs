@@ -1403,7 +1403,18 @@ impl App {
                 if context.provider == ProviderKind::FourKHdHub
                     || context.provider == ProviderKind::Dramachi
                     || context.provider.is_bdix()
-                    || matches!(context.provider, ProviderKind::Videasy | ProviderKind::HdBox | ProviderKind::FlixHqz | ProviderKind::HdToday | ProviderKind::SFlix | ProviderKind::MultiEmbed | ProviderKind::VidCore | ProviderKind::HiAnime | ProviderKind::Miruro)
+                    || matches!(
+                        context.provider,
+                        ProviderKind::Videasy
+                            | ProviderKind::HdBox
+                            | ProviderKind::FlixHqz
+                            | ProviderKind::HdToday
+                            | ProviderKind::SFlix
+                            | ProviderKind::MultiEmbed
+                            | ProviderKind::VidCore
+                            | ProviderKind::HiAnime
+                            | ProviderKind::Miruro
+                    )
                 {
                     let sender = self.action_sender.clone();
                     let fourk_client = self.service.fourk_client.clone();
@@ -1446,13 +1457,44 @@ impl App {
                                 )
                                 .await
                             }
-                            ProviderKind::BdixDhakaFlix => crate::providers::ReleaseProvider::episode_streams(&dhakaflix_client, &id, season, episode).await,
-                            ProviderKind::HiAnime => crate::providers::ReleaseProvider::episode_streams(&hianime_client, &id, season, episode).await,
-                            ProviderKind::Miruro => crate::providers::ReleaseProvider::episode_streams(&miruro_client, &id, season, episode).await,
-                            kind => match external_movie_tv.get(&kind) {
-                                Some(client) => crate::providers::ReleaseProvider::episode_streams(client, &id, season, episode).await,
-                                None => Err(crate::providers::models::ProviderError::Unavailable(format!("{} is not configured", kind.label()))),
+                            ProviderKind::BdixDhakaFlix => {
+                                crate::providers::ReleaseProvider::episode_streams(
+                                    &dhakaflix_client,
+                                    &id,
+                                    season,
+                                    episode,
+                                )
+                                .await
                             }
+                            ProviderKind::HiAnime => {
+                                crate::providers::ReleaseProvider::episode_streams(
+                                    &hianime_client,
+                                    &id,
+                                    season,
+                                    episode,
+                                )
+                                .await
+                            }
+                            ProviderKind::Miruro => {
+                                crate::providers::ReleaseProvider::episode_streams(
+                                    &miruro_client,
+                                    &id,
+                                    season,
+                                    episode,
+                                )
+                                .await
+                            }
+                            kind => match external_movie_tv.get(&kind) {
+                                Some(client) => {
+                                    crate::providers::ReleaseProvider::episode_streams(
+                                        client, &id, season, episode,
+                                    )
+                                    .await
+                                }
+                                None => Err(crate::providers::models::ProviderError::Unavailable(
+                                    format!("{} is not configured", kind.label()),
+                                )),
+                            },
                         };
                         match result {
                             Ok(releases) if !releases.is_empty() => {
