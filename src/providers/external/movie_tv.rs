@@ -30,9 +30,9 @@ pub struct MovieTvExtractors {
 }
 
 impl MovieTvExtractors {
-    pub fn new_proxy(proxy_base_url: impl Into<String>) -> Result<Self, ProviderError> {
+    pub fn new(tmdb_api_key: impl Into<String>) -> Result<Self, ProviderError> {
         Ok(Self {
-            tmdb: TmdbClient::new_proxy(proxy_base_url)?,
+            tmdb: TmdbClient::new(tmdb_api_key)?,
             hdbox: HdBoxClient::new(),
             flixhqz: FlixHqzClient::new(),
             vidcore: VidCoreClient::new(),
