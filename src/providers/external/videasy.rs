@@ -122,8 +122,9 @@ impl VideasyClient {
     ) -> Result<String, ProviderError> {
         // The source API expects the title to be URL-encoded twice. reqwest's
         // query builder performs the second pass on this already-encoded value.
-        let encoded_title =
-            url::form_urlencoded::byte_serialize(title.as_bytes()).collect::<String>();
+        let encoded_title = url::form_urlencoded::byte_serialize(title.as_bytes())
+            .collect::<String>()
+            .replace('+', "%20");
         let mut params = vec![
             ("title", encoded_title),
             ("mediaType", kind.to_string()),
@@ -349,8 +350,9 @@ mod tests {
 
     #[test]
     fn title_is_pre_encoded_before_reqwest_query_encoding() {
-        let encoded =
-            url::form_urlencoded::byte_serialize("Game of Thrones".as_bytes()).collect::<String>();
+        let encoded = url::form_urlencoded::byte_serialize("Game of Thrones".as_bytes())
+            .collect::<String>()
+            .replace('+', "%20");
         assert_eq!(encoded, "Game%20of%20Thrones");
     }
 }
