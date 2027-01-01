@@ -247,7 +247,7 @@ impl App {
         {
             state.active_provider = crate::providers::models::ProviderKind::MovieBox;
         }
-        state.active_theme_kind = config.active_theme;
+        state.active_theme_kind = config.active_theme.clone();
         state.animations_enabled = config.animations_enabled;
         state.default_player = config.default_player.clone();
         state.vlc_path = config.vlc_path.clone();
