@@ -37,13 +37,16 @@
 
 > [!IMPORTANT]
 > ## Notice Board:
-> 🚧 4k Streaming ALT is coming soon.
+> 🚧 Under continuous deployments for streaming providers.
 >
-> ♻️ Status: Investigate the shared 4K mirror-resolution path for other websites.
->
-> ### *Expected upcoming Websites we are trying to input:*
+> ### ♻️ *Expected upcoming Websites we are trying to input:*
 > - 7 Movie/TV Providers.
 > - 2 Anime Providers.
+>
+> ### 🚧 *Upcoming Platforms:*
+> - Android Phone + Tablets
+> - iOS Phones + iTabs
+> - Google TV
 
 ## Contents
 
