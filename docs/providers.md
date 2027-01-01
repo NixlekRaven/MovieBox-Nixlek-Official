@@ -7,6 +7,7 @@ MovieBox-TUI searches and streams media across multiple independent providers.
 | Provider | Description |
 | :--- | :--- |
 | **MovieBox** | Primary streaming catalog with multi-language audio, seasons, and subtitles. |
+| **4KHDHub** | High-bitrate 4K UHD and 1080p releases with fast CDN mirrors. |
 | **Dramachi** | Asian dramas and series catalog. |
 | **Videasy** | Movie and TV source resolver with multiple embedded source backends. |
 | **HdBox** | Movie and TV catalogue backed by the MovieBox / WeFeed playback service. |
