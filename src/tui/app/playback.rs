@@ -14,8 +14,7 @@ fn should_start_eager_sidecar(
     is_dash
         || (matches!(
             kind,
-            crate::tui::state::PlayerKind::Vlc
-                | crate::tui::state::PlayerKind::AndroidIntent
+            crate::tui::state::PlayerKind::Vlc | crate::tui::state::PlayerKind::AndroidIntent
         ) && headers.iter().any(|(name, _)| {
             !name.eq_ignore_ascii_case("referer") && !name.eq_ignore_ascii_case("user-agent")
         }))
@@ -1264,14 +1263,26 @@ mod tests {
             ("User-Agent".to_string(), "MovieBox-Test".to_string()),
         ];
 
-        assert!(super::should_start_eager_sidecar(PlayerKind::Vlc, false, &cookie));
-        assert!(super::should_start_eager_sidecar(PlayerKind::Vlc, false, &origin));
+        assert!(super::should_start_eager_sidecar(
+            PlayerKind::Vlc,
+            false,
+            &cookie
+        ));
+        assert!(super::should_start_eager_sidecar(
+            PlayerKind::Vlc,
+            false,
+            &origin
+        ));
         assert!(!super::should_start_eager_sidecar(
             PlayerKind::Vlc,
             false,
             &referer_and_agent
         ));
-        assert!(super::should_start_eager_sidecar(PlayerKind::Vlc, true, &[]));
+        assert!(super::should_start_eager_sidecar(
+            PlayerKind::Vlc,
+            true,
+            &[]
+        ));
         assert!(super::should_start_eager_sidecar(
             PlayerKind::AndroidIntent,
             false,
