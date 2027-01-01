@@ -194,7 +194,11 @@ impl AjaxCatalogClient {
             let is_sflix = self.label == "SFlix";
             let (_episode_html, server_ids) = if is_sflix && media_type == MediaType::Movie {
                 let html = match self
-                    .get_text(&format!("{base}/ajax/movie/episodes/{media_id}"), &watch_url, true)
+                    .get_text(
+                        &format!("{base}/ajax/movie/episodes/{media_id}"),
+                        &watch_url,
+                        true,
+                    )
                     .await
                 {
                     Ok(value) => value,
@@ -213,7 +217,11 @@ impl AjaxCatalogClient {
                 (html, ids)
             } else if is_sflix {
                 let seasons_html = match self
-                    .get_text(&format!("{base}/ajax/v2/tv/seasons/{media_id}"), &watch_url, true)
+                    .get_text(
+                        &format!("{base}/ajax/v2/tv/seasons/{media_id}"),
+                        &watch_url,
+                        true,
+                    )
                     .await
                 {
                     Ok(value) => value,
@@ -241,9 +249,9 @@ impl AjaxCatalogClient {
                     .or_else(|| {
                         (wanted_season == 1)
                             .then(|| {
-                                seasons_doc
-                                    .select(&season_selector)
-                                    .find_map(|node| node.value().attr("data-id").map(str::to_string))
+                                seasons_doc.select(&season_selector).find_map(|node| {
+                                    node.value().attr("data-id").map(str::to_string)
+                                })
                             })
                             .flatten()
                     });
@@ -269,9 +277,7 @@ impl AjaxCatalogClient {
                 let episode_selector = Selector::parse("div.flw-item[id^=\"episode-\"], .episode-item[data-id], [data-id][data-number]")
                     .expect("static selector");
                 let wanted_episode = episode.unwrap_or(1);
-                let episode_id = episodes_doc
-                    .select(&episode_selector)
-                    .find_map(|node| {
+                let episode_id = episodes_doc.select(&episode_selector).find_map(|node| {
                         let number = node
                             .value()
                             .attr("data-number")
@@ -320,7 +326,8 @@ impl AjaxCatalogClient {
                     }
                 };
                 let servers_doc = Html::parse_fragment(&servers_html);
-                let server_selector = Selector::parse(".link-item[data-id]").expect("static selector");
+                let server_selector =
+                    Selector::parse(".link-item[data-id]").expect("static selector");
                 let ids = servers_doc
                     .select(&server_selector)
                     .filter_map(|node| node.value().attr("data-id").map(str::to_string))
@@ -351,14 +358,16 @@ impl AjaxCatalogClient {
                             "episode number is required for series playback".into(),
                         )
                     })?;
-                    let number_selector = Selector::parse("[data-number]").expect("static selector");
+                    let number_selector =
+                        Selector::parse("[data-number]").expect("static selector");
                     episode_doc.select(&number_selector).find_map(|node| {
                         let number = node.value().attr("data-number")?.parse::<usize>().ok()?;
                         let listed_season = node
                             .value()
                             .attr("data-season")
                             .and_then(|value| value.parse::<usize>().ok());
-                        let season_matches = listed_season.is_none_or(|listed| listed == season.unwrap_or(1));
+                        let season_matches =
+                            listed_season.is_none_or(|listed| listed == season.unwrap_or(1));
                         if number == wanted && season_matches {
                             node.value().attr("data-id").map(str::to_string)
                         } else {
@@ -386,7 +395,10 @@ impl AjaxCatalogClient {
                         continue;
                     }
                 };
-                let server_html = servers.get("html").and_then(Value::as_str).unwrap_or_default();
+                let server_html = servers
+                    .get("html")
+                    .and_then(Value::as_str)
+                    .unwrap_or_default();
                 let server_doc = Html::parse_fragment(server_html);
                 let selector = Selector::parse("[data-id]").expect("static selector");
                 let ids = server_doc
@@ -413,7 +425,10 @@ impl AjaxCatalogClient {
                     }
                 } else {
                     match self
-                        .get_json(&format!("{base}/ajax/episode/sources/{server_id}"), &watch_url)
+                        .get_json(
+                            &format!("{base}/ajax/episode/sources/{server_id}"),
+                            &watch_url,
+                        )
                         .await
                     {
                         Ok(value) => value,
