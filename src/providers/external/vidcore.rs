@@ -1,5 +1,5 @@
 //! VidCore staged token, server, and stream resolver.
-use super::{source_from_json, ResolvedExternalSource};
+use super::{ResolvedExternalSource, source_from_json};
 use crate::providers::models::{MediaType, ProviderError};
 use reqwest::{Client, Url};
 use serde_json::Value;
@@ -109,10 +109,7 @@ impl VidCoreClient {
 
     fn extract_token(page: &str) -> Result<String, ProviderError> {
         for key in ["en", "token"] {
-            for marker in [
-                format!(r#"\"{key}\":\""#),
-                format!(r#""{key}":""#),
-            ] {
+            for marker in [format!(r#"\"{key}\":\""#), format!(r#""{key}":""#)] {
                 if let Some(start) = page.find(&marker) {
                     let value = &page[start + marker.len()..];
                     if let Some(end) = value.find(['\\', '"']) {
