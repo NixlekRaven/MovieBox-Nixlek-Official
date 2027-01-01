@@ -218,24 +218,42 @@ pub async fn resolve() -> Result<DownloadTools, String> {
         .build()
         .map_err(|e| format!("Could not initialize tool downloader: {e}"))?;
 
-    let yt_dlp = if let Some(path) = system_ytdlp {
-        path
-    } else {
-        if !is_executable(&yt_path, "--version").await {
-            log::info!("Installing yt-dlp {YTDLP_VERSION} for DASH downloads.");
-            download_verified(&client, yt_url, yt_hash, &yt_path, false).await?;
+    let yt_dlp = match system_ytdlp {
+        Some(path) if is_executable(Path::new(&path), "--version").await => path,
+        Some(path) => {
+            log::warn!("yt-dlp found on PATH could not be executed ({path}); installing the pinned copy.");
+            if !is_executable(&yt_path, "--version").await {
+                log::info!("Installing yt-dlp {YTDLP_VERSION} for DASH downloads.");
+                download_verified(&client, yt_url, yt_hash, &yt_path, false).await?;
+            }
+            yt_path.to_string_lossy().into_owned()
         }
-        yt_path.to_string_lossy().into_owned()
+        None => {
+            if !is_executable(&yt_path, "--version").await {
+                log::info!("Installing yt-dlp {YTDLP_VERSION} for DASH downloads.");
+                download_verified(&client, yt_url, yt_hash, &yt_path, false).await?;
+            }
+            yt_path.to_string_lossy().into_owned()
+        }
     };
 
-    let ffmpeg = if let Some(path) = system_ffmpeg {
-        path
-    } else {
-        if !is_executable(&ff_path, "-version").await {
-            log::info!("Installing FFmpeg {FFMPEG_VERSION} for DASH downloads.");
-            download_verified(&client, ff_url, ff_hash, &ff_path, ff_gzip).await?;
+    let ffmpeg = match system_ffmpeg {
+        Some(path) if is_executable(Path::new(&path), "-version").await => path,
+        Some(path) => {
+            log::warn!("FFmpeg found on PATH could not be executed ({path}); installing the pinned copy.");
+            if !is_executable(&ff_path, "-version").await {
+                log::info!("Installing FFmpeg {FFMPEG_VERSION} for DASH downloads.");
+                download_verified(&client, ff_url, ff_hash, &ff_path, ff_gzip).await?;
+            }
+            ff_path.to_string_lossy().into_owned()
         }
-        ff_path.to_string_lossy().into_owned()
+        None => {
+            if !is_executable(&ff_path, "-version").await {
+                log::info!("Installing FFmpeg {FFMPEG_VERSION} for DASH downloads.");
+                download_verified(&client, ff_url, ff_hash, &ff_path, ff_gzip).await?;
+            }
+            ff_path.to_string_lossy().into_owned()
+        }
     };
 
     if !is_executable(Path::new(&yt_dlp), "--version").await {
