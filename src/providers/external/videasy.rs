@@ -371,17 +371,25 @@ mod tests {
 
     #[test]
     fn current_server_list_is_unique_and_complete() {
-        let unique = PROVIDERS
+        let unique = CURRENT_PROVIDERS
             .iter()
             .map(|(server, _)| *server)
             .collect::<HashSet<_>>();
-        assert_eq!(unique.len(), PROVIDERS.len());
-        for expected in ["cdn", "tejo", "neon2"] {
+        assert_eq!(unique.len(), CURRENT_PROVIDERS.len());
+        for expected in ["miami", "boise", "austin", "delhi", "cancun"] {
             assert!(
                 unique.contains(expected),
                 "missing Videasy server: {expected}"
             );
         }
+    }
+
+    #[test]
+    fn current_api_is_tried_before_legacy_speedracelight() {
+        assert_eq!(API_CONFIGS[0].0, "https://api.wecollege.net");
+        assert_eq!(API_CONFIGS[0].1, "sources");
+        assert_eq!(API_CONFIGS[1].0, "https://api.speedracelight.com");
+        assert_eq!(API_CONFIGS[1].1, "sources-with-title");
     }
 
     #[test]
