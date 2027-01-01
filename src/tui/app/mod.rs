@@ -279,7 +279,8 @@ impl App {
             }
         };
 
-        let service = std::sync::Arc::new(crate::service::MovieBoxService::new_with_config(&config));
+        let service =
+            std::sync::Arc::new(crate::service::MovieBoxService::new_with_config(&config));
         if service.fourk_client.is_none() {
             log::warn!("4KHDHub client unavailable; provider will be disabled");
         }
