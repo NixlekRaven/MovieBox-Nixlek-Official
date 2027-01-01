@@ -309,8 +309,12 @@ fn find_matching_detail_slug(
     ranked.first().map(|(_, slug)| slug.clone())
 }
 
+#[cfg(test)]
+mod tests {
+    use super::*;
+
     #[test]
-    fn hdbox_search_never_selects_an_unrelated_fallback_result() {
+    fn search_never_selects_an_unrelated_fallback_result() {
         let html = r#"
             <a href="/web/detail/unrelated-title-123" title="Unrelated Title">Unrelated</a>
             <a href="/web/moviedetail/spider-man-brand-new-day-456" title="Spider-Man: Brand New Day">Spider-Man</a>
@@ -323,13 +327,14 @@ fn find_matching_detail_slug(
     }
 
     #[test]
-    fn hdbox_search_returns_none_when_only_unrelated_titles_exist() {
+    fn search_returns_none_when_only_unrelated_titles_exist() {
         let html = r#"<a href="/web/moviedetail/unrelated-title-123" title="Unrelated Title">Unrelated</a>"#;
         assert_eq!(
             find_matching_detail_slug(html, "Spider-Man: Brand New Day", MediaType::Movie),
             None
         );
     }
+}
 
 fn normalize_slug(value: &str) -> String {
     value
