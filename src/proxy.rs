@@ -295,7 +295,10 @@ pub(crate) fn extract_host_authority(url: &str) -> Option<String> {
 }
 
 pub(crate) fn should_forward_header(forward_all: bool, name: &str) -> bool {
-    forward_all || name.eq_ignore_ascii_case("user-agent") || name.eq_ignore_ascii_case("referer")
+    forward_all
+        || name.eq_ignore_ascii_case("user-agent")
+        || name.eq_ignore_ascii_case("referer")
+        || name.eq_ignore_ascii_case("origin")
 }
 
 async fn handle_connection(
@@ -1305,6 +1308,16 @@ segment001.ts?sig=abc
             rewrite_hls_manifest(manifest, "https://media.example.com/master.m3u8", 8765);
         assert!(rewritten.contains("file:///etc/passwd"));
         assert!(hosts.is_empty());
+    }
+
+    #[test]
+    fn test_forward_header_policy_preserves_origin_without_forwarding_cookies_to_cdn() {
+        assert!(should_forward_header(false, "User-Agent"));
+        assert!(should_forward_header(false, "Referer"));
+        assert!(should_forward_header(false, "Origin"));
+        assert!(!should_forward_header(false, "Cookie"));
+        assert!(!should_forward_header(false, "Authorization"));
+        assert!(should_forward_header(true, "Cookie"));
     }
 
     #[test]
