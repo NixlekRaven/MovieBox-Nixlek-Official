@@ -226,8 +226,7 @@ impl AjaxCatalogClient {
                     .and_then(Value::as_str)
                     .unwrap_or_default();
                 let server_doc = Html::parse_fragment(server_html);
-                let episode_selector =
-                    Selector::parse("[data-id]").expect("static selector");
+                let episode_selector = Selector::parse("[data-id]").expect("static selector");
                 server_doc
                     .select(&episode_selector)
                     .filter_map(|node| node.value().attr("data-id").map(str::to_string))
