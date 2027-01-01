@@ -145,28 +145,31 @@ impl MultiEmbedClient {
         };
         let embed_url = format!("{EMBED}{embed_path}");
         let html = self.text(&embed_url, &format!("{EMBED}/")).await?;
-        let doc = Html::parse_document(&html);
-        let selector = Selector::parse("[onclick],iframe[data-src]").expect("static selector");
-        let mut xps_url = None;
-        for node in doc.select(&selector) {
-            if let Some(value) = node.value().attr("onclick") {
-                if let Some(start) = value.find("https://streamsrcs.2embed.cc/xps") {
-                    let tail = &value[start..];
-                    let end = tail
-                        .find(|ch: char| ch == '\'' || ch == '"' || ch == ')')
-                        .unwrap_or(tail.len());
-                    xps_url = Some(tail[..end].to_string());
-                    break;
+        let xps_url = {
+            let doc = Html::parse_document(&html);
+            let selector = Selector::parse("[onclick],iframe[data-src]").expect("static selector");
+            let mut found = None;
+            for node in doc.select(&selector) {
+                if let Some(value) = node.value().attr("onclick") {
+                    if let Some(start) = value.find("https://streamsrcs.2embed.cc/xps") {
+                        let tail = &value[start..];
+                        let end = tail
+                            .find(|ch: char| ch == '\'' || ch == '"' || ch == ')')
+                            .unwrap_or(tail.len());
+                        found = Some(tail[..end].to_string());
+                        break;
+                    }
+                }
+                if let Some(value) = node.value().attr("data-src") {
+                    if value.contains("streamsrcs.2embed.cc/xps") {
+                        found = Some(value.to_string());
+                        break;
+                    }
                 }
             }
-            if let Some(value) = node.value().attr("data-src") {
-                if value.contains("streamsrcs.2embed.cc/xps") {
-                    xps_url = Some(value.to_string());
-                    break;
-                }
-            }
+            found
         }
-        let xps_url = xps_url.ok_or(ProviderError::NotFound)?;
+        .ok_or(ProviderError::NotFound)?;
         let player_url = resolve_player_url(&xps_url, media_type, season, episode, tmdb_id)?;
         let player_html = self.text(&player_url, &xps_url).await?;
         let player_base =
