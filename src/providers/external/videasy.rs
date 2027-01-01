@@ -263,6 +263,7 @@ impl VideasyClient {
                 ("Referer".into(), format!("{PLAYER}/")),
                 ("Origin".into(), PLAYER.into()),
             ];
+            let server_source_start = sources.len();
             if let Some(entries) = payload.get("sources").and_then(Value::as_array) {
                 for entry in entries {
                     let Some(url) = entry
@@ -314,10 +315,8 @@ impl VideasyClient {
                                 .or_else(|| entry.get("lang"))
                                 .and_then(Value::as_str)
                                 .unwrap_or("Unknown");
-                            for source in &mut sources {
-                                if source.label.starts_with("Videasy ")
-                                    && !source.subtitles.iter().any(|(_, existing)| existing == url)
-                                {
+                            for source in &mut sources[server_source_start..] {
+                                if !source.subtitles.iter().any(|(_, existing)| existing == url) {
                                     source.subtitles.push((lang.to_string(), url.to_string()));
                                 }
                             }
