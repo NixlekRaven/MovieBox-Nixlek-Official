@@ -140,20 +140,22 @@ impl AjaxCatalogClient {
                     continue;
                 }
             };
-            let watch_doc = Html::parse_document(&watch_html);
-            let data_selector = Selector::parse("[data-id]").expect("static selector");
-            let media_id = watch_doc
-                .select(&data_selector)
-                .filter_map(|node| node.value().attr("data-id"))
-                .find(|value| value.chars().all(|c| c.is_ascii_digit()) && !value.is_empty())
-                .map(str::to_string)
-                .or_else(|| {
-                    watch_path
-                        .rsplit('-')
-                        .next()
-                        .filter(|v| v.chars().all(|c| c.is_ascii_digit()))
-                        .map(str::to_string)
-                });
+            let media_id = {
+                let watch_doc = Html::parse_document(&watch_html);
+                let data_selector = Selector::parse("[data-id]").expect("static selector");
+                watch_doc
+                    .select(&data_selector)
+                    .filter_map(|node| node.value().attr("data-id"))
+                    .find(|value| value.chars().all(|c| c.is_ascii_digit()) && !value.is_empty())
+                    .map(str::to_string)
+            }
+            .or_else(|| {
+                watch_path
+                    .rsplit('-')
+                    .next()
+                    .filter(|v| v.chars().all(|c| c.is_ascii_digit()))
+                    .map(str::to_string)
+            });
             let Some(media_id) = media_id else { continue };
 
             let episode_data = match self
