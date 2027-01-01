@@ -113,7 +113,7 @@ impl HiAnimeClient {
             servers
         };
         let mut mirrors = Vec::new();
-        for (_kind, hash) in servers {
+        for (kind, hash) in servers {
             let Ok(embed_bytes) = STANDARD.decode(&hash) else {
                 continue;
             };
@@ -163,7 +163,7 @@ impl HiAnimeClient {
             let mirror = SourceMirror {
                 label: format!(
                     "HiAnime · {}",
-                    server.value().attr("data-type").unwrap_or("sub")
+                    if kind.is_empty() { "sub" } else { kind.as_str() }
                 ),
                 resolver_url: payload.src,
                 headers,
