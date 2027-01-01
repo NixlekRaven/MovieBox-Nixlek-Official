@@ -249,7 +249,7 @@ impl App {
         }
         state.active_theme_kind = config.active_theme;
         state.animations_enabled = config.animations_enabled;
-        state.default_player = config.default_player;
+        state.default_player = config.default_player.clone();
         state.vlc_path = config.vlc_path.clone();
         state.mpv_path = config.mpv_path.clone();
         state.iina_path = config.iina_path.clone();
