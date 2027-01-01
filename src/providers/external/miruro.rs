@@ -372,7 +372,7 @@ impl MiruroClient {
                         if !self.probe_stream(url, &headers, direct_file).await {
                             continue;
                         }
-                        let headers = normalize_headers(headers);
+                        let headers = normalize_headers(headers.clone());
                         mirrors.push(SourceMirror {
                             label: format!(
                                 "Miruro · {} · {} · {}",
