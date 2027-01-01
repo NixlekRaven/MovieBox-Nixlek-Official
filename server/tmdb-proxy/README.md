@@ -20,8 +20,20 @@ custom domain, KV, or database is required.
    `wrangler secret put TMDB_API_KEY`.
 5. Deploy: `wrangler deploy`.
 6. Copy the generated `https://moviebox-nixlek-tmdb.<your-subdomain>.workers.dev`
-   URL. The terminal app will use this endpoint after its URL is configured in
-   the application build.
+   URL. Until that URL is built into the next MovieBox binary, set it as
+   `MOVIEBOX_TMDB_PROXY_URL` when launching the terminal.
+
+   PowerShell:
+   ```powershell
+   $env:MOVIEBOX_TMDB_PROXY_URL = "https://moviebox-nixlek-tmdb.<your-subdomain>.workers.dev"
+   .\\moviebox-nixlek.exe
+   ```
+
+   Command Prompt:
+   ```bat
+   set MOVIEBOX_TMDB_PROXY_URL=https://moviebox-nixlek-tmdb.<your-subdomain>.workers.dev
+   moviebox-nixlek.exe
+   ```
 
 Do not put the key in this repository, a config file, a command-line argument,
 a GitHub issue, or the terminal application's settings. If the key was ever
