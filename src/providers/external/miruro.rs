@@ -692,14 +692,33 @@ fn source_mirrors_from_data(
             ("Origin".to_string(), BASE.to_string()),
         ];
         let candidates = root
-            .get("sources")
-            .or_else(|| root.get("streams"))
+            .get("streams")
+            .or_else(|| root.get("sources"))
             .and_then(Value::as_array);
+        let subtitle = choose_subtitle(root.get("subtitles").and_then(Value::as_array));
         return candidates
             .into_iter()
             .flatten()
-            .filter_map(|source| source_from_json(source, "Miruro", &inherited).ok())
-            .map(ResolvedExternalSource::into_mirror)
+            .filter_map(|source| {
+                let mut normalized = source_from_json(source, "Miruro", &inherited).ok()?;
+                if normalized.subtitles.is_empty() {
+                    if let Some(subtitle) = &subtitle {
+                        normalized
+                            .subtitles
+                            .push(("Miruro subtitle".to_string(), subtitle.clone()));
+                    }
+                }
+                let is_mp4 = source
+                    .get("type")
+                    .and_then(Value::as_str)
+                    .is_some_and(|kind| kind.eq_ignore_ascii_case("mp4"));
+                let mut mirror = normalized.into_mirror();
+                if is_mp4 {
+                    mirror.direct_file = true;
+                }
+                mirror.label = format!("Miruro · {provider_name} · {}", mirror.label);
+                Some(mirror)
+            })
             .collect();
     };
 
@@ -956,6 +975,30 @@ mod tests {
         assert!(mirrors[0].headers.iter().any(|(name, value)| {
             name == "X-MovieBox-Subtitle" && value == "https://subs.example/episode.vtt"
         }));
+    }
+
+
+    #[test]
+    fn maps_current_miruro_pipe_streams_and_top_level_subtitles() {
+        let sources = json!({
+            "streams": [{
+                "url": "https://cdn.example/master.m3u8",
+                "type": "hls",
+                "quality": "1080p"
+            }],
+            "subtitles": [{
+                "file": "https://subs.example/episode.vtt",
+                "label": "English",
+                "kind": "captions"
+            }]
+        });
+        let mirrors = source_mirrors_from_data(&sources, "arc", "sub");
+        assert_eq!(mirrors.len(), 1);
+        assert!(mirrors[0].label.contains("arc"));
+        assert!(mirrors[0].headers.iter().any(|(name, value)| {
+            name == "X-MovieBox-Subtitle" && value == "https://subs.example/episode.vtt"
+        }));
+        assert!(!mirrors[0].direct_file);
     }
 
     #[test]
