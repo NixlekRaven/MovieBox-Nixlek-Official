@@ -8,7 +8,7 @@ use serde_json::Value;
 use std::{collections::HashMap, sync::Arc, time::Duration};
 
 const API: &str = "https://api.2embed.cc";
-const EMBED: &str = "https://www.2embed.cc";
+const EMBED: &str = "https://2embed.skin";
 const STREAMSRC: &str = "https://streamsrcs.2embed.cc/";
 const PLAYER: &str = "https://play.xpass.top/";
 const UA: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
