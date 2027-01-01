@@ -5,7 +5,11 @@ use reqwest::Client;
 use serde_json::Value;
 use std::time::Duration;
 
-const BASES: [&str; 3] = ["https://flixhqz.com", "https://flixhqz.net", "https://flixhqz.to"];
+const BASES: [&str; 3] = [
+    "https://flixhqz.com",
+    "https://flixhqz.net",
+    "https://flixhqz.to",
+];
 const USER_AGENT: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 
 #[derive(Debug, Clone)]
