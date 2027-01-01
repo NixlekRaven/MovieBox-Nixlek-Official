@@ -1,4 +1,4 @@
-//! Videasy source resolver using the current wecollege source API.
+//! Videasy source resolver using the current speedracelight source API.
 //! Videasy rotates its source servers and encryption format; decryption is
 //! delegated to the maintained EncDec endpoint rather than guessing a local
 //! cipher implementation.
@@ -99,9 +99,7 @@ impl VideasyClient {
                         }
                         Err(error) => last_error = Some(ProviderError::Parsing(error.to_string())),
                     },
-                    Err(error) => {
-                        last_error = Some(ProviderError::Unavailable(error.to_string()))
-                    }
+                    Err(error) => last_error = Some(ProviderError::Unavailable(error.to_string())),
                 },
                 Err(error) => last_error = Some(ProviderError::Network(error.to_string())),
             }
@@ -333,9 +331,9 @@ mod tests {
             .map(|(server, _)| *server)
             .collect::<HashSet<_>>();
         assert_eq!(unique.len(), PROVIDERS.len());
-        assert!(unique.contains("miami"));
-        assert!(unique.contains("delhi"));
-        assert!(unique.contains("cancun"));
+        for expected in ["cdn", "m4uhd", "vsrc", "hdmovie", "meine", "lamovie", "superflix"] {
+            assert!(unique.contains(expected), "missing Videasy server: {expected}");
+        }
     }
 
     #[test]
