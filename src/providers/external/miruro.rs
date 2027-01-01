@@ -991,9 +991,12 @@ mod tests {
                 .iter()
                 .any(|(name, value)| name == "Referer" && value == "https://embed.example/")
         );
-        assert!(mirrors[0].headers.iter().any(|(name, value)| {
-            name == "Origin" && value == "https://stream.example"
-        }));
+        assert!(
+            mirrors[0]
+                .headers
+                .iter()
+                .any(|(name, value)| { name == "Origin" && value == "https://stream.example" })
+        );
         assert!(mirrors[0].headers.iter().any(|(name, value)| {
             name == "X-MovieBox-Subtitle" && value == "https://subs.example/episode.vtt"
         }));
