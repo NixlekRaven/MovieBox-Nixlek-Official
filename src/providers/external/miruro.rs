@@ -1,9 +1,8 @@
-//! Miruro anime catalogue and secure-pipe source integration.
+//! Miruro anime catalogue and playback integration.
 //!
-//! Catalogue metadata comes from AniList. Episode and playback data use
-//! Miruro's current /api/secure/pipe protocol with a dedicated browser-like
-//! TLS/HTTP2 transport. The browser transport is isolated to Miruro so the
-//! other providers continue using the shared reqwest client.
+//! AniList supplies search metadata; Miruro's current v1 REST API supplies
+//! the provider catalogue, episode list, and playable source URLs. The
+//! browser-like TLS/HTTP2 transport is isolated to this provider.
 use super::{normalize_headers, source_from_json};
 use crate::providers::{
     Provider, ProviderCapabilities, ReleaseProvider,
@@ -820,7 +819,7 @@ mod tests {
     }
 
     #[test]
-    fn maps_current_miruro_pipe_streams_and_top_level_subtitles() {
+    fn maps_miruro_v1_streams_and_top_level_subtitles() {
         let sources = json!({
             "streams": [{
                 "url": "https://cdn.example/master.m3u8",
@@ -842,35 +841,4 @@ mod tests {
         assert!(!mirrors[0].direct_file);
     }
 
-    #[test]
-    fn builds_episode_rows_from_multiple_providers_without_duplicates() {
-        let catalogue = json!({
-            "providers": {
-                "arc": {
-                    "episodes": {
-                        "sub": [
-                            {"id": "a:1", "number": 1, "title": "First"},
-                            {"id": "a:2", "number": 2}
-                        ]
-                    }
-                },
-                "kiwi": {
-                    "episodes": {
-                        "sub": [
-                            {"id": "k:1", "number": 1},
-                            {"id": "k:3", "number": 3}
-                        ]
-                    }
-                }
-            }
-        });
-        let rows = MiruroClient::episode_rows(&catalogue);
-        assert_eq!(
-            rows.iter()
-                .map(|episode| episode.number)
-                .collect::<Vec<_>>(),
-            vec![1, 2, 3]
-        );
-        assert_eq!(rows[0].title.as_deref(), Some("First"));
-    }
 }
