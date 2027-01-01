@@ -2,8 +2,8 @@
 //! Videasy rotates its source servers and encryption format; decryption is
 //! delegated to the maintained EncDec endpoint rather than guessing a local
 //! cipher implementation.
-use super::{ResolvedExternalSource, validate_media_url};
 use super::tmdb::TmdbClient;
+use super::{ResolvedExternalSource, validate_media_url};
 use crate::providers::models::{MediaType, ProviderError};
 use futures::future::join_all;
 use reqwest::Client;
@@ -66,7 +66,10 @@ impl VideasyClient {
     fn headers() -> reqwest::header::HeaderMap {
         let mut headers = reqwest::header::HeaderMap::new();
         headers.insert(reqwest::header::USER_AGENT, UA.parse().unwrap());
-        headers.insert(reqwest::header::REFERER, format!("{PLAYER}/").parse().unwrap());
+        headers.insert(
+            reqwest::header::REFERER,
+            format!("{PLAYER}/").parse().unwrap(),
+        );
         headers.insert(reqwest::header::ORIGIN, PLAYER.parse().unwrap());
         headers.insert(reqwest::header::ACCEPT, "*/*".parse().unwrap());
         headers
@@ -97,10 +100,7 @@ impl VideasyClient {
                             if let Some(seed) = payload.get("seed").and_then(Value::as_str) {
                                 self.seed_cache.lock().await.insert(
                                     tmdb_id,
-                                    (
-                                        seed.to_string(),
-                                        Instant::now() + Duration::from_secs(25),
-                                    ),
+                                    (seed.to_string(), Instant::now() + Duration::from_secs(25)),
                                 );
                                 return Ok(seed.to_string());
                             }
@@ -108,9 +108,7 @@ impl VideasyClient {
                                 "Videasy seed endpoint returned no seed".into(),
                             ));
                         }
-                        Err(error) => {
-                            last_error = Some(ProviderError::Parsing(error.to_string()))
-                        }
+                        Err(error) => last_error = Some(ProviderError::Parsing(error.to_string())),
                     },
                     Err(error) => {
                         last_error = Some(ProviderError::Unavailable(error.to_string()))
@@ -137,8 +135,8 @@ impl VideasyClient {
     ) -> Result<String, ProviderError> {
         // The source API expects the title to be URL-encoded twice. reqwest's
         // query builder performs the second pass on this already-encoded value.
-        let encoded_title = url::form_urlencoded::byte_serialize(title.as_bytes())
-            .collect::<String>();
+        let encoded_title =
+            url::form_urlencoded::byte_serialize(title.as_bytes()).collect::<String>();
         let mut params = vec![
             ("title", encoded_title),
             ("mediaType", kind.to_string()),
@@ -243,15 +241,7 @@ impl VideasyClient {
             (
                 *label,
                 self.provider_payload(
-                    server,
-                    tmdb_id,
-                    kind,
-                    title,
-                    &year,
-                    imdb,
-                    season,
-                    episode,
-                    &seed,
+                    server, tmdb_id, kind, title, &year, imdb, season, episode, &seed,
                 )
                 .await,
             )
@@ -294,7 +284,9 @@ impl VideasyClient {
                         .and_then(Value::as_str)
                         .unwrap_or_default()
                         .to_ascii_lowercase();
-                    let mime = if source_type.contains("dash") || url.to_ascii_lowercase().contains(".mpd") {
+                    let mime = if source_type.contains("dash")
+                        || url.to_ascii_lowercase().contains(".mpd")
+                    {
                         "application/dash+xml"
                     } else if url.to_ascii_lowercase().contains(".mp4") {
                         "video/mp4"
@@ -347,7 +339,10 @@ mod tests {
 
     #[test]
     fn current_server_list_is_unique_and_complete() {
-        let unique = PROVIDERS.iter().map(|(server, _)| *server).collect::<HashSet<_>>();
+        let unique = PROVIDERS
+            .iter()
+            .map(|(server, _)| *server)
+            .collect::<HashSet<_>>();
         assert_eq!(unique.len(), PROVIDERS.len());
         assert!(unique.contains("miami"));
         assert!(unique.contains("delhi"));
@@ -356,8 +351,8 @@ mod tests {
 
     #[test]
     fn title_is_pre_encoded_before_reqwest_query_encoding() {
-        let encoded = url::form_urlencoded::byte_serialize("Game of Thrones".as_bytes())
-            .collect::<String>();
+        let encoded =
+            url::form_urlencoded::byte_serialize("Game of Thrones".as_bytes()).collect::<String>();
         assert_eq!(encoded, "Game%20of%20Thrones");
     }
 }
