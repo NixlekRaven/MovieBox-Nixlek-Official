@@ -79,12 +79,15 @@ impl MovieTvExtractors {
 pub struct MovieTvProvider {
     kind: ProviderKind,
     extractor: ExternalProvider,
-    tmdb: TmdbClient,
-    sources: MovieTvExtractors,
+    sources: std::sync::Arc<MovieTvExtractors>,
 }
 impl MovieTvProvider {
-    pub fn new(kind: ProviderKind, extractor: ExternalProvider, api_key: &str) -> Result<Self, ProviderError> {
-        Ok(Self { kind, extractor, tmdb: TmdbClient::new(api_key)?, sources: MovieTvExtractors::new(api_key.to_string())? })
+    pub fn with_sources(
+        kind: ProviderKind,
+        extractor: ExternalProvider,
+        sources: std::sync::Arc<MovieTvExtractors>,
+    ) -> Self {
+        Self { kind, extractor, sources }
     }
     fn parse_id(&self, id: &str) -> Result<(u64, MediaType), ProviderError> {
         let (kind, value) = id.trim().split_once(':').ok_or(ProviderError::NotFound)?;
@@ -98,7 +101,7 @@ impl Provider for MovieTvProvider {
     async fn search(&self, query: &str, _page: usize) -> Result<Vec<CatalogItem>, ProviderError> {
         let mut results = Vec::new();
         for media_type in [MediaType::Movie, MediaType::Series] {
-            let entries = self.tmdb.search(query, None, media_type).await?;
+            let entries = self.sources.tmdb.search(query, None, media_type).await?;
             for entry in entries {
                 let Some(title) = entry.display_title() else { continue };
                 let year = entry.release_year().map(str::to_string);
@@ -113,7 +116,7 @@ impl Provider for MovieTvProvider {
     }
     async fn details(&self, id: &str) -> Result<MediaDetails, ProviderError> {
         let (tmdb_id, media_type) = self.parse_id(id)?;
-        let detail = self.tmdb.details(tmdb_id, media_type).await?;
+        let detail = self.sources.tmdb.details(tmdb_id, media_type).await?;
         let title = detail.display_title().ok_or(ProviderError::NotFound)?.to_string();
         let seasons = if media_type == MediaType::Series {
             detail.seasons.iter().filter(|s| s.season_number > 0).map(|s| Season {
