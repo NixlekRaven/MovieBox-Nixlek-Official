@@ -105,7 +105,7 @@ impl VidCoreClient {
     }
 
     async fn decrypt(&self, encrypted: &str) -> Result<Value, ProviderError> {
-        let response: Value = self
+        let request = self
             .client
             .post(format!("{API}/dec-vidcore"))
             .headers(Self::headers(None))
