@@ -230,31 +230,8 @@ impl AjaxCatalogClient {
                         continue;
                     }
                 };
-                let seasons_doc = Html::parse_fragment(&seasons_html);
-                let season_selector = Selector::parse(".dropdown-item[data-id], a[data-id]")
-                    .expect("static selector");
                 let wanted_season = season.unwrap_or(1);
-                let season_id = seasons_doc
-                    .select(&season_selector)
-                    .filter_map(|node| {
-                        let label = node.text().collect::<String>();
-                        let number = label
-                            .split(|c: char| !c.is_ascii_digit())
-                            .find(|part| !part.is_empty())
-                            .and_then(|part| part.parse::<usize>().ok());
-                        let id = node.value().attr("data-id")?;
-                        (number == Some(wanted_season)).then(|| id.to_string())
-                    })
-                    .next()
-                    .or_else(|| {
-                        (wanted_season == 1)
-                            .then(|| {
-                                seasons_doc.select(&season_selector).find_map(|node| {
-                                    node.value().attr("data-id").map(str::to_string)
-                                })
-                            })
-                            .flatten()
-                    });
+                let season_id = extract_sflix_season_id(&seasons_html, wanted_season);
                 let Some(season_id) = season_id else {
                     last_error = Some(ProviderError::NotFound);
                     continue;
@@ -488,6 +465,33 @@ impl AjaxCatalogClient {
         }
         Err(last_error.unwrap_or(ProviderError::NotFound))
     }
+}
+
+fn extract_sflix_season_id(html: &str, wanted_season: usize) -> Option<String> {
+    let document = Html::parse_fragment(html);
+    let selector =
+        Selector::parse(".dropdown-item[data-id], a[data-id]").expect("static selector");
+
+    document
+        .select(&selector)
+        .find_map(|node| {
+            let label = node.text().collect::<String>();
+            let number = label
+                .split(|c: char| !c.is_ascii_digit())
+                .find(|part| !part.is_empty())
+                .and_then(|part| part.parse::<usize>().ok());
+            let id = node.value().attr("data-id")?;
+            (number == Some(wanted_season)).then(|| id.to_string())
+        })
+        .or_else(|| {
+            (wanted_season == 1)
+                .then(|| {
+                    document
+                        .select(&selector)
+                        .find_map(|node| node.value().attr("data-id").map(str::to_string))
+                })
+                .flatten()
+        })
 }
 
 /// Classify only URLs that identify a media format. Embed-player pages must
