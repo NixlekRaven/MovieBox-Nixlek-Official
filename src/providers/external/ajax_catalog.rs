@@ -98,30 +98,32 @@ impl AjaxCatalogClient {
                     continue;
                 }
             };
-            let document = Html::parse_document(&search_html);
-            let selector = Selector::parse("a[href]").expect("static selector");
-            let target_title = normalize_slug(clean_title);
-            let watch_path = document.select(&selector).find_map(|node| {
-                let href = node.value().attr("href")?;
-                if !href.starts_with(&format!("/{kind}/watch-")) {
-                    return None;
-                }
-                let result_title = node
-                    .value()
-                    .attr("title")
-                    .map(str::to_string)
-                    .unwrap_or_else(|| node.text().collect::<String>());
-                let result_title = normalize_slug(&result_title);
-                if !result_title.is_empty()
-                    && (result_title == target_title
-                        || result_title.starts_with(&target_title)
-                        || target_title.starts_with(&result_title))
-                {
-                    Some(href.to_string())
-                } else {
-                    None
-                }
-            });
+            let watch_path = {
+                let document = Html::parse_document(&search_html);
+                let selector = Selector::parse("a[href]").expect("static selector");
+                let target_title = normalize_slug(clean_title);
+                document.select(&selector).find_map(|node| {
+                    let href = node.value().attr("href")?;
+                    if !href.starts_with(&format!("/{kind}/watch-")) {
+                        return None;
+                    }
+                    let result_title = node
+                        .value()
+                        .attr("title")
+                        .map(str::to_string)
+                        .unwrap_or_else(|| node.text().collect::<String>());
+                    let result_title = normalize_slug(&result_title);
+                    if !result_title.is_empty()
+                        && (result_title == target_title
+                            || result_title.starts_with(&target_title)
+                            || target_title.starts_with(&result_title))
+                    {
+                        Some(href.to_string())
+                    } else {
+                        None
+                    }
+                })
+            };
             let Some(watch_path) = watch_path else {
                 continue;
             };
