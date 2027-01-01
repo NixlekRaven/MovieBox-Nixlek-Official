@@ -17,6 +17,8 @@ jobs:
     name: Build and test (Windows x64)
     runs-on: windows-latest
     timeout-minutes: 30
+    env:
+      MOVIEBOX_TMDB_API_KEY: ${{ secrets.MOVIEBOX_TMDB_API_KEY }}
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
@@ -53,6 +55,8 @@ jobs:
     name: Build and test (macOS ${{ matrix.arch }})
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 40
+    env:
+      MOVIEBOX_TMDB_API_KEY: ${{ secrets.MOVIEBOX_TMDB_API_KEY }}
     strategy:
       fail-fast: false
       matrix:
