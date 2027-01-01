@@ -501,7 +501,9 @@ impl App {
                     KeyCode::Enter => {
                         self.action_sender.send(Action::SettingsActivateRow).ok();
                     }
-                    _ => input.handle_key(key),
+                    _ => {
+                        input.handle_key(key);
+                    }
                 }
                 return None;
             }
