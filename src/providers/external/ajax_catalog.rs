@@ -252,7 +252,7 @@ impl AjaxCatalogClient {
                 };
                 let episode_id = {
                     let episodes_doc = Html::parse_fragment(&episodes_html);
-                    let episode_selector = Selector::parse("div.flw-item[id^=\"episode-\"], .episode-item[data-id], [data-id][data-number]")
+                    let episode_selector = Selector::parse("div.flw-item[id^=\\"episode-\\"], .episode-item[data-id], [data-id][data-number]")
                         .expect("static selector");
                     let wanted_episode = episode.unwrap_or(1);
                     episodes_doc.select(&episode_selector).find_map(|node| {
@@ -304,14 +304,16 @@ impl AjaxCatalogClient {
                         continue;
                     }
                 };
-                let servers_doc = Html::parse_fragment(&servers_html);
-                let server_selector =
-                    Selector::parse(".link-item[data-id]").expect("static selector");
-                let ids = servers_doc
-                    .select(&server_selector)
-                    .filter_map(|node| node.value().attr("data-id").map(str::to_string))
-                    .take(4)
-                    .collect::<Vec<_>>();
+                let ids = {
+                    let servers_doc = Html::parse_fragment(&servers_html);
+                    let server_selector =
+                        Selector::parse(".link-item[data-id]").expect("static selector");
+                    servers_doc
+                        .select(&server_selector)
+                        .filter_map(|node| node.value().attr("data-id").map(str::to_string))
+                        .take(4)
+                        .collect::<Vec<_>>()
+                };
                 (episodes_html, ids)
             } else {
                 let episode_data = match self
@@ -380,13 +382,15 @@ impl AjaxCatalogClient {
                     .get("html")
                     .and_then(Value::as_str)
                     .unwrap_or_default();
-                let server_doc = Html::parse_fragment(server_html);
-                let selector = Selector::parse("[data-id]").expect("static selector");
-                let ids = server_doc
-                    .select(&selector)
-                    .filter_map(|node| node.value().attr("data-id").map(str::to_string))
-                    .take(4)
-                    .collect::<Vec<_>>();
+                let ids = {
+                    let server_doc = Html::parse_fragment(server_html);
+                    let selector = Selector::parse("[data-id]").expect("static selector");
+                    server_doc
+                        .select(&selector)
+                        .filter_map(|node| node.value().attr("data-id").map(str::to_string))
+                        .take(4)
+                        .collect::<Vec<_>>()
+                };
                 (episode_html, ids)
             };
             let inherited = vec![
