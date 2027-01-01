@@ -201,7 +201,8 @@ impl VideasyClient {
             .headers(Self::headers())
             .json(&serde_json::json!({
                 "text": text,
-                "id": tmdb_id,
+                // The maintained Videasy sample sends the TMDB ID as a JSON string.
+                "id": tmdb_id.to_string(),
                 "seed": seed
             }))
             .send()
