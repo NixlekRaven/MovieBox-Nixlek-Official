@@ -143,16 +143,11 @@ impl HiAnimeClient {
             let mut servers = doc
                 .select(&selector)
                 .filter_map(|server| {
-                    let server_name = server
-                        .value()
-                        .attr("data-server-name")
-                        .unwrap_or("")
-                        .trim()
-                        .to_ascii_lowercase();
+                    let server_name = server.value().attr("data-server-name").unwrap_or("");
                     // HiAnime now advertises ZokoStream as an alternative to
                     // ZokoAnime. Both are attempted through the same embed
                     // payload parser; an unknown payload is skipped safely.
-                    if server_name != "zokoanime" && server_name != "zokostream" {
+                    if !is_supported_server(server_name) {
                         return None;
                     }
                     let hash = server.value().attr("data-hash")?.to_string();
