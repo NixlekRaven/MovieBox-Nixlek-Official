@@ -210,7 +210,11 @@ impl HiAnimeClient {
             mirrors.push(SourceMirror {
                 label: format!(
                     "HiAnime · {}",
-                    if kind.is_empty() { "sub" } else { kind.as_str() }
+                    if kind.is_empty() {
+                        "sub"
+                    } else {
+                        kind.as_str()
+                    }
                 ),
                 resolver_url: payload.src,
                 headers,
