@@ -86,83 +86,35 @@ impl HiAnimeClient {
                 &format!("{BASE}/"),
             )
             .await?;
-        let doc = Html::parse_fragment(&html);
-        let selector = Selector::parse("a.ep-item").expect("static selector");
-        let mut episodes = Vec::new();
-        for node in doc.select(&selector) {
-            let Some(ep_id) = node.value().attr("data-id").filter(|v| !v.is_empty()) else {
-                continue;
-            };
-            let Some(number) = node
-                .value()
-                .attr("data-number")
-                .and_then(|v| v.parse::<usize>().ok())
-            else {
-                continue;
-            };
-            let title = node.value().attr("title").map(str::to_string).or_else(|| {
-                node.select(&Selector::parse(".ep-name").expect("selector"))
-                    .next()
-                    .map(|n| n.text().collect::<String>().trim().to_string())
-            });
-            episodes.push(EpisodeRow {
-                id: ep_id.to_string(),
-                number,
-                title,
-            });
-        }
-        if episodes.is_empty() {
-            return Err(ProviderError::NotFound);
-        }
-        let _ = slug;
-        episodes.sort_by_key(|e| e.number);
-        Ok(episodes)
-    }
-    async fn resolve_episode(
-        &self,
-        id: &str,
-        episode: usize,
-    ) -> Result<Vec<SourceMirror>, ProviderError> {
-        let rows = self.episode_list(id).await?;
-        let row = rows
-            .iter()
-            .find(|e| e.number == episode)
-            .ok_or(ProviderError::NotFound)?;
-        let (slug, anime_id) = Self::parse_identity(id)?;
-        let watch_url = format!("{BASE}/watch/{slug}-{anime_id}?ep={}", row.id);
-        let html = self
-            .fragment(
-                &format!("{BASE}/api/theme/episode/servers?episodeId={}", row.id),
-                &watch_url,
-            )
-            .await?;
-        let doc = Html::parse_fragment(&html);
-        let selector = Selector::parse(".server-item").expect("static selector");
-        let mut servers = doc
-            .select(&selector)
-            .filter(|server| {
-                server
-                    .value()
-                    .attr("data-server-name")
-                    .unwrap_or("")
-                    .eq_ignore_ascii_case("ZokoAnime")
-            })
-            .collect::<Vec<_>>();
-        if let Some(preferred) = servers.iter().position(|server| {
-            server
-                .value()
-                .attr("data-type")
-                .unwrap_or("")
-                .eq_ignore_ascii_case("sub")
-        }) {
-            servers.rotate_left(preferred);
-        }
+        let servers = {
+            let doc = Html::parse_fragment(&html);
+            let selector = Selector::parse(".server-item").expect("static selector");
+            let mut servers = doc
+                .select(&selector)
+                .filter_map(|server| {
+                    if !server
+                        .value()
+                        .attr("data-server-name")
+                        .unwrap_or("")
+                        .eq_ignore_ascii_case("ZokoAnime")
+                    {
+                        return None;
+                    }
+                    let hash = server.value().attr("data-hash")?.to_string();
+                    let kind = server
+                        .value()
+                        .attr("data-type")
+                        .unwrap_or("")
+                        .to_string();
+                    Some((kind, hash))
+                })
+                .collect::<Vec<_>>();
+            servers.sort_by_key(|(kind, _)| !kind.eq_ignore_ascii_case("sub"));
+            servers
+        };
         let mut mirrors = Vec::new();
-        for server in servers {
-            let Some(hash) = server.value().attr("data-hash") else {
-                continue;
-            };
-            let Ok(embed_bytes) = STANDARD.decode(hash) else {
+        for (_kind, hash) in servers {
+            let Ok(embed_bytes) = STANDARD.decode(&hash) else {
                 continue;
             };
             let Ok(embed_url) = String::from_utf8(embed_bytes) else {
