@@ -22,8 +22,8 @@ pub struct Config {
     pub streaming_enabled: bool,
     pub tv_enabled: bool,
     pub addons_enabled: bool,
-    /// Optional TMDB API key for strict third-party movie/TV title matching.
-    pub tmdb_api_key: Option<String>,
+    /// One-time migration marker for the nine external providers.
+    pub external_providers_initialized: bool,
     pub videasy_enabled: bool,
     pub hdbox_enabled: bool,
     pub flixhqz_enabled: bool,
@@ -57,16 +57,16 @@ impl Default for Config {
             streaming_enabled: true,
             tv_enabled: true,
             addons_enabled: false,
-            tmdb_api_key: None,
-            videasy_enabled: false,
-            hdbox_enabled: false,
-            flixhqz_enabled: false,
-            hdtoday_enabled: false,
-            sflix_enabled: false,
-            multiembed_enabled: false,
-            vidcore_enabled: false,
-            hianime_enabled: false,
-            miruro_enabled: false,
+            external_providers_initialized: true,
+            videasy_enabled: true,
+            hdbox_enabled: true,
+            flixhqz_enabled: true,
+            hdtoday_enabled: true,
+            sflix_enabled: true,
+            multiembed_enabled: true,
+            vidcore_enabled: true,
+            hianime_enabled: true,
+            miruro_enabled: true,
             default_player: None,
             download_dir: None,
             vlc_path: None,
@@ -274,6 +274,10 @@ pub fn load() -> Config {
                 .get("bdix_enabled")
                 .and_then(|v| v.as_bool())
                 .unwrap_or(false);
+            let external_providers_need_migration = !val
+                .get("external_providers_initialized")
+                .and_then(|value| value.as_bool())
+                .unwrap_or(false);
             if let Some(obj) = val.as_object_mut() {
                 obj.remove("bdix_enabled");
             }
@@ -281,6 +285,19 @@ pub fn load() -> Config {
                 if old_bdix {
                     config.bdix_circleftp_enabled = true;
                     config.bdix_dhakaflix_enabled = true;
+                }
+                if external_providers_need_migration {
+                    config.videasy_enabled = true;
+                    config.hdbox_enabled = true;
+                    config.flixhqz_enabled = true;
+                    config.hdtoday_enabled = true;
+                    config.sflix_enabled = true;
+                    config.multiembed_enabled = true;
+                    config.vidcore_enabled = true;
+                    config.hianime_enabled = true;
+                    config.miruro_enabled = true;
+                    config.external_providers_initialized = true;
+                    save(&config);
                 }
                 return config;
             }
@@ -369,14 +386,14 @@ mod tests {
         let legacy = r#"{"active_mode":"streaming","moviebox_enabled":true}"#;
         let config: Config = serde_json::from_str(legacy).expect("legacy config");
         assert!(config.moviebox_enabled);
-        assert!(config.tmdb_api_key.is_none());
+        assert!(config.external_providers_initialized);
     }
 
     #[test]
     fn config_defaults_and_serde() {
         let config = Config::default();
         assert!(config.auto_update);
-        assert!(config.tmdb_api_key.is_none());
+        assert!(config.external_providers_initialized);
         assert_eq!(config.active_provider, ProviderKind::MovieBox);
 
         let json = serde_json::to_string(&config).expect("serialize");
