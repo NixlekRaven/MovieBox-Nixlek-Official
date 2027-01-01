@@ -457,12 +457,10 @@ impl AjaxCatalogClient {
                     .or_else(|| source_data.get("mimeType"))
                     .and_then(Value::as_str)
                     .unwrap_or("");
-                let mime = if url.to_ascii_lowercase().contains(".mp4")
-                    || source_type.to_ascii_lowercase().contains("mp4")
-                {
-                    "video/mp4"
-                } else {
-                    "application/vnd.apple.mpegurl"
+                let mime = match classify_media_mime(&url, source_type) {
+                    Some(mime) => mime,
+                    None if is_sflix => continue,
+                    None => "application/vnd.apple.mpegurl",
                 };
                 let mut normalized = serde_json::json!({
                     "url": url,
@@ -489,6 +487,58 @@ impl AjaxCatalogClient {
             }
         }
         Err(last_error.unwrap_or(ProviderError::NotFound))
+    }
+}
+
+/// Classify only URLs that identify a media format. Embed-player pages must
+/// never be mislabeled as HLS: VLC cannot play an HTML player page.
+fn classify_media_mime(url: &str, source_type: &str) -> Option<&'static str> {
+    let lower_url = url.to_ascii_lowercase();
+    let path = lower_url.split(['?', '#']).next().unwrap_or(&lower_url);
+    let lower_type = source_type.to_ascii_lowercase();
+
+    if path.ends_with(".mp4") || lower_type.contains("mp4") {
+        Some("video/mp4")
+    } else if path.ends_with(".m3u8")
+        || lower_type.contains("mpegurl")
+        || lower_type.contains("m3u8")
+    {
+        Some("application/vnd.apple.mpegurl")
+    } else {
+        None
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::classify_media_mime;
+
+    #[test]
+    fn classifies_direct_mp4_and_hls_sources() {
+        assert_eq!(
+            classify_media_mime("https://cdn.example/video.mp4?token=x", ""),
+            Some("video/mp4")
+        );
+        assert_eq!(
+            classify_media_mime("https://cdn.example/master.m3u8?token=x", ""),
+            Some("application/vnd.apple.mpegurl")
+        );
+        assert_eq!(
+            classify_media_mime("https://cdn.example/play", "application/x-mpegURL"),
+            Some("application/vnd.apple.mpegurl")
+        );
+    }
+
+    #[test]
+    fn does_not_treat_embed_pages_as_hls_streams() {
+        assert_eq!(
+            classify_media_mime("https://embed.example/embed-4/abc123", ""),
+            None
+        );
+        assert_eq!(
+            classify_media_mime("https://embed.example/watch?id=123", "text/html"),
+            None
+        );
     }
 }
 
