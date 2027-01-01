@@ -37,7 +37,7 @@ impl MovieBoxService {
         Self::new_with_config(&crate::config::Config::default())
     }
 
-    pub fn new_with_config(config: &crate::config::Config) -> Self {
+    pub fn new_with_config(_config: &crate::config::Config) -> Self {
         let http_client = crate::net::http_client_builder()
             .timeout(std::time::Duration::from_secs(15))
             .build()
