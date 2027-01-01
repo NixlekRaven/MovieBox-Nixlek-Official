@@ -146,8 +146,8 @@ pub fn normalize_headers(headers: Vec<(String, String)>) -> Vec<(String, String)
         if name.is_empty()
             || value.is_empty()
             || name.bytes().any(|b| b <= 32 || b >= 127 || b == b':')
-            || value.contains('\\r')
-            || value.contains('\\n')
+            || value.contains('\r')
+            || value.contains('\n')
         {
             continue;
         }
@@ -258,7 +258,7 @@ mod tests {
             ("Referer".into(), "https://site.example/".into()),
             ("referer".into(), "https://evil.example/".into()),
             ("Cookie".into(), "sid=abc".into()),
-            ("Bad\\rName".into(), "x".into()),
+            ("Bad\rName".into(), "x".into()),
             ("Origin".into(), "https://site.example".into()),
         ]);
         assert_eq!(headers.len(), 3);
