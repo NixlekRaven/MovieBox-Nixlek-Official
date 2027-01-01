@@ -18,7 +18,7 @@ pub struct AjaxCatalogClient {
 impl AjaxCatalogClient {
     pub fn new(domains: &'static [&'static str], label: &'static str) -> Self {
         let client = crate::net::http_client_builder()
-            .timeout(Duration::from_secs(10))
+            .timeout(Duration::from_secs(18))
             .build()
             .unwrap_or_default();
         Self {
@@ -38,7 +38,19 @@ impl AjaxCatalogClient {
             .client
             .get(url)
             .header(reqwest::header::USER_AGENT, USER_AGENT)
-            .header(reqwest::header::REFERER, referer);
+            .header(reqwest::header::REFERER, referer)
+            .header(reqwest::header::ACCEPT_LANGUAGE, "en-US,en;q=0.9")
+            .header(
+                reqwest::header::ACCEPT,
+                if ajax {
+                    "application/json, text/javascript, */*; q=0.01"
+                } else {
+                    "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"
+                },
+            )
+            .header("sec-fetch-site", "same-origin")
+            .header("sec-fetch-mode", if ajax { "cors" } else { "navigate" })
+            .header("sec-fetch-dest", if ajax { "empty" } else { "document" });
         if let Ok(parsed) = Url::parse(referer) {
             request = request.header(
                 reqwest::header::ORIGIN,
@@ -46,20 +58,41 @@ impl AjaxCatalogClient {
             );
         }
         if ajax {
-            request = request.header("X-Requested-With", "XMLHttpRequest").header(
-                reqwest::header::ACCEPT,
-                "application/json, text/javascript, */*; q=0.01",
-            );
+            request = request.header("X-Requested-With", "XMLHttpRequest");
         }
-        request
-            .send()
-            .await
-            .map_err(|error| ProviderError::Network(error.to_string()))?
-            .error_for_status()
-            .map_err(|error| ProviderError::Unavailable(error.to_string()))?
-            .text()
-            .await
-            .map_err(|error| ProviderError::Network(error.to_string()))
+
+        let mut last_error = None;
+        for attempt in 0..3u64 {
+            let retry = request.try_clone().ok_or_else(|| {
+                ProviderError::Unavailable("Could not retry provider catalogue request".into())
+            })?;
+            match retry.send().await {
+                Ok(response)
+                    if response.status().is_server_error()
+                        || response.status() == reqwest::StatusCode::TOO_MANY_REQUESTS =>
+                {
+                    last_error = Some(ProviderError::Unavailable(format!(
+                        "Provider catalogue returned HTTP {}",
+                        response.status().as_u16()
+                    )));
+                }
+                Ok(response) => {
+                    return response
+                        .error_for_status()
+                        .map_err(|error| ProviderError::Unavailable(error.to_string()))?
+                        .text()
+                        .await
+                        .map_err(|error| ProviderError::Network(error.to_string()));
+                }
+                Err(error) => {
+                    last_error = Some(ProviderError::Network(error.to_string()));
+                }
+            }
+            if attempt < 2 {
+                tokio::time::sleep(std::time::Duration::from_millis(300 * (attempt + 1))).await;
+            }
+        }
+        Err(last_error.unwrap_or(ProviderError::NotFound))
     }
 
     async fn get_json(&self, url: &str, referer: &str) -> Result<Value, ProviderError> {
