@@ -251,7 +251,7 @@ impl App {
         state.animations_enabled = config.animations_enabled;
         state.default_player = config.default_player;
         state.vlc_path = config.vlc_path;
-        state.mpv_path = config.mpv_path;
+        state.mpv_path = config.mpv_path.clone();
         state.iina_path = config.iina_path.clone();
         state.download_dir = config.download_dir.clone().map(std::path::PathBuf::from);
         state.installed_addons = crate::config::load_addons();
