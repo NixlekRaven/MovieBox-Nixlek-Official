@@ -498,7 +498,9 @@ impl App {
             if let Some(input) = &mut self.state.settings_tmdb_api_key_input {
                 match key.code {
                     KeyCode::Esc => self.state.settings_tmdb_api_key_input = None,
-                    KeyCode::Enter => { self.action_sender.send(Action::SettingsActivateRow).ok(); }
+                    KeyCode::Enter => {
+                        self.action_sender.send(Action::SettingsActivateRow).ok();
+                    }
                     _ => input.handle_key(key),
                 }
                 return None;
