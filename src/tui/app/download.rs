@@ -56,7 +56,6 @@ impl App {
         };
 
         let link = primary_source.resolver_url.clone();
-        let headers = primary_source.headers.clone();
 
         let raw_title = self
             .state
