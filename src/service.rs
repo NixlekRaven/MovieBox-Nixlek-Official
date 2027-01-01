@@ -44,12 +44,13 @@ impl MovieBoxService {
             .unwrap_or_default();
 
         let mut external_movie_tv = std::collections::HashMap::new();
-        let configured_tmdb_proxy = std::env::var("MOVIEBOX_TMDB_PROXY_URL")
-            .ok()
-            .filter(|url| !url.trim().is_empty());
-        if let Some(proxy_url) = configured_tmdb_proxy.as_deref() {
+        let embedded_tmdb_key = option_env!("MOVIEBOX_TMDB_API_KEY")
+            .map(str::to_string)
+            .or_else(|| std::env::var("TMDB_API_KEY").ok())
+            .filter(|key| !key.trim().is_empty());
+        if let Some(api_key) = embedded_tmdb_key.as_deref() {
             if let Ok(sources) =
-                crate::providers::external::movie_tv::MovieTvExtractors::new_proxy(proxy_url)
+                crate::providers::external::movie_tv::MovieTvExtractors::new(api_key)
             {
                 let sources = Arc::new(sources);
                 let providers = [
@@ -166,7 +167,7 @@ impl MovieBoxService {
             kind => {
                 let external = self.external_movie_tv.get(&kind).ok_or_else(|| {
                     ProviderError::Unavailable(format!(
-                        "{} requires an enabled provider and the MovieBox TMDB proxy",
+                        "{} requires an enabled provider and an embedded TMDB API key",
                         kind.label()
                     ))
                 })?;
