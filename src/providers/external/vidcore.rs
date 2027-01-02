@@ -346,13 +346,7 @@ mod tests {
         let inherited = vec![("Referer".into(), "https://vidcore.io/".into())];
         let mut output = Vec::new();
         let mut seen = HashSet::new();
-        VidCoreClient::collect_sources(
-            &value,
-            "VidCore test",
-            &inherited,
-            &mut output,
-            &mut seen,
-        );
+        VidCoreClient::collect_sources(&value, "VidCore test", &inherited, &mut output, &mut seen);
         assert_eq!(output.len(), 1);
         assert_eq!(output[0].url, "https://cdn.example/master.m3u8?token=abc");
     }
