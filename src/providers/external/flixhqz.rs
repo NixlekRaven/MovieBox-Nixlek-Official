@@ -378,9 +378,8 @@ fn find_episode_url(html: &str, series_url: &Url, season: usize, episode: usize)
     document.select(&selector).find_map(|node| {
         let href = node.value().attr("href")?;
         let url = series_url.join(href).ok()?;
-        (url.path().contains("/episode/")
-            && episode_path_matches(url.path(), season, episode))
-        .then_some(url)
+        (url.path().contains("/episode/") && episode_path_matches(url.path(), season, episode))
+            .then_some(url)
     })
 }
 
