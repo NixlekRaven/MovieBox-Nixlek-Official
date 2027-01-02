@@ -442,9 +442,11 @@ fn find_matching_subject(
         .or_else(|| payload.get("items"))
         .or_else(|| payload.get("list"))?
         .as_array()?;
-    let expected_subject_type = match media_type {
-        MediaType::Series => 2,
-        MediaType::Movie => 24,
+    let expected_subject_type = |subject_type: u64| match media_type {
+        MediaType::Series => subject_type == 2,
+        // Current API models use 1 for movies; the site's SSR catalogue has
+        // also emitted 24 for movie entries on older pages.
+        MediaType::Movie => subject_type == 1 || subject_type == 24,
     };
     let mut ranked = Vec::new();
     for item in items {
@@ -452,9 +454,13 @@ fn find_matching_subject(
         if let Some(subject_type) = subject
             .get("subjectType")
             .or_else(|| item.get("subjectType"))
-            .and_then(Value::as_u64)
+            .and_then(|value| {
+                value
+                    .as_u64()
+                    .or_else(|| value.as_str().and_then(|text| text.parse::<u64>().ok()))
+            })
         {
-            if subject_type != expected_subject_type {
+            if !expected_subject_type(subject_type) {
                 continue;
             }
         }
@@ -589,7 +595,7 @@ mod tests {
         let payload = serde_json::json!({
             "data": {"items": [
                 {"title":"Naruto","detailPath":"naruto-series-123","subjectId":"1","subjectType":2},
-                {"title":"Naruto","detailPath":"naruto-movie-456","subjectId":"2","subjectType":24}
+                {"title":"Naruto","detailPath":"naruto-movie-456","subjectId":"2","subjectType":1}
             ]}
         });
         assert_eq!(
