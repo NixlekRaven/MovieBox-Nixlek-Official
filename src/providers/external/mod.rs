@@ -349,6 +349,23 @@ mod tests {
     }
 
     #[test]
+    fn rejects_embed_pages_even_when_they_have_a_url_field() {
+        let embed = serde_json::json!({
+            "url": "https://player.example/embed/episode-123",
+            "type": "text/html"
+        });
+        assert!(source_from_json(&embed, "Provider", &[]).is_err());
+    }
+
+    #[test]
+    fn accepts_direct_hls_and_mp4_sources() {
+        let hls = serde_json::json!({"url":"https://cdn.example/master.m3u8?token=x"});
+        let mp4 = serde_json::json!({"url":"https://cdn.example/stream","type":"video/mp4"});
+        assert!(source_from_json(&hls, "Provider", &[]).is_ok());
+        assert!(source_from_json(&mp4, "Provider", &[]).is_ok());
+    }
+
+    #[test]
     fn rejects_non_http_media_urls() {
         assert!(validate_media_url("javascript:alert(1)").is_err());
         assert!(validate_media_url("file:///tmp/video.mp4").is_err());
