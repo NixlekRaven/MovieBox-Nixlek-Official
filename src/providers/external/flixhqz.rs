@@ -501,7 +501,9 @@ fn extract_media_url(html: &str) -> Option<(Url, &'static str)> {
 fn unpack_packed_scripts(html: &str) -> Vec<String> {
     // Decode Dean Edwards packed player scripts as text only; never execute page JavaScript.
     // Bound both script count and expanded size because provider HTML is untrusted.
-    let Ok(packed) = Regex::new(r#"}\s*\(\s*'(.*?)'\s*,\s*(\d+)\s*,\s*(\d+)\s*,\s*'(.*?)'\.split\('\|'\)"#) else {
+    let Ok(packed) =
+        Regex::new(r#"}\s*\(\s*'(.*?)'\s*,\s*(\d+)\s*,\s*(\d+)\s*,\s*'(.*?)'\.split\('\|'\)"#)
+    else {
         return Vec::new();
     };
     let Ok(words_re) = Regex::new(r"\b\w+\b") else {
@@ -510,9 +512,12 @@ fn unpack_packed_scripts(html: &str) -> Vec<String> {
     let mut expanded = Vec::new();
     let mut total_size = 0usize;
     for captures in packed.captures_iter(html).take(8) {
-        let (Some(payload), Some(radix), Some(count), Some(dictionary)) =
-            (captures.get(1), captures.get(2), captures.get(3), captures.get(4))
-        else {
+        let (Some(payload), Some(radix), Some(count), Some(dictionary)) = (
+            captures.get(1),
+            captures.get(2),
+            captures.get(3),
+            captures.get(4),
+        ) else {
             continue;
         };
         let Ok(radix) = radix.as_str().parse::<u32>() else {
@@ -525,10 +530,7 @@ fn unpack_packed_scripts(html: &str) -> Vec<String> {
             continue;
         }
         let words = dictionary.as_str().split('|').collect::<Vec<_>>();
-        let source = payload
-            .as_str()
-            .replace("\\'", "'")
-            .replace("\\\\", "\\");
+        let source = payload.as_str().replace("\\'", "'").replace("\\\\", "\\");
         let decoded = words_re.replace_all(&source, |word: &Captures<'_>| {
             let token = word.get(0).map(|m| m.as_str()).unwrap_or_default();
             decode_packed_word(token, radix)
