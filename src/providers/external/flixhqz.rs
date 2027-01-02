@@ -72,7 +72,7 @@ impl FlixHqzClient {
                 })?;
             (episode_url, "players_show", true)
         } else {
-            (detail_url, "players", false)
+            (detail_url.clone(), "players", false)
         };
 
         let page_html = self
@@ -375,12 +375,27 @@ fn find_detail_url(
 fn find_episode_url(html: &str, series_url: &Url, season: usize, episode: usize) -> Option<Url> {
     let document = Html::parse_document(html);
     let selector = Selector::parse("a[href]").expect("static selector");
-    let pattern = regex::Regex::new(&format!(r"/s0*{season}-e0*{episode}/?$")).ok()?;
     document.select(&selector).find_map(|node| {
         let href = node.value().attr("href")?;
         let url = series_url.join(href).ok()?;
-        (url.path().contains("/episode/") && pattern.is_match(url.path())).then_some(url)
+        (url.path().contains("/episode/")
+            && episode_path_matches(url.path(), season, episode))
+        .then_some(url)
     })
+}
+
+fn episode_path_matches(path: &str, season: usize, episode: usize) -> bool {
+    let Some(last) = path.trim_end_matches('/').rsplit('/').next() else {
+        return false;
+    };
+    let Some((season_part, episode_part)) = last.split_once("-e") else {
+        return false;
+    };
+    let Some(season_digits) = season_part.strip_prefix('s') else {
+        return false;
+    };
+    season_digits.parse::<usize>().ok() == Some(season)
+        && episode_part.parse::<usize>().ok() == Some(episode)
 }
 
 fn extract_player_token(html: &str, is_episode: bool) -> Option<String> {
@@ -440,18 +455,42 @@ fn parse_server_list(body: &str) -> Result<Vec<FlixServer>, ProviderError> {
     Ok(servers)
 }
 
+fn find_media_url_by_extension(text: &str, extension: &str) -> Option<Url> {
+    let mut offset = 0;
+    while offset < text.len() {
+        let Some(relative_start) = text[offset..].find("http") else {
+            break;
+        };
+        let start = offset + relative_start;
+        let remaining = &text[start..];
+        if !remaining.starts_with("https://") && !remaining.starts_with("http://") {
+            offset = start + 4;
+            continue;
+        }
+        let end = remaining
+            .find(|character: char| {
+                character.is_whitespace()
+                    || matches!(character, '"' | '<' | '>')
+                    || character == char::from(39)
+                    || character == char::from(92)
+            })
+            .unwrap_or(remaining.len());
+        let candidate = remaining[..end].trim_end_matches([')', ']', '}', ',', ';']);
+        if let Ok(url) = Url::parse(candidate) {
+            if url.path().to_ascii_lowercase().ends_with(extension) {
+                return Some(url);
+            }
+        }
+        offset = start + end.max(4);
+    }
+    None
+}
+
 fn extract_media_url(html: &str) -> Option<(Url, &'static str)> {
     let decoded = html.replace("\\/", "/").replace("&amp;", "&");
-    let hls = regex::Regex::new(r#"(?i)https?://[^"'\s<>\\]+?\.m3u8(?:\?[^"'\s<>\\]*)?"#).ok()?;
-    if let Some(found) = hls.find(&decoded) {
-        if let Ok(url) = Url::parse(found.as_str()) {
-            return Some((url, "application/vnd.apple.mpegurl"));
-        }
-    }
-    let mp4 = regex::Regex::new(r#"(?i)https?://[^"'\s<>\\]+?\.mp4(?:\?[^"'\s<>\\]*)?"#).ok()?;
-    mp4.find(&decoded)
-        .and_then(|found| Url::parse(found.as_str()).ok())
-        .map(|url| (url, "video/mp4"))
+    find_media_url_by_extension(&decoded, ".m3u8")
+        .map(|url| (url, "application/vnd.apple.mpegurl"))
+        .or_else(|| find_media_url_by_extension(&decoded, ".mp4").map(|url| (url, "video/mp4")))
 }
 
 #[cfg(test)]
