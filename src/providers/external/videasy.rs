@@ -104,7 +104,7 @@ impl VideasyClient {
                 }
             }
         }
-        let mut last_error = None;
+        let mut endpoint_errors = Vec::new();
         for (api_base, _, _) in API_CONFIGS {
             let response = self
                 .client
@@ -128,24 +128,31 @@ impl VideasyClient {
                                 );
                                 return Ok((seed.to_string(), api_base.to_string()));
                             }
-                            last_error = Some(ProviderError::Unavailable(format!(
-                                "Videasy seed endpoint {api_base} returned no seed"
-                            )));
+                            endpoint_errors.push(format!(
+                                "{api_base}/seed returned no seed in its JSON response"
+                            ));
                         }
-                        Err(error) => last_error = Some(ProviderError::Parsing(error.to_string())),
+                        Err(error) => endpoint_errors.push(format!(
+                            "{api_base}/seed returned invalid JSON: {error}"
+                        )),
                     }
                 }
                 Ok(response) => {
-                    last_error = Some(ProviderError::Unavailable(format!(
-                        "Videasy seed endpoint {api_base} returned HTTP {}",
+                    endpoint_errors.push(format!(
+                        "{api_base}/seed returned HTTP {}",
                         response.status().as_u16()
-                    )))
+                    ))
                 }
-                Err(error) => last_error = Some(ProviderError::Network(error.to_string())),
+                Err(error) => endpoint_errors.push(format!(
+                    "{api_base}/seed request failed: {error}"
+                )),
             }
             tokio::time::sleep(Duration::from_millis(250)).await;
         }
-        Err(last_error.unwrap_or(ProviderError::NotFound))
+        Err(ProviderError::Unavailable(format!(
+            "Videasy could not obtain a source seed: {}",
+            endpoint_errors.join("; ")
+        )))
     }
 
     async fn provider_payload(
@@ -180,18 +187,31 @@ impl VideasyClient {
             params.push(("seasonId", season.unwrap_or(1).to_string()));
             params.push(("episodeId", episode.unwrap_or(1).to_string()));
         }
-        self.client
-            .get(format!("{api_base}/{server}/{endpoint}"))
+        let url = format!("{api_base}/{server}/{endpoint}");
+        let response = self
+            .client
+            .get(&url)
             .headers(Self::headers())
             .query(&params)
             .send()
             .await
-            .map_err(|error| ProviderError::Network(error.to_string()))?
-            .error_for_status()
-            .map_err(|error| ProviderError::Unavailable(error.to_string()))?
-            .text()
-            .await
-            .map_err(|error| ProviderError::Network(error.to_string()))
+            .map_err(|error| {
+                ProviderError::Network(format!(
+                    "Videasy {server} source request to {url} failed: {error}"
+                ))
+            })?;
+        let status = response.status();
+        if !status.is_success() {
+            return Err(ProviderError::Unavailable(format!(
+                "Videasy {server} source endpoint {url} returned HTTP {}",
+                status.as_u16()
+            )));
+        }
+        response.text().await.map_err(|error| {
+            ProviderError::Network(format!(
+                "Videasy {server} response from {url} could not be read: {error}"
+            ))
+        })
     }
 
     async fn decrypt(&self, text: &str, tmdb_id: u64, seed: &str) -> Result<Value, ProviderError> {
@@ -270,6 +290,7 @@ impl VideasyClient {
             .ok_or_else(|| ProviderError::Unavailable("Unknown Videasy API endpoint".into()))?;
         let mut sources = Vec::new();
         let mut seen = HashSet::new();
+        let mut provider_errors = Vec::new();
 
         // Query all independently hosted source servers together. Sequential
         // requests made a full fallback sweep unnecessarily slow.
@@ -288,11 +309,21 @@ impl VideasyClient {
         for (label, body_result) in payloads {
             let body = match body_result {
                 Ok(body) if !body.trim().is_empty() => body,
-                _ => continue,
+                Ok(_) => {
+                    provider_errors.push(format!("{label} returned an empty source payload"));
+                    continue;
+                }
+                Err(error) => {
+                    provider_errors.push(format!("{label}: {error}"));
+                    continue;
+                }
             };
             let payload = match self.decrypt(&body, tmdb_id, &seed).await {
                 Ok(payload) => payload,
-                Err(_) => continue,
+                Err(error) => {
+                    provider_errors.push(format!("{label} decryption failed: {error}"));
+                    continue;
+                }
             };
             let inherited = vec![
                 ("User-Agent".into(), UA.into()),
@@ -360,7 +391,14 @@ impl VideasyClient {
             }
         }
         if sources.is_empty() {
-            return Err(ProviderError::NotFound);
+            let details = provider_errors.into_iter().take(6).collect::<Vec<_>>().join("; ");
+            return Err(if details.is_empty() {
+                ProviderError::NotFound
+            } else {
+                ProviderError::Unavailable(format!(
+                    "Videasy returned no playable direct media sources: {details}"
+                ))
+            });
         }
         Ok(sources)
     }
