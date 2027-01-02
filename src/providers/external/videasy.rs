@@ -37,24 +37,14 @@ const CURRENT_PROVIDERS: [(&str, &str); 18] = [
     ("delhi", "Delhi"),
     ("cancun", "Cancun"),
 ];
-const LEGACY_PROVIDERS: [(&str, &str); 8] = [
-    ("cdn", "Hydrogen"),
-    ("m4uhd", "Breach"),
-    ("vsrc", "Neon"),
-    ("hdmovie", "Vyse"),
-    ("meine", "Killjoy"),
-    ("lamovie", "Omen"),
-    ("superflix", "Raze"),
-    ("hdmovie", "Fade"),
-];
-const API_CONFIGS: [(&str, &str, &[(&str, &str)]); 2] = [
-    ("https://api.wecollege.net", "sources", &CURRENT_PROVIDERS),
-    (
-        "https://api.speedracelight.com",
-        "sources-with-title",
-        &LEGACY_PROVIDERS,
-    ),
-];
+// The maintained Videasy integration currently documents only the
+// wecollege API. The former speedracelight fallback is retired and returns
+// 404s from its /seed endpoint, so do not send users through that dead route.
+const API_CONFIGS: [(&str, &str, &[(&str, &str)]); 1] = [(
+    "https://api.wecollege.net",
+    "sources",
+    &CURRENT_PROVIDERS,
+)];
 
 #[derive(Debug, Clone)]
 pub struct VideasyClient {
@@ -218,8 +208,8 @@ impl VideasyClient {
             .headers(Self::headers())
             .json(&serde_json::json!({
                 "text": text,
-                // The maintained Videasy sample sends the TMDB ID as a JSON string.
-                "id": tmdb_id.to_string(),
+                // The maintained Videasy sample sends the TMDB ID as a JSON number.
+                "id": tmdb_id,
                 "seed": seed
             }))
             .send()
@@ -438,6 +428,13 @@ mod tests {
             classify_videasy_media_mime("https://cdn.example/embed/123", "text/html"),
             None
         );
+    }
+
+    #[test]
+    fn uses_only_the_current_wecollege_api() {
+        assert_eq!(API_CONFIGS.len(), 1);
+        assert_eq!(API_CONFIGS[0].0, "https://api.wecollege.net");
+        assert_eq!(API_CONFIGS[0].1, "sources");
     }
 
     #[test]
