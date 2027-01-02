@@ -253,7 +253,6 @@ impl AjaxCatalogClient {
                 let episode_id = {
                     let episodes_doc = Html::parse_fragment(&episodes_html);
                     let episode_selector = Selector::parse(r#"div.flw-item[id^="episode-"], .episode-item[data-id], [data-id][data-number]"#).expect("static selector");
-                        .expect("static selector");
                     let wanted_episode = episode.unwrap_or(1);
                     episodes_doc.select(&episode_selector).find_map(|node| {
                         let number = node
