@@ -206,12 +206,7 @@ impl VideasyClient {
             .client
             .post(DECRYPT_API)
             .headers(Self::headers())
-            .json(&serde_json::json!({
-                "text": text,
-                // The maintained Videasy sample sends the TMDB ID as a JSON number.
-                "id": tmdb_id,
-                "seed": seed
-            }))
+            .json(&videasy_decrypt_payload(text, tmdb_id, seed))
             .send()
             .await
             .map_err(|error| ProviderError::Network(error.to_string()))?
@@ -395,6 +390,14 @@ impl VideasyClient {
     }
 }
 
+fn videasy_decrypt_payload(text: &str, tmdb_id: u64, seed: &str) -> Value {
+    serde_json::json!({
+        "text": text,
+        "id": tmdb_id,
+        "seed": seed
+    })
+}
+
 fn classify_videasy_media_mime(url: &str, source_type: &str) -> Option<&'static str> {
     let lower_url = url.to_ascii_lowercase();
     let path = lower_url.split(['?', '#']).next().unwrap_or(&lower_url);
@@ -413,6 +416,13 @@ fn classify_videasy_media_mime(url: &str, source_type: &str) -> Option<&'static 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn decrypt_payload_uses_numeric_tmdb_id() {
+        let payload = videasy_decrypt_payload("encrypted", 1399, "seed");
+        assert_eq!(payload.get("id").and_then(Value::as_u64), Some(1399));
+        assert_eq!(payload.get("text").and_then(Value::as_str), Some("encrypted"));
+    }
 
     #[test]
     fn classifies_only_known_videasy_media_formats() {
