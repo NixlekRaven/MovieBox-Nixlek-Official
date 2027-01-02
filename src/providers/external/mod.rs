@@ -189,9 +189,12 @@ pub fn source_from_json(
     let known_media_url = [".m3u8", ".mpd", ".mp4", ".webm", ".mkv", ".avi", ".mov"]
         .iter()
         .any(|extension| path.ends_with(extension));
-    let known_media_type = ["mpegurl", "m3u8", "hls", "dash", "mpd", "video/mp4", "video/webm", "matroska"]
-        .iter()
-        .any(|kind| media_type.contains(kind));
+    let known_media_type = [
+        "mpegurl", "m3u8", "hls", "dash", "mpd", "mp4", "webm", "mkv",
+        "video/mp4", "video/webm", "matroska",
+    ]
+    .iter()
+    .any(|kind| media_type.contains(kind));
     if !known_media_url && !known_media_type {
         return Err(ProviderError::Parsing(
             "provider returned a player/embed URL instead of a direct media stream".into(),
