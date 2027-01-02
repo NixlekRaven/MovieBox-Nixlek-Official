@@ -3,6 +3,23 @@ use crate::providers::models::ProviderKind;
 use crate::tui::text::parse_duration_seconds;
 use crate::tui::{action::Action, overlay::NotificationKind, state::Screen};
 
+/// VLC only accepts a small subset of HTTP request options natively. Route
+/// authenticated streams through the local sidecar so Cookie, Origin, and
+/// provider-specific headers are applied to the manifest and media requests.
+fn should_start_eager_sidecar(
+    kind: crate::tui::state::PlayerKind,
+    is_dash: bool,
+    headers: &[(String, String)],
+) -> bool {
+    is_dash
+        || (matches!(
+            kind,
+            crate::tui::state::PlayerKind::Vlc | crate::tui::state::PlayerKind::AndroidIntent
+        ) && headers.iter().any(|(name, _)| {
+            !name.eq_ignore_ascii_case("referer") && !name.eq_ignore_ascii_case("user-agent")
+        }))
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) enum PlaybackResolution {
     Available(crate::tui::state::PlayerKind),
@@ -335,15 +352,7 @@ impl App {
         tokio::spawn(async move {
             let is_android = matches!(kind, crate::tui::state::PlayerKind::AndroidIntent);
             let is_dash = crate::player::is_dash_url(&link);
-            let has_extra_headers = headers.iter().any(|(name, _)| {
-                !name.eq_ignore_ascii_case("referer") && !name.eq_ignore_ascii_case("user-agent")
-            });
-            let eager_proxy = is_dash
-                || (matches!(
-                    kind,
-                    crate::tui::state::PlayerKind::Vlc
-                        | crate::tui::state::PlayerKind::AndroidIntent
-                ) && has_extra_headers);
+            let eager_proxy = should_start_eager_sidecar(kind, is_dash, &headers);
             let sidecar_sub = if is_android {
                 subtitle.as_deref()
             } else {
@@ -854,6 +863,18 @@ impl App {
                     || self.current_subject_provider() == ProviderKind::Addons
                     || self.current_subject_provider() == ProviderKind::Dramachi
                     || self.current_subject_provider().is_bdix()
+                    || matches!(
+                        self.current_subject_provider(),
+                        ProviderKind::Videasy
+                            | ProviderKind::HdBox
+                            | ProviderKind::FlixHqz
+                            | ProviderKind::HdToday
+                            | ProviderKind::SFlix
+                            | ProviderKind::MultiEmbed
+                            | ProviderKind::VidCore
+                            | ProviderKind::HiAnime
+                            | ProviderKind::Miruro
+                    )
                 {
                     if let Some(release) = self.get_selected_release() {
                         let Some(first_mirror) = release.mirrors.first().cloned() else {
@@ -871,11 +892,22 @@ impl App {
                             format!("Resolving {}...", first_mirror.label),
                         );
                         let max_height = Some(release.resolution_u64()).filter(|&h| h > 0);
+                        let subtitle = first_mirror
+                            .headers
+                            .iter()
+                            .find(|(name, _)| name.eq_ignore_ascii_case("X-MovieBox-Subtitle"))
+                            .map(|(_, value)| value.clone());
+                        let playback_headers = first_mirror
+                            .headers
+                            .iter()
+                            .filter(|(name, _)| !name.eq_ignore_ascii_case("X-MovieBox-Subtitle"))
+                            .cloned()
+                            .collect();
                         let direct_source = crate::providers::models::PlaybackSource {
                             provider: release.provider,
                             url: first_mirror.resolver_url.clone(),
-                            headers: first_mirror.headers.clone(),
-                            subtitle: None,
+                            headers: playback_headers,
+                            subtitle,
                             source_label: first_mirror.label.clone(),
                             max_height,
                         };
@@ -883,7 +915,18 @@ impl App {
                             || release.provider == ProviderKind::Dramachi
                             || release.provider == ProviderKind::BdixCircleFtp
                             || release.provider == ProviderKind::BdixDhakaFlix
-                        {
+                            || matches!(
+                                release.provider,
+                                ProviderKind::Videasy
+                                    | ProviderKind::HdBox
+                                    | ProviderKind::FlixHqz
+                                    | ProviderKind::HdToday
+                                    | ProviderKind::SFlix
+                                    | ProviderKind::MultiEmbed
+                                    | ProviderKind::VidCore
+                                    | ProviderKind::HiAnime
+                                    | ProviderKind::Miruro
+                            ) {
                             self.dispatch_playback_or_notify(direct_source);
                             return None;
                         } else {
@@ -1208,6 +1251,49 @@ impl App {
 #[cfg(test)]
 mod tests {
     use super::clean_player_error;
+
+    #[test]
+    fn vlc_uses_sidecar_for_provider_authentication_headers() {
+        use crate::tui::state::PlayerKind;
+
+        let cookie = vec![("Cookie".to_string(), "session=abc".to_string())];
+        let origin = vec![("Origin".to_string(), "https://player.example".to_string())];
+        let referer_and_agent = vec![
+            ("Referer".to_string(), "https://player.example/".to_string()),
+            ("User-Agent".to_string(), "MovieBox-Test".to_string()),
+        ];
+
+        assert!(super::should_start_eager_sidecar(
+            PlayerKind::Vlc,
+            false,
+            &cookie
+        ));
+        assert!(super::should_start_eager_sidecar(
+            PlayerKind::Vlc,
+            false,
+            &origin
+        ));
+        assert!(!super::should_start_eager_sidecar(
+            PlayerKind::Vlc,
+            false,
+            &referer_and_agent
+        ));
+        assert!(super::should_start_eager_sidecar(
+            PlayerKind::Vlc,
+            true,
+            &[]
+        ));
+        assert!(super::should_start_eager_sidecar(
+            PlayerKind::AndroidIntent,
+            false,
+            &cookie
+        ));
+        assert!(!super::should_start_eager_sidecar(
+            PlayerKind::Mpv,
+            false,
+            &cookie
+        ));
+    }
 
     #[test]
     fn failed_player_with_stderr_keeps_diagnostic() {

@@ -170,12 +170,12 @@ async fn download_verified(
     Ok(())
 }
 
-async fn is_executable(path: &Path) -> bool {
+async fn is_executable(path: &Path, version_flag: &str) -> bool {
     if !path.is_file() {
         return false;
     }
     tokio::process::Command::new(path)
-        .arg("--version")
+        .arg(version_flag)
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null())
         .status()
@@ -219,9 +219,20 @@ pub async fn resolve() -> Result<DownloadTools, String> {
         .map_err(|e| format!("Could not initialize tool downloader: {e}"))?;
 
     let yt_dlp = if let Some(path) = system_ytdlp {
-        path
+        if is_executable(Path::new(&path), "--version").await {
+            path
+        } else {
+            log::warn!(
+                "yt-dlp found on PATH could not be executed ({path}); installing the pinned copy."
+            );
+            if !is_executable(&yt_path, "--version").await {
+                log::info!("Installing yt-dlp {YTDLP_VERSION} for DASH downloads.");
+                download_verified(&client, yt_url, yt_hash, &yt_path, false).await?;
+            }
+            yt_path.to_string_lossy().into_owned()
+        }
     } else {
-        if !is_executable(&yt_path).await {
+        if !is_executable(&yt_path, "--version").await {
             log::info!("Installing yt-dlp {YTDLP_VERSION} for DASH downloads.");
             download_verified(&client, yt_url, yt_hash, &yt_path, false).await?;
         }
@@ -229,17 +240,31 @@ pub async fn resolve() -> Result<DownloadTools, String> {
     };
 
     let ffmpeg = if let Some(path) = system_ffmpeg {
-        path
+        if is_executable(Path::new(&path), "-version").await {
+            path
+        } else {
+            log::warn!(
+                "FFmpeg found on PATH could not be executed ({path}); installing the pinned copy."
+            );
+            if !is_executable(&ff_path, "-version").await {
+                log::info!("Installing FFmpeg {FFMPEG_VERSION} for DASH downloads.");
+                download_verified(&client, ff_url, ff_hash, &ff_path, ff_gzip).await?;
+            }
+            ff_path.to_string_lossy().into_owned()
+        }
     } else {
-        if !is_executable(&ff_path).await {
+        if !is_executable(&ff_path, "-version").await {
             log::info!("Installing FFmpeg {FFMPEG_VERSION} for DASH downloads.");
             download_verified(&client, ff_url, ff_hash, &ff_path, ff_gzip).await?;
         }
         ff_path.to_string_lossy().into_owned()
     };
 
-    if !is_executable(Path::new(&yt_dlp)).await || !is_executable(Path::new(&ffmpeg)).await {
-        return Err("The downloaded DASH tools could not be executed on this device.".into());
+    if !is_executable(Path::new(&yt_dlp), "--version").await {
+        return Err(format!("yt-dlp could not be executed from: {yt_dlp}"));
+    }
+    if !is_executable(Path::new(&ffmpeg), "-version").await {
+        return Err(format!("FFmpeg could not be executed from: {ffmpeg}"));
     }
     Ok(DownloadTools { yt_dlp, ffmpeg })
 }

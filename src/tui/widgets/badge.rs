@@ -161,6 +161,15 @@ pub fn provider_origin_tag(provider: ProviderKind) -> &'static str {
         ProviderKind::BdixDhakaFlix => "[DhakaFlix]",
         ProviderKind::Addons => "[Addon]",
         ProviderKind::Dramachi => "[Dramachi]",
+        ProviderKind::Videasy => "[Videasy]",
+        ProviderKind::HdBox => "[HdBox]",
+        ProviderKind::FlixHqz => "[FlixHQz]",
+        ProviderKind::HdToday => "[HDToday]",
+        ProviderKind::SFlix => "[SFlix]",
+        ProviderKind::MultiEmbed => "[MultiEmbed]",
+        ProviderKind::VidCore => "[VidCore]",
+        ProviderKind::HiAnime => "[HiAnime]",
+        ProviderKind::Miruro => "[Miruro]",
     }
 }
 
@@ -183,6 +192,14 @@ pub fn provider_badge_span<'a>(
             ProviderKind::BdixDhakaFlix => theme.sapphire,
             ProviderKind::Addons => theme.accent,
             ProviderKind::Dramachi => theme.rosewater,
+            ProviderKind::Videasy
+            | ProviderKind::HdBox
+            | ProviderKind::FlixHqz
+            | ProviderKind::HdToday
+            | ProviderKind::SFlix
+            | ProviderKind::MultiEmbed
+            | ProviderKind::VidCore => theme.sapphire,
+            ProviderKind::HiAnime | ProviderKind::Miruro => theme.rosewater,
         };
         Span::styled(tag, style)
     }

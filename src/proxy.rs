@@ -1,3 +1,4 @@
+use std::collections::HashSet;
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -83,6 +84,7 @@ struct ProxyContext {
     client: reqwest::Client,
     auth_headers: Arc<Vec<(String, String)>>,
     target_host: Option<String>,
+    allowed_hosts: Arc<Mutex<HashSet<String>>>,
     subtitle_url: Option<String>,
     max_height: Option<u64>,
     segment_cache: Arc<SegmentCache>,
@@ -220,11 +222,20 @@ pub async fn run_sidecar(
         }
     });
 
+    let target_host = extract_host_authority(&target_url);
+    let mut allowed_hosts = HashSet::new();
+    if let Some(host) = &target_host {
+        allowed_hosts.insert(host.clone());
+    }
+    if let Some(host) = subtitle_url.as_deref().and_then(extract_host_authority) {
+        allowed_hosts.insert(host);
+    }
     let ctx = ProxyContext {
         proxy_port: port,
         client,
         auth_headers: Arc::new(headers),
-        target_host: extract_host_authority(&target_url),
+        target_host,
+        allowed_hosts: Arc::new(Mutex::new(allowed_hosts)),
         subtitle_url,
         max_height,
         segment_cache: Arc::new(SegmentCache::default()),
@@ -284,7 +295,10 @@ pub(crate) fn extract_host_authority(url: &str) -> Option<String> {
 }
 
 pub(crate) fn should_forward_header(forward_all: bool, name: &str) -> bool {
-    forward_all || name.eq_ignore_ascii_case("user-agent") || name.eq_ignore_ascii_case("referer")
+    forward_all
+        || name.eq_ignore_ascii_case("user-agent")
+        || name.eq_ignore_ascii_case("referer")
+        || name.eq_ignore_ascii_case("origin")
 }
 
 async fn handle_connection(
@@ -361,12 +375,13 @@ async fn handle_connection(
         };
         let extracted_host = extract_host_authority(&target_url);
         let sub_host = subtitle_url.and_then(extract_host_authority);
-        let is_allowed = match (target_host, extracted_host.as_deref()) {
-            (Some(allowed), Some(extracted)) => {
-                extracted == allowed || (sub_host.is_some() && extracted_host == sub_host)
-            }
-            _ => false,
-        };
+        let is_allowed = extracted_host.as_ref().is_some_and(|host| {
+            ctx.allowed_hosts
+                .lock()
+                .map(|allowed| allowed.contains(host))
+                .unwrap_or(false)
+                || (sub_host.as_ref() == Some(host) && sub_host.is_some())
+        });
         if !is_allowed {
             let response =
                 "HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
@@ -510,6 +525,56 @@ async fn handle_connection(
             .and_then(|v| v.to_str().ok())
             .and_then(|s| s.parse::<usize>().ok());
 
+        let is_hls_manifest = is_hls_url(&target_url)
+            || upstream_res
+                .headers()
+                .get(reqwest::header::CONTENT_TYPE)
+                .and_then(|v| v.to_str().ok())
+                .map(|ct| ct.to_ascii_lowercase().contains("mpegurl"))
+                .unwrap_or(false);
+        let within_manifest_limit = content_length.is_none_or(|len| len <= MAX_MANIFEST_BYTES);
+        if is_hls_manifest && status.is_success() && within_manifest_limit {
+            let manifest_bytes = upstream_res.bytes().await?;
+            if manifest_bytes.len() > MAX_MANIFEST_BYTES {
+                let body = "Manifest too large";
+                let response = format!(
+                    "HTTP/1.1 502 Bad Gateway\r\nContent-Type: text/plain\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    body.len()
+                );
+                writer.write_all(response.as_bytes()).await?;
+                writer.flush().await?;
+                return Ok(());
+            }
+            let manifest = String::from_utf8_lossy(&manifest_bytes);
+            let (rewritten, referenced_hosts) =
+                rewrite_hls_manifest(&manifest, &target_url, proxy_port);
+            if let Ok(mut allowed) = ctx.allowed_hosts.lock() {
+                for host in referenced_hosts {
+                    if allowed.len() >= 64 {
+                        break;
+                    }
+                    allowed.insert(host);
+                }
+            }
+            let bytes = rewritten.as_bytes();
+            let conn_header = if client_close {
+                "Connection: close\r\n"
+            } else {
+                "Connection: keep-alive\r\n"
+            };
+            let headers_out = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: application/vnd.apple.mpegurl\r\nContent-Length: {}\r\nAccess-Control-Allow-Origin: *\r\n{conn_header}\r\n",
+                bytes.len()
+            );
+            writer.write_all(headers_out.as_bytes()).await?;
+            writer.write_all(bytes).await?;
+            writer.flush().await?;
+            if client_close {
+                return Ok(());
+            }
+            continue;
+        }
+
         let is_dash_manifest = crate::player::is_dash_url(&target_url)
             || upstream_res
                 .headers()
@@ -517,8 +582,6 @@ async fn handle_connection(
                 .and_then(|v| v.to_str().ok())
                 .map(|ct| ct.contains("dash+xml") || ct.contains("xml"))
                 .unwrap_or(false);
-
-        let within_manifest_limit = content_length.is_none_or(|len| len <= MAX_MANIFEST_BYTES);
 
         if is_dash_manifest && status.is_success() && within_manifest_limit {
             let manifest_bytes = upstream_res.bytes().await?;
@@ -598,6 +661,104 @@ async fn handle_connection(
             return Ok(());
         }
     }
+}
+
+fn is_hls_url(url: &str) -> bool {
+    url.split(['?', '#'])
+        .next()
+        .unwrap_or("")
+        .to_ascii_lowercase()
+        .ends_with(".m3u8")
+}
+
+fn hls_proxy_url(raw: &str, base: &str, proxy_port: u16) -> Option<(String, String)> {
+    let resolved = url::Url::parse(base).ok()?.join(raw).ok()?;
+    if !is_safe_proxy_url(resolved.as_str()) {
+        return None;
+    }
+    let scheme = resolved.scheme();
+    if scheme != "http" && scheme != "https" {
+        return None;
+    }
+    let host = resolved.host_str()?;
+    let authority = if host.contains(':') {
+        format!(
+            "[{host}]{}",
+            resolved.port().map(|p| format!(":{p}")).unwrap_or_default()
+        )
+    } else {
+        format!(
+            "{host}{}",
+            resolved.port().map(|p| format!(":{p}")).unwrap_or_default()
+        )
+    };
+    let mut local = format!(
+        "http://127.0.0.1:{proxy_port}/{scheme}/{authority}{}",
+        if resolved.path().is_empty() {
+            "/"
+        } else {
+            resolved.path()
+        }
+    );
+    if let Some(query) = resolved.query() {
+        local.push('?');
+        local.push_str(query);
+    }
+    Some((local, authority))
+}
+
+fn rewrite_hls_manifest(
+    manifest: &str,
+    manifest_url: &str,
+    proxy_port: u16,
+) -> (String, HashSet<String>) {
+    let mut hosts = HashSet::new();
+    let mut output = String::with_capacity(manifest.len().saturating_add(256));
+    for line in manifest.lines() {
+        let trimmed = line.trim();
+        if trimmed.is_empty() {
+            output.push_str(line);
+            output.push('\n');
+            continue;
+        }
+        if trimmed.starts_with('#') {
+            let mut rewritten_line = line.to_string();
+            let mut search_from = 0usize;
+            while let Some(relative) = rewritten_line[search_from..].find("URI=") {
+                let start = search_from + relative + 4;
+                let bytes = rewritten_line.as_bytes();
+                if start >= bytes.len() || (bytes[start] != b'"' && bytes[start] != b'\'') {
+                    search_from = start.min(bytes.len());
+                    if search_from >= bytes.len() {
+                        break;
+                    }
+                    continue;
+                }
+                let quote = bytes[start] as char;
+                let value_start = start + 1;
+                let Some(end_rel) = rewritten_line[value_start..].find(quote) else {
+                    break;
+                };
+                let value_end = value_start + end_rel;
+                let raw_uri = rewritten_line[value_start..value_end].to_string();
+                if let Some((local, host)) = hls_proxy_url(&raw_uri, manifest_url, proxy_port) {
+                    hosts.insert(host);
+                    rewritten_line.replace_range(value_start..value_end, &local);
+                    search_from = value_start + local.len() + 1;
+                } else {
+                    search_from = value_end + 1;
+                }
+            }
+            output.push_str(&rewritten_line);
+        } else if let Some((local, host)) = hls_proxy_url(trimmed, manifest_url, proxy_port) {
+            hosts.insert(host);
+            output.push_str(&local);
+        } else {
+            output.push_str(line);
+        }
+        output.push('\n');
+    }
+    (output, hosts)
 }
 
 fn is_m4s_segment(url: &str) -> bool {
@@ -1113,6 +1274,53 @@ mod tests {
     use super::*;
 
     #[test]
+    fn test_rewrite_hls_manifest_routes_segments_keys_maps_and_nested_playlists() {
+        let manifest = r#"#EXTM3U
+#EXT-X-KEY:METHOD=AES-128,URI="https://keys.example.net/key.bin?token=k"
+#EXT-X-MAP:URI="init.mp4"
+variant/index.m3u8
+segment001.ts?sig=abc
+"#;
+        let (rewritten, hosts) = rewrite_hls_manifest(
+            manifest,
+            "https://media.example.com/master.m3u8?auth=top",
+            8765,
+        );
+        assert!(rewritten.contains("http://127.0.0.1:8765/https/keys.example.net/key.bin?token=k"));
+        assert!(rewritten.contains("http://127.0.0.1:8765/https/media.example.com/init.mp4"));
+        assert!(
+            rewritten.contains("http://127.0.0.1:8765/https/media.example.com/variant/index.m3u8")
+        );
+        assert!(
+            rewritten
+                .contains("http://127.0.0.1:8765/https/media.example.com/segment001.ts?sig=abc")
+        );
+        assert!(hosts.contains("keys.example.net"));
+        assert!(hosts.contains("media.example.com"));
+    }
+
+    #[test]
+    fn test_rewrite_hls_manifest_leaves_unsafe_uri_unproxied() {
+        let manifest = r#"#EXTM3U
+#EXT-X-KEY:METHOD=NONE,URI="file:///etc/passwd"
+"#;
+        let (rewritten, hosts) =
+            rewrite_hls_manifest(manifest, "https://media.example.com/master.m3u8", 8765);
+        assert!(rewritten.contains("file:///etc/passwd"));
+        assert!(hosts.is_empty());
+    }
+
+    #[test]
+    fn test_forward_header_policy_preserves_origin_without_forwarding_cookies_to_cdn() {
+        assert!(should_forward_header(false, "User-Agent"));
+        assert!(should_forward_header(false, "Referer"));
+        assert!(should_forward_header(false, "Origin"));
+        assert!(!should_forward_header(false, "Cookie"));
+        assert!(!should_forward_header(false, "Authorization"));
+        assert!(should_forward_header(true, "Cookie"));
+    }
+
+    #[test]
     fn test_extract_target_url() {
         assert_eq!(
             extract_target_url("/https/sacdn.example.com/dash/index.mpd").as_deref(),
@@ -1467,6 +1675,7 @@ mod tests {
             client: crate::net::http_client_builder_base().build().unwrap(),
             auth_headers: Arc::new(Vec::new()),
             target_host: Some(addr.to_string()),
+            allowed_hosts: Arc::new(Mutex::new(HashSet::from([addr.to_string()]))),
             subtitle_url: None,
             max_height: Some(720),
             segment_cache: Arc::new(SegmentCache::default()),

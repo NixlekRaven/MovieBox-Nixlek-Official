@@ -16,15 +16,42 @@ pub enum ProviderKind {
     Addons,
     #[serde(rename = "dramachi")]
     Dramachi,
+    #[serde(rename = "videasy")]
+    Videasy,
+    #[serde(rename = "hdbox")]
+    HdBox,
+    #[serde(rename = "flixhqz")]
+    FlixHqz,
+    #[serde(rename = "hdtoday")]
+    HdToday,
+    #[serde(rename = "sflix")]
+    SFlix,
+    #[serde(rename = "multiembed")]
+    MultiEmbed,
+    #[serde(rename = "vidcore")]
+    VidCore,
+    #[serde(rename = "hianime")]
+    HiAnime,
+    #[serde(rename = "miruro")]
+    Miruro,
 }
 
 impl ProviderKind {
-    pub const ENABLED: [Self; 5] = [
+    pub const ENABLED: [Self; 14] = [
         Self::MovieBox,
         Self::FourKHdHub,
         Self::Dramachi,
         Self::BdixCircleFtp,
         Self::BdixDhakaFlix,
+        Self::Videasy,
+        Self::HdBox,
+        Self::FlixHqz,
+        Self::HdToday,
+        Self::SFlix,
+        Self::MultiEmbed,
+        Self::VidCore,
+        Self::HiAnime,
+        Self::Miruro,
     ];
 
     pub const fn cache_key(self) -> &'static str {
@@ -35,6 +62,15 @@ impl ProviderKind {
             Self::BdixDhakaFlix => "bdix_dhakaflix",
             Self::Addons => "addons",
             Self::Dramachi => "dramachi",
+            Self::Videasy => "videasy",
+            Self::HdBox => "hdbox",
+            Self::FlixHqz => "flixhqz",
+            Self::HdToday => "hdtoday",
+            Self::SFlix => "sflix",
+            Self::MultiEmbed => "multiembed",
+            Self::VidCore => "vidcore",
+            Self::HiAnime => "hianime",
+            Self::Miruro => "miruro",
         }
     }
 
@@ -46,6 +82,15 @@ impl ProviderKind {
             Self::BdixDhakaFlix => "DhakaFlix (BDIX)",
             Self::Addons => "Addons",
             Self::Dramachi => "Dramachi",
+            Self::Videasy => "Videasy",
+            Self::HdBox => "HdBox",
+            Self::FlixHqz => "FlixHQz",
+            Self::HdToday => "HDToday",
+            Self::SFlix => "SFlix",
+            Self::MultiEmbed => "MultiEmbed",
+            Self::VidCore => "VidCore",
+            Self::HiAnime => "HiAnime",
+            Self::Miruro => "Miruro",
         }
     }
 
@@ -57,6 +102,15 @@ impl ProviderKind {
             "bdix_dhakaflix" | "dhakaflix (bdix)" => Some(Self::BdixDhakaFlix),
             "addons" | "addon" => Some(Self::Addons),
             "dramachi" => Some(Self::Dramachi),
+            "videasy" => Some(Self::Videasy),
+            "hdbox" => Some(Self::HdBox),
+            "flixhqz" => Some(Self::FlixHqz),
+            "hdtoday" => Some(Self::HdToday),
+            "sflix" => Some(Self::SFlix),
+            "multiembed" => Some(Self::MultiEmbed),
+            "vidcore" => Some(Self::VidCore),
+            "hianime" => Some(Self::HiAnime),
+            "miruro" => Some(Self::Miruro),
             _ => None,
         }
     }
@@ -285,6 +339,15 @@ impl Release {
                 ProviderKind::BdixDhakaFlix => "DhakaFlix",
                 ProviderKind::Addons => "Addon",
                 ProviderKind::Dramachi => "Dramachi",
+                ProviderKind::Videasy => "Videasy",
+                ProviderKind::HdBox => "HdBox",
+                ProviderKind::FlixHqz => "FlixHQz",
+                ProviderKind::HdToday => "HDToday",
+                ProviderKind::SFlix => "SFlix",
+                ProviderKind::MultiEmbed => "MultiEmbed",
+                ProviderKind::VidCore => "VidCore",
+                ProviderKind::HiAnime => "HiAnime",
+                ProviderKind::Miruro => "Miruro",
                 ProviderKind::MovieBox => "Direct",
             })
     }
@@ -468,6 +531,25 @@ pub fn parse_size_bytes(text: &str) -> Option<u64> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn external_provider_kinds_round_trip_and_are_toggleable() {
+        let providers = [
+            ProviderKind::Videasy,
+            ProviderKind::HdBox,
+            ProviderKind::FlixHqz,
+            ProviderKind::HdToday,
+            ProviderKind::SFlix,
+            ProviderKind::MultiEmbed,
+            ProviderKind::VidCore,
+            ProviderKind::HiAnime,
+            ProviderKind::Miruro,
+        ];
+        for provider in providers {
+            assert_eq!(ProviderKind::parse(provider.cache_key()), Some(provider));
+            assert!(ProviderKind::ENABLED.contains(&provider));
+        }
+    }
 
     #[test]
     fn test_release_resolution_parsing() {
