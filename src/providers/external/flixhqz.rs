@@ -99,9 +99,6 @@ impl FlixHqzClient {
             let mut sources = Vec::new();
             for entry in entries {
                 let mut normalized = entry.clone();
-                if normalized.get("type").is_none() {
-                    normalized["type"] = Value::String("application/vnd.apple.mpegurl".into());
-                }
                 if let Ok(source) = source_from_json(&normalized, "FlixHQz", &inherited) {
                     if !sources
                         .iter()
