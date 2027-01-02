@@ -1,4 +1,4 @@
-//! Videasy source resolver using the current speedracelight source API.
+//! Videasy source resolver using the current Vidy/WeCollege source API.
 //! Videasy rotates its source servers and encryption format; decryption is
 //! delegated to the maintained EncDec endpoint rather than guessing a local
 //! cipher implementation.
