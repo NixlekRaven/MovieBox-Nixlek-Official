@@ -150,54 +150,91 @@ impl HdBoxClient {
             return Err(ProviderError::NotFound);
         }
         let guest_token = self.guest_token().await?;
-        let search_url = format!(
-            "{SEARCH_BASE}/web/searchResult?keyword={}",
-            url::form_urlencoded::byte_serialize(title.as_bytes()).collect::<String>()
-        );
-        let search_html = self
+        // Prefer the structured search API. The SSR search page is retained
+        // as a fallback because MovieBox sometimes changes its search payload.
+        let search_payload = json!({ "keyword": title, "page": 1, "perPage": 20 });
+        let mut search_request = self
             .client
-            .get(&search_url)
+            .post(format!("{API_BASE}/subject/search"))
+            .json(&search_payload)
             .header(reqwest::header::USER_AGENT, USER_AGENT)
             .header(reqwest::header::ORIGIN, SEARCH_BASE)
             .header(reqwest::header::REFERER, format!("{SEARCH_BASE}/"))
-            .send()
-            .await
-            .map_err(|e| ProviderError::Network(e.to_string()))?
-            .error_for_status()
-            .map_err(|e| ProviderError::Unavailable(e.to_string()))?
-            .text()
-            .await
-            .map_err(|e| ProviderError::Network(e.to_string()))?;
-        let resolved_slug = find_matching_detail_slug(&search_html, title, media_type)
-            .ok_or(ProviderError::NotFound)?;
+            .header(reqwest::header::ACCEPT, "application/json")
+            .header("X-Client-Info", r#"{"timezone":"Asia/Dhaka"}"#)
+            .header("X-Request-Lang", "en");
+        if let Some(token) = guest_token.as_deref().filter(|value| !value.is_empty()) {
+            search_request = search_request.bearer_auth(token);
+        }
+        let api_search = search_request.send().await;
+        let mut selected = match api_search {
+            Ok(response) if response.status().is_success() => response
+                .json::<Value>()
+                .await
+                .ok()
+                .and_then(|payload| find_matching_subject(&payload, title, media_type)),
+            _ => None,
+        };
 
-        let detail = self
-            .get_json(
-                &format!(
-                    "{API_BASE}/detail?detailPath={}",
-                    url::form_urlencoded::byte_serialize(resolved_slug.as_bytes())
-                        .collect::<String>()
-                ),
-                &format!("{SEARCH_BASE}/"),
-                SEARCH_BASE,
-                guest_token.as_deref(),
-            )
-            .await?;
-        let subject_id = detail
-            .pointer("/data/subject/subjectId")
-            .or_else(|| detail.pointer("/subject/subjectId"))
-            .and_then(|value| {
-                value
-                    .as_str()
-                    .map(str::to_string)
-                    .or_else(|| value.as_u64().map(|number| number.to_string()))
-            })
-            .filter(|id| !id.is_empty())
-            .ok_or_else(|| {
-                ProviderError::Parsing(format!(
-                    "HdBox detail response did not contain data.subject.subjectId for slug {resolved_slug}"
-                ))
-            })?;
+        if selected.is_none() {
+            let search_url = format!(
+                "{SEARCH_BASE}/web/searchResult?keyword={}",
+                url::form_urlencoded::byte_serialize(title.as_bytes()).collect::<String>()
+            );
+            let search_html = self
+                .client
+                .get(&search_url)
+                .header(reqwest::header::USER_AGENT, USER_AGENT)
+                .header(reqwest::header::ORIGIN, SEARCH_BASE)
+                .header(reqwest::header::REFERER, format!("{SEARCH_BASE}/"))
+                .send()
+                .await
+                .map_err(|error| {
+                    ProviderError::Network(format!("HdBox search request to {search_url} failed: {error}"))
+                })?
+                .error_for_status()
+                .map_err(|error| {
+                    ProviderError::Unavailable(format!("HdBox search endpoint {search_url} failed: {error}"))
+                })?
+                .text()
+                .await
+                .map_err(|error| ProviderError::Network(format!("HdBox search response could not be read: {error}")))?;
+            selected = find_matching_detail_slug(&search_html, title, media_type)
+                .map(|slug| (slug, String::new()));
+        }
+        let (resolved_slug, search_subject_id) = selected.ok_or(ProviderError::NotFound)?;
+
+        let subject_id = if !search_subject_id.is_empty() {
+            search_subject_id
+        } else {
+            let detail = self
+                .get_json(
+                    &format!(
+                        "{API_BASE}/detail?detailPath={}",
+                        url::form_urlencoded::byte_serialize(resolved_slug.as_bytes())
+                            .collect::<String>()
+                    ),
+                    &format!("{SEARCH_BASE}/"),
+                    SEARCH_BASE,
+                    guest_token.as_deref(),
+                )
+                .await?;
+            detail
+                .pointer("/data/subject/subjectId")
+                .or_else(|| detail.pointer("/subject/subjectId"))
+                .and_then(|value| {
+                    value
+                        .as_str()
+                        .map(str::to_string)
+                        .or_else(|| value.as_u64().map(|number| number.to_string()))
+                })
+                .filter(|id| !id.is_empty())
+                .ok_or_else(|| {
+                    ProviderError::Parsing(format!(
+                        "HdBox detail response did not contain data.subject.subjectId for slug {resolved_slug}"
+                    ))
+                })?
+        };
 
         let is_tv = media_type == MediaType::Series;
         let season_num = season.unwrap_or(1);
@@ -390,6 +427,66 @@ fn collect_source_objects(value: &Value, output: &mut Vec<Value>, depth: usize) 
     }
 }
 
+fn find_matching_subject(
+    payload: &Value,
+    title: &str,
+    _media_type: MediaType,
+) -> Option<(String, String)> {
+    let target = normalize_slug(title);
+    if target.is_empty() {
+        return None;
+    }
+    let items = payload
+        .pointer("/data/items")
+        .or_else(|| payload.pointer("/data/list"))
+        .or_else(|| payload.get("items"))
+        .or_else(|| payload.get("list"))?
+        .as_array()?;
+    let mut ranked = Vec::new();
+    for item in items {
+        let subject = item.get("subject").unwrap_or(item);
+        let candidate_title = subject
+            .get("title")
+            .or_else(|| item.get("title"))
+            .and_then(Value::as_str)
+            .unwrap_or_default();
+        let slug = subject
+            .get("detailPath")
+            .or_else(|| item.get("detailPath"))
+            .and_then(Value::as_str)?;
+        let subject_id = subject
+            .get("subjectId")
+            .or_else(|| item.get("subjectId"))
+            .and_then(|value| {
+                value
+                    .as_str()
+                    .map(str::to_string)
+                    .or_else(|| value.as_u64().map(|number| number.to_string()))
+            })
+            .unwrap_or_default();
+        let normalized_title = normalize_slug(candidate_title);
+        let normalized_slug = normalize_slug(slug);
+        let score = if normalized_title == target || normalized_slug == target {
+            4
+        } else if (!normalized_title.is_empty() && normalized_title.contains(&target))
+            || normalized_slug.starts_with(&target)
+            || normalized_slug.contains(&target)
+        {
+            3
+        } else if target.starts_with(&normalized_title) && normalized_title.len() >= 5 {
+            2
+        } else {
+            continue;
+        };
+        ranked.push((score, slug.to_string(), subject_id));
+    }
+    ranked.sort_by(|left, right| right.0.cmp(&left.0));
+    ranked
+        .into_iter()
+        .next()
+        .map(|(_, slug, subject_id)| (slug, subject_id))
+}
+
 /// Select only a search result that actually matches the requested title.
 /// The old implementation assigned unrelated results a fallback score of 1,
 /// which meant it could resolve the first unrelated title on an unsuccessful
@@ -455,6 +552,30 @@ mod tests {
         assert_eq!(parse_guest_token(r#"{"token":"guest-123"}"#).as_deref(), Some("guest-123"));
         assert_eq!(parse_cookie_token("sid=abc; token=guest-456; Path=/").as_deref(), Some("guest-456"));
         assert_eq!(parse_cookie_token("sid=abc; Path=/"), None);
+    }
+
+    #[test]
+    fn api_search_selects_matching_subject_and_id() {
+        let payload = serde_json::json!({
+            "data": {"items": [
+                {"title":"Unrelated Film","detailPath":"unrelated-film-123","subjectId":"1"},
+                {"title":"Naruto","detailPath":"naruto-2D7JgAQBGX3","subjectId":"3325889774849773352"}
+            ]}
+        });
+        assert_eq!(
+            find_matching_subject(&payload, "Naruto", MediaType::Movie),
+            Some(("naruto-2D7JgAQBGX3".into(), "3325889774849773352".into()))
+        );
+    }
+
+    #[test]
+    fn api_search_does_not_choose_an_unrelated_subject() {
+        let payload = serde_json::json!({
+            "data": {"items": [
+                {"title":"Unrelated Film","detailPath":"unrelated-film-123","subjectId":"1"}
+            ]}
+        });
+        assert_eq!(find_matching_subject(&payload, "Naruto", MediaType::Movie), None);
     }
 
     #[test]
