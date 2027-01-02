@@ -1844,6 +1844,7 @@ dependencies = [
  "ratatui",
  "ratatui-crossterm",
  "ratatui-image",
+ "regex",
  "reqwest",
  "rmp-serde",
  "rustls",
