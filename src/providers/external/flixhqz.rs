@@ -397,14 +397,12 @@ fn episode_path_matches(path: &str, season: usize, episode: usize) -> bool {
         && episode_part.parse::<usize>().ok() == Some(episode)
 }
 
-fn extract_player_token(html: &str, is_episode: bool) -> Option<String> {
+fn extract_player_token(html: &str, _is_episode: bool) -> Option<String> {
     let document = Html::parse_document(html);
-    let id = if is_episode {
-        "#series-player[data-token]"
-    } else {
-        "#main-wrapper[data-token]"
-    };
-    let selector = Selector::parse(id).ok()?;
+    // The current flixhqz.net player shell uses #series-player for both movie
+    // and episode pages. The older #main-wrapper selector belongs to a
+    // different template and produces a false "missing data-token" result.
+    let selector = Selector::parse("#series-player[data-token]").ok()?;
     document
         .select(&selector)
         .next()
@@ -534,7 +532,7 @@ mod tests {
         );
         assert_eq!(
             extract_player_token(
-                r#"<div id="main-wrapper" data-token="token456"></div>"#,
+                r#"<div id="series-player" data-token="token456"></div>"#,
                 false
             )
             .as_deref(),
