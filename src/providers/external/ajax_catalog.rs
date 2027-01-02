@@ -538,8 +538,11 @@ fn classify_media_mime(url: &str, source_type: &str) -> Option<&'static str> {
     } else if path.ends_with(".m3u8")
         || lower_type.contains("mpegurl")
         || lower_type.contains("m3u8")
+        || lower_type.contains("hls")
     {
         Some("application/vnd.apple.mpegurl")
+    } else if path.ends_with(".mpd") || lower_type.contains("dash") {
+        Some("application/dash+xml")
     } else {
         None
     }
@@ -562,6 +565,14 @@ mod tests {
         assert_eq!(
             classify_media_mime("https://cdn.example/play", "application/x-mpegURL"),
             Some("application/vnd.apple.mpegurl")
+        );
+        assert_eq!(
+            classify_media_mime("https://cdn.example/play", "hls"),
+            Some("application/vnd.apple.mpegurl")
+        );
+        assert_eq!(
+            classify_media_mime("https://cdn.example/manifest.mpd", ""),
+            Some("application/dash+xml")
         );
     }
 
