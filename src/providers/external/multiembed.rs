@@ -67,9 +67,7 @@ impl MultiEmbedClient {
             request = request.header(reqwest::header::COOKIE, cookie_header);
         }
         let response = request.send().await.map_err(|error| {
-            ProviderError::Network(format!(
-                "MultiEmbed request to {url} failed: {error}"
-            ))
+            ProviderError::Network(format!("MultiEmbed request to {url} failed: {error}"))
         })?;
         let status = response.status();
         if !status.is_success() {
