@@ -263,7 +263,7 @@ impl ReleaseProvider for MovieTvProvider {
     ) -> Result<Vec<Release>, ProviderError> {
         let details = self.details(id).await?;
         let (tmdb_id, _) = self.parse_id(id)?;
-        let year = details.year();
+        let year = details.year.clone();
         let is_series = details.media_type == MediaType::Series;
         let season_arg = is_series.then_some(season);
         let episode_arg = is_series.then_some(episode);
