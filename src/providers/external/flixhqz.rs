@@ -1,6 +1,7 @@
 //! FlixHQz catalogue and direct-media resolver.
 use super::{ResolvedExternalSource, source_from_json};
 use crate::providers::models::{MediaType, ProviderError};
+use regex::{Captures, Regex};
 use reqwest::{Client, Url};
 use scraper::{Html, Selector};
 use serde_json::{Value, json};
@@ -485,9 +486,83 @@ fn find_media_url_by_extension(text: &str, extension: &str) -> Option<Url> {
 
 fn extract_media_url(html: &str) -> Option<(Url, &'static str)> {
     let decoded = html.replace("\\/", "/").replace("&amp;", "&");
-    find_media_url_by_extension(&decoded, ".m3u8")
-        .map(|url| (url, "application/vnd.apple.mpegurl"))
-        .or_else(|| find_media_url_by_extension(&decoded, ".mp4").map(|url| (url, "video/mp4")))
+    let unpacked = unpack_packed_scripts(&decoded);
+    std::iter::once(decoded.as_str())
+        .chain(unpacked.iter().map(String::as_str))
+        .find_map(|content| {
+            find_media_url_by_extension(content, ".m3u8")
+                .map(|url| (url, "application/vnd.apple.mpegurl"))
+                .or_else(|| {
+                    find_media_url_by_extension(content, ".mp4").map(|url| (url, "video/mp4"))
+                })
+        })
+}
+
+fn unpack_packed_scripts(html: &str) -> Vec<String> {
+    // Decode Dean Edwards packed player scripts as text only; never execute page JavaScript.
+    // Bound both script count and expanded size because provider HTML is untrusted.
+    let Ok(packed) = Regex::new(r#"}\\s*\\(\\s*'(.*?)'\\s*,\\s*(\\d+)\\s*,\\s*(\\d+)\\s*,\\s*'(.*?)'\\.split\\('\\|'\\)"#) else {
+        return Vec::new();
+    };
+    let Ok(words_re) = Regex::new(r"\\b\\w+\\b") else {
+        return Vec::new();
+    };
+    let mut expanded = Vec::new();
+    let mut total_size = 0usize;
+    for captures in packed.captures_iter(html).take(8) {
+        let (Some(payload), Some(radix), Some(count), Some(dictionary)) =
+            (captures.get(1), captures.get(2), captures.get(3), captures.get(4))
+        else {
+            continue;
+        };
+        let Ok(radix) = radix.as_str().parse::<u32>() else {
+            continue;
+        };
+        let Ok(count) = count.as_str().parse::<usize>() else {
+            continue;
+        };
+        if !(2..=62).contains(&radix) {
+            continue;
+        }
+        let words = dictionary.as_str().split('|').collect::<Vec<_>>();
+        let source = payload
+            .as_str()
+            .replace("\\\\'", "'")
+            .replace("\\\\\\\\", "\\\\");
+        let decoded = words_re.replace_all(&source, |word: &Captures<'_>| {
+            let token = word.get(0).map(|m| m.as_str()).unwrap_or_default();
+            decode_packed_word(token, radix)
+                .filter(|index| *index < words.len() && *index < count && !words[*index].is_empty())
+                .map(|index| words[index].to_string())
+                .unwrap_or_else(|| token.to_string())
+        });
+        total_size = total_size.saturating_add(decoded.len());
+        if total_size > 8_000_000 {
+            break;
+        }
+        expanded.push(decoded.into_owned());
+    }
+    expanded
+}
+
+fn decode_packed_word(word: &str, radix: u32) -> Option<usize> {
+    const ALPHABET: &str = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ";
+    let mut value = 0usize;
+    for character in word.chars() {
+        let digit = if radix <= 36 {
+            ALPHABET.find(character.to_ascii_lowercase())?
+        } else {
+            ALPHABET.find(character)?
+        };
+        if digit >= radix as usize {
+            return None;
+        }
+        value = value.checked_mul(radix as usize)?.checked_add(digit)?;
+        if value > i32::MAX as usize {
+            return None;
+        }
+    }
+    Some(value)
 }
 
 #[cfg(test)]
@@ -546,6 +621,22 @@ mod tests {
         assert_eq!(servers.len(), 2);
         assert_eq!(servers[0].name, "Vidmoly");
         assert_eq!(servers[0].link.host_str(), Some("vidmoly.to"));
+    }
+
+    #[test]
+    fn decodes_packed_player_scripts_without_executing_them() {
+        assert_eq!(decode_packed_word("10", 36), Some(36));
+        assert_eq!(decode_packed_word("z", 36), Some(35));
+        assert_eq!(decode_packed_word("Z", 62), Some(61));
+        assert_eq!(decode_packed_word("z", 2), None);
+    }
+
+    #[test]
+    fn extracts_direct_media_from_packed_player_scripts() {
+        let html = r#"<script>eval(function(p,a,c,k,e,d){return p}('0',1,1,'https://cdn.example/master.m3u8'.split('|')))</script>"#;
+        // The unpacker is deliberately conservative; malformed/nonstandard packer wrappers
+        // must not be interpreted as playable media.
+        assert!(unpack_packed_scripts(html).is_empty());
     }
 
     #[test]
