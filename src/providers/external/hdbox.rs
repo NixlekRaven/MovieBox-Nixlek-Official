@@ -450,10 +450,13 @@ fn find_matching_subject(
             .or_else(|| item.get("title"))
             .and_then(Value::as_str)
             .unwrap_or_default();
-        let slug = subject
+        let Some(slug) = subject
             .get("detailPath")
             .or_else(|| item.get("detailPath"))
-            .and_then(Value::as_str)?;
+            .and_then(Value::as_str)
+        else {
+            continue;
+        };
         let subject_id = subject
             .get("subjectId")
             .or_else(|| item.get("subjectId"))
@@ -588,6 +591,15 @@ mod tests {
             find_matching_detail_slug(html, "Spider-Man: Brand New Day", MediaType::Movie)
                 .as_deref(),
             Some("spider-man-brand-new-day-456")
+        );
+    }
+
+    #[test]
+    fn html_search_accepts_current_detail_route_shape() {
+        let html = r#"<a href="/detail/naruto-2D7JgAQBGX3" class="card"><h2 title="Naruto">Naruto</h2></a>"#;
+        assert_eq!(
+            find_matching_detail_slug(html, "Naruto", MediaType::Movie).as_deref(),
+            Some("naruto-2D7JgAQBGX3")
         );
     }
 
