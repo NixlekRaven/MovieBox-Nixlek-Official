@@ -844,13 +844,32 @@ fn source_mirrors_from_data(
                     }
                     let format = stream
                         .get("format")
+                        .or_else(|| stream.get("type"))
                         .and_then(Value::as_str)
-                        .unwrap_or("hls");
+                        .unwrap_or("");
                     let path = url.path().to_ascii_lowercase();
-                    let direct_file = format.eq_ignore_ascii_case("mp4")
-                        || path.ends_with(".mp4")
+                    let is_hls = path.ends_with(".m3u8")
+                        || format.eq_ignore_ascii_case("hls")
+                        || format.eq_ignore_ascii_case("m3u8")
+                        || format.eq_ignore_ascii_case("application/vnd.apple.mpegurl");
+                    let is_dash = path.ends_with(".mpd")
+                        || format.eq_ignore_ascii_case("dash")
+                        || format.eq_ignore_ascii_case("mpd")
+                        || format.eq_ignore_ascii_case("application/dash+xml");
+                    let direct_file = path.ends_with(".mp4")
                         || path.ends_with(".mkv")
-                        || path.ends_with(".webm");
+                        || path.ends_with(".webm")
+                        || format.eq_ignore_ascii_case("mp4")
+                        || format.eq_ignore_ascii_case("video/mp4")
+                        || format.eq_ignore_ascii_case("webm")
+                        || format.eq_ignore_ascii_case("mkv");
+                    // The pipe can return extensionless URLs, but an absent
+                    // format is not evidence that the URL is HLS. Only expose
+                    // a stream when its URL or explicit metadata identifies a
+                    // media format; never send an embed page to VLC.
+                    if !is_hls && !is_dash && !direct_file {
+                        continue;
+                    }
                     let mut source_headers = headers.clone();
                     if let Some(object) = stream.get("headers").and_then(Value::as_object) {
                         for (name, value) in object {
@@ -1054,6 +1073,29 @@ mod tests {
         assert!(mirrors[0].headers.iter().any(|(name, value)| {
             name == "X-MovieBox-Subtitle" && value == "https://subs.example/episode.vtt"
         }));
+        assert!(!mirrors[0].direct_file);
+    }
+
+    #[test]
+    fn rejects_extensionless_miruro_player_urls_without_declared_format() {
+        let sources = json!({
+            "streams": [{
+                "url": "https://player.example/embed/episode-1"
+            }]
+        });
+        assert!(source_mirrors_from_data(&sources, "arc", "sub").is_empty());
+    }
+
+    #[test]
+    fn accepts_extensionless_miruro_stream_only_with_explicit_format() {
+        let sources = json!({
+            "streams": [{
+                "url": "https://cdn.example/stream?id=abc",
+                "format": "hls"
+            }]
+        });
+        let mirrors = source_mirrors_from_data(&sources, "arc", "sub");
+        assert_eq!(mirrors.len(), 1);
         assert!(!mirrors[0].direct_file);
     }
 
