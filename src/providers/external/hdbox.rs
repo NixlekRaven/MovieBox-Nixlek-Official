@@ -210,9 +210,11 @@ impl HdBoxClient {
                 })?
                 .text()
                 .await
-                .map_err(|error| ProviderError::Network(format!(
+                .map_err(|error| {
+                    ProviderError::Network(format!(
                         "HdBox search response could not be read: {error}"
-                    )))?;
+                    ))
+                })?;
             selected = find_matching_detail_slug(&search_html, title, media_type)
                 .map(|slug| (slug, String::new()));
         }
