@@ -239,12 +239,27 @@ impl MultiEmbedClient {
                         .or_else(|| entry.get("id"))
                         .and_then(Value::as_str)
                         .unwrap_or("Auto");
-                    let mime = if entry.get("type").and_then(Value::as_str) == Some("hls")
-                        || media_url.to_ascii_lowercase().contains(".m3u8")
+                    let declared_type = entry
+                        .get("type")
+                        .or_else(|| entry.get("mimeType"))
+                        .and_then(Value::as_str)
+                        .unwrap_or("")
+                        .to_ascii_lowercase();
+                    let lower_url = media_url.to_ascii_lowercase();
+                    let path = lower_url.split(['?', '#']).next().unwrap_or(&lower_url);
+                    let mime = if path.ends_with(".m3u8")
+                        || declared_type.contains("hls")
+                        || declared_type.contains("mpegurl")
                     {
                         "application/vnd.apple.mpegurl"
-                    } else {
+                    } else if path.ends_with(".mp4") || declared_type.contains("mp4") {
                         "video/mp4"
+                    } else if path.ends_with(".mpd") || declared_type.contains("dash") {
+                        "application/dash+xml"
+                    } else {
+                        // Unknown extensionless links may be embed HTML. Let
+                        // the shared mapper reject them instead of assuming MP4.
+                        continue;
                     };
                     let normalized = serde_json::json!({
                         "url": media_url,
