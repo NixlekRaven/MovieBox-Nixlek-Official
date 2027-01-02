@@ -270,7 +270,7 @@ impl HdBoxClient {
             .json(&payload)
             .header(reqwest::header::USER_AGENT, USER_AGENT)
             .header(reqwest::header::CONTENT_TYPE, "application/json")
-            .header(reqwest::header::ORIGIN, player_base)
+            .header(reqwest::header::ORIGIN, player_base.as_str())
             .header(
                 reqwest::header::REFERER,
                 format!(
@@ -379,7 +379,7 @@ impl HdBoxClient {
             // This endpoint is a source API, not a media URL. Resolve its JSON
             // payload before exposing anything to playback or the downloader.
             if let Ok(fallback_data) = self
-                .get_json(&fallback_url, &format!("{player_base}/"), player_base, guest_token.as_deref())
+                .get_json(&fallback_url, &format!("{player_base}/"), player_base.as_str(), guest_token.as_deref())
                 .await
             {
                 let mut candidates = Vec::new();
