@@ -4,7 +4,10 @@ use crate::providers::models::{MediaType, ProviderError};
 use reqwest::Client;
 use scraper::{Html, Selector};
 use serde_json::{Value, json};
-use std::time::Duration;
+use std::{
+    sync::Arc,
+    time::{Duration, Instant},
+};
 
 const SEARCH_BASE: &str = "https://moviebox.ph";
 const API_BASE: &str = "https://h5-api.aoneroom.com/wefeed-h5api-bff";
@@ -14,6 +17,7 @@ const USER_AGENT: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/
 #[derive(Debug, Clone)]
 pub struct HdBoxClient {
     client: Client,
+    token_cache: Arc<tokio::sync::Mutex<Option<(String, Instant)>>>,
 }
 
 impl Default for HdBoxClient {
@@ -22,13 +26,86 @@ impl Default for HdBoxClient {
     }
 }
 
+fn parse_guest_token(value: &str) -> Option<String> {
+    serde_json::from_str::<Value>(value)
+        .ok()?
+        .get("token")
+        .and_then(Value::as_str)
+        .filter(|token| !token.trim().is_empty())
+        .map(str::to_string)
+}
+
+fn parse_cookie_token(value: &str) -> Option<String> {
+    value.split(';').find_map(|part| {
+        let (name, token) = part.trim().split_once('=')?;
+        (name.eq_ignore_ascii_case("token") && !token.trim().is_empty())
+            .then(|| token.trim().to_string())
+    })
+}
+
 impl HdBoxClient {
     pub fn new() -> Self {
         let client = crate::net::http_client_builder()
             .timeout(Duration::from_secs(16))
             .build()
             .unwrap_or_default();
-        Self { client }
+        Self {
+            client,
+            token_cache: Arc::new(tokio::sync::Mutex::new(None)),
+        }
+    }
+
+    async fn guest_token(&self) -> Result<Option<String>, ProviderError> {
+        {
+            let cache = self.token_cache.lock().await;
+            if let Some((token, expires_at)) = cache.as_ref() {
+                if Instant::now() < *expires_at {
+                    return Ok(Some(token.clone()));
+                }
+            }
+        }
+
+        let response = self
+            .client
+            .get(format!("{API_BASE}/home?host=moviebox.ph"))
+            .header(reqwest::header::USER_AGENT, USER_AGENT)
+            .header(reqwest::header::REFERER, format!("{SEARCH_BASE}/"))
+            .header(reqwest::header::ORIGIN, SEARCH_BASE)
+            .header(reqwest::header::ACCEPT, "application/json")
+            .header("X-Client-Info", r#"{"timezone":"Asia/Dhaka"}"#)
+            .header("X-Request-Lang", "en")
+            .send()
+            .await
+            .map_err(|error| {
+                ProviderError::Network(format!("HdBox guest-token request failed: {error}"))
+            })?
+            .error_for_status()
+            .map_err(|error| {
+                ProviderError::Unavailable(format!("HdBox guest-token endpoint failed: {error}"))
+            })?;
+
+        let token = response
+            .headers()
+            .get("x-user")
+            .and_then(|value| value.to_str().ok())
+            .and_then(parse_guest_token)
+            .or_else(|| {
+                response
+                    .headers()
+                    .get_all(reqwest::header::SET_COOKIE)
+                    .iter()
+                    .filter_map(|value| value.to_str().ok())
+                    .find_map(parse_cookie_token)
+            });
+        if let Some(token) = token {
+            *self.token_cache.lock().await =
+                Some((token.clone(), Instant::now() + Duration::from_secs(300)));
+            Ok(Some(token))
+        } else {
+            // Some mirrors still allow tokenless guest requests. Continue
+            // without Authorization, but don't invent a token.
+            Ok(None)
+        }
     }
 
     async fn get_json(
@@ -36,21 +113,29 @@ impl HdBoxClient {
         url: &str,
         referer: &str,
         origin: &str,
+        token: Option<&str>,
     ) -> Result<Value, ProviderError> {
-        self.client
+        let mut request = self
+            .client
             .get(url)
             .header(reqwest::header::USER_AGENT, USER_AGENT)
             .header(reqwest::header::REFERER, referer)
             .header(reqwest::header::ORIGIN, origin)
             .header(reqwest::header::ACCEPT, "application/json")
+            .header("X-Client-Info", r#"{"timezone":"Asia/Dhaka"}"#)
+            .header("X-Request-Lang", "en");
+        if let Some(token) = token.filter(|value| !value.is_empty()) {
+            request = request.bearer_auth(token);
+        }
+        request
             .send()
             .await
-            .map_err(|e| ProviderError::Network(e.to_string()))?
+            .map_err(|error| ProviderError::Network(format!("HdBox request to {url} failed: {error}")))?
             .error_for_status()
-            .map_err(|e| ProviderError::Unavailable(e.to_string()))?
+            .map_err(|error| ProviderError::Unavailable(format!("HdBox endpoint {url} failed: {error}")))?
             .json()
             .await
-            .map_err(|e| ProviderError::Parsing(e.to_string()))
+            .map_err(|error| ProviderError::Parsing(format!("HdBox endpoint {url} returned invalid JSON: {error}")))
     }
 
     pub async fn resolve(
@@ -64,6 +149,7 @@ impl HdBoxClient {
         if title.is_empty() {
             return Err(ProviderError::NotFound);
         }
+        let guest_token = self.guest_token().await?;
         let search_url = format!(
             "{SEARCH_BASE}/web/searchResult?keyword={}",
             url::form_urlencoded::byte_serialize(title.as_bytes()).collect::<String>()
@@ -94,6 +180,7 @@ impl HdBoxClient {
                 ),
                 &format!("{SEARCH_BASE}/"),
                 SEARCH_BASE,
+                guest_token.as_deref(),
             )
             .await?;
         let subject_id = detail
@@ -125,7 +212,18 @@ impl HdBoxClient {
             .header(reqwest::header::USER_AGENT, USER_AGENT)
             .header(reqwest::header::CONTENT_TYPE, "application/json")
             .header(reqwest::header::ORIGIN, PLAYER_BASE)
-            .header(reqwest::header::REFERER, format!("{PLAYER_BASE}/"))
+            .header(
+                reqwest::header::REFERER,
+                format!(
+                    "{PLAYER_BASE}/spa/videoPlayPage/movies/{resolved_slug}?id={subject_id}&type=/movie/detail&detailSe={season_num}&detailEp={episode_num}&lang=en"
+                ),
+            )
+            .header("X-Client-Info", r#"{"timezone":"Asia/Dhaka"}"#)
+            .header("X-Source", "")
+            .header("sec-fetch-site", "same-origin")
+            .header("sec-fetch-mode", "cors")
+            .header("sec-fetch-dest", "empty")
+            .bearer_auth(guest_token.as_deref().unwrap_or_default())
             .send()
             .await
             .map_err(|e| ProviderError::Network(e.to_string()))?
@@ -219,7 +317,7 @@ impl HdBoxClient {
             // This endpoint is a source API, not a media URL. Resolve its JSON
             // payload before exposing anything to playback or the downloader.
             if let Ok(fallback_data) = self
-                .get_json(&fallback_url, &format!("{PLAYER_BASE}/"), PLAYER_BASE)
+                .get_json(&fallback_url, &format!("{PLAYER_BASE}/"), PLAYER_BASE, guest_token.as_deref())
                 .await
             {
                 let mut candidates = Vec::new();
@@ -344,6 +442,13 @@ fn find_matching_detail_slug(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn parses_guest_token_header_and_cookie() {
+        assert_eq!(parse_guest_token(r#"{"token":"guest-123"}"#).as_deref(), Some("guest-123"));
+        assert_eq!(parse_cookie_token("sid=abc; token=guest-456; Path=/").as_deref(), Some("guest-456"));
+        assert_eq!(parse_cookie_token("sid=abc; Path=/"), None);
+    }
 
     #[test]
     fn search_never_selects_an_unrelated_fallback_result() {
