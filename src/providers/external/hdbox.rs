@@ -236,6 +236,24 @@ impl HdBoxClient {
                 })?
         };
 
+        let player_base = self
+            .get_json(
+                &format!("{API_BASE}/media-player/get-domain"),
+                &format!("{SEARCH_BASE}/"),
+                SEARCH_BASE,
+                guest_token.as_deref(),
+            )
+            .await
+            .ok()
+            .and_then(|payload| payload.get("data").and_then(Value::as_str).map(str::to_string))
+            .and_then(|value| {
+                reqwest::Url::parse(&value)
+                    .ok()
+                    .filter(|url| url.scheme() == "https" && url.host_str().is_some())
+                    .map(|url| url.origin().ascii_serialization())
+            })
+            .unwrap_or_else(|| PLAYER_BASE.to_string());
+
         let is_tv = media_type == MediaType::Series;
         let season_num = season.unwrap_or(1);
         let episode_num = episode.unwrap_or(1);
@@ -252,11 +270,11 @@ impl HdBoxClient {
             .json(&payload)
             .header(reqwest::header::USER_AGENT, USER_AGENT)
             .header(reqwest::header::CONTENT_TYPE, "application/json")
-            .header(reqwest::header::ORIGIN, PLAYER_BASE)
+            .header(reqwest::header::ORIGIN, player_base)
             .header(
                 reqwest::header::REFERER,
                 format!(
-                    "{PLAYER_BASE}/spa/videoPlayPage/movies/{resolved_slug}?id={subject_id}&type={}&detailSe={season_num}&detailEp={episode_num}&lang=en",
+                    "{player_base}/spa/videoPlayPage/movies/{resolved_slug}?id={subject_id}&type={}&detailSe={season_num}&detailEp={episode_num}&lang=en",
                     if is_tv { "/show/detail" } else { "/movie/detail" }
                 ),
             )
@@ -278,8 +296,8 @@ impl HdBoxClient {
             .map_err(|e| ProviderError::Parsing(e.to_string()))?;
         let data = play_response.get("data").unwrap_or(&play_response);
         let inherited = vec![
-            ("Referer".to_string(), format!("{PLAYER_BASE}/")),
-            ("Origin".to_string(), PLAYER_BASE.to_string()),
+            ("Referer".to_string(), format!("{player_base}/")),
+            ("Origin".to_string(), player_base.clone()),
             ("User-Agent".to_string(), USER_AGENT.to_string()),
         ];
         let mut sources = Vec::new();
@@ -346,7 +364,7 @@ impl HdBoxClient {
                 "%2Fmovie%2Fdetail"
             };
             let fallback_url = format!(
-                "{PLAYER_BASE}/api/source/{subject_id}?slug={slug}&s={}&e={}&type={source_type}",
+                "{player_base}/api/source/{subject_id}?slug={slug}&s={}&e={}&type={source_type}",
                 if is_tv {
                     season_num.to_string()
                 } else {
@@ -361,7 +379,7 @@ impl HdBoxClient {
             // This endpoint is a source API, not a media URL. Resolve its JSON
             // payload before exposing anything to playback or the downloader.
             if let Ok(fallback_data) = self
-                .get_json(&fallback_url, &format!("{PLAYER_BASE}/"), PLAYER_BASE, guest_token.as_deref())
+                .get_json(&fallback_url, &format!("{player_base}/"), player_base, guest_token.as_deref())
                 .await
             {
                 let mut candidates = Vec::new();
