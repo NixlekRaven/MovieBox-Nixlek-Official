@@ -193,7 +193,11 @@ impl HdBoxClient {
                     .or_else(|| value.as_u64().map(|number| number.to_string()))
             })
             .filter(|id| !id.is_empty())
-            .ok_or(ProviderError::NotFound)?;
+            .ok_or_else(|| {
+                ProviderError::Parsing(format!(
+                    "HdBox detail response did not contain data.subject.subjectId for slug {resolved_slug}"
+                ))
+            })?;
 
         let is_tv = media_type == MediaType::Series;
         let season_num = season.unwrap_or(1);
@@ -205,7 +209,7 @@ impl HdBoxClient {
             "episode": if is_tv { Some(episode_num) } else { None },
             "language": "en"
         });
-        let play_response = self
+        let mut play_request = self
             .client
             .post(format!("{API_BASE}/v1/videoplay/info"))
             .json(&payload)
@@ -215,16 +219,19 @@ impl HdBoxClient {
             .header(
                 reqwest::header::REFERER,
                 format!(
-                    "{PLAYER_BASE}/spa/videoPlayPage/movies/{resolved_slug}?id={subject_id}&type=/movie/detail&detailSe={season_num}&detailEp={episode_num}&lang=en"
+                    "{PLAYER_BASE}/spa/videoPlayPage/movies/{resolved_slug}?id={subject_id}&type={}&detailSe={season_num}&detailEp={episode_num}&lang=en",
+                    if is_tv { "/show/detail" } else { "/movie/detail" }
                 ),
             )
             .header("X-Client-Info", r#"{"timezone":"Asia/Dhaka"}"#)
             .header("X-Source", "")
             .header("sec-fetch-site", "same-origin")
             .header("sec-fetch-mode", "cors")
-            .header("sec-fetch-dest", "empty")
-            .bearer_auth(guest_token.as_deref().unwrap_or_default())
-            .send()
+            .header("sec-fetch-dest", "empty");
+        if let Some(token) = guest_token.as_deref().filter(|value| !value.is_empty()) {
+            play_request = play_request.bearer_auth(token);
+        }
+        let play_response = play_request.send()
             .await
             .map_err(|e| ProviderError::Network(e.to_string()))?
             .error_for_status()
