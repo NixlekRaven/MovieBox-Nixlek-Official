@@ -52,7 +52,9 @@ impl FlixHqzClient {
             &[("keyword", title), ("page", "1")],
         )
         .map_err(|error| ProviderError::Parsing(error.to_string()))?;
-        let search_html = self.get_text(search_url.as_str(), &format!("{BASE}/")).await?;
+        let search_html = self
+            .get_text(search_url.as_str(), &format!("{BASE}/"))
+            .await?;
         let detail_url = find_detail_url(&search_html, title, year, media_type)
             .ok_or_else(|| ProviderError::NotFound)?;
 
@@ -76,8 +78,9 @@ impl FlixHqzClient {
         let page_html = self
             .get_text(player_page.as_str(), &detail_url.to_string())
             .await?;
-        let token = extract_player_token(&page_html, is_episode)
-            .ok_or_else(|| ProviderError::Parsing("FlixHQz player page has no data-token".into()))?;
+        let token = extract_player_token(&page_html, is_episode).ok_or_else(|| {
+            ProviderError::Parsing("FlixHQz player page has no data-token".into())
+        })?;
         let servers = self
             .fetch_servers(&player_page, player_field, &token)
             .await?;
@@ -131,7 +134,9 @@ impl FlixHqzClient {
             .text()
             .await
             .map_err(|error| {
-                ProviderError::Network(format!("FlixHQz response from {url} could not be read: {error}"))
+                ProviderError::Network(format!(
+                    "FlixHQz response from {url} could not be read: {error}"
+                ))
             })
     }
 
@@ -150,18 +155,28 @@ impl FlixHqzClient {
             .header(reqwest::header::USER_AGENT, USER_AGENT)
             .header(reqwest::header::REFERER, page.as_str())
             .header(reqwest::header::ORIGIN, BASE)
-            .header(reqwest::header::ACCEPT, "application/json, text/javascript, */*; q=0.01")
+            .header(
+                reqwest::header::ACCEPT,
+                "application/json, text/javascript, */*; q=0.01",
+            )
             .header("X-Requested-With", "XMLHttpRequest")
-            .header("Content-Type", "application/x-www-form-urlencoded; charset=UTF-8")
+            .header(
+                "Content-Type",
+                "application/x-www-form-urlencoded; charset=UTF-8",
+            )
             .form(&[(field, token)])
             .send()
             .await
             .map_err(|error| {
-                ProviderError::Network(format!("FlixHQz player-list request to {ajax_url} failed: {error}"))
+                ProviderError::Network(format!(
+                    "FlixHQz player-list request to {ajax_url} failed: {error}"
+                ))
             })?
             .error_for_status()
             .map_err(|error| {
-                ProviderError::Unavailable(format!("FlixHQz player-list endpoint {ajax_url} failed: {error}"))
+                ProviderError::Unavailable(format!(
+                    "FlixHQz player-list endpoint {ajax_url} failed: {error}"
+                ))
             })?
             .text()
             .await
@@ -194,7 +209,11 @@ impl FlixHqzClient {
                 .map_err(|error| ProviderError::Network(error.to_string()))?;
 
             if let Some((media_url, mime)) = extract_media_url(&html) {
-                let origin = format!("{}://{}", final_url.scheme(), final_url.host_str().unwrap_or_default());
+                let origin = format!(
+                    "{}://{}",
+                    final_url.scheme(),
+                    final_url.host_str().unwrap_or_default()
+                );
                 let headers = vec![
                     ("User-Agent".to_string(), USER_AGENT.to_string()),
                     ("Referer".to_string(), format!("{origin}/")),
@@ -209,14 +228,15 @@ impl FlixHqzClient {
                     "type": mime,
                     "headers": headers.iter().cloned().collect::<std::collections::HashMap<_, _>>()
                 });
-                return source_from_json(&normalized, "FlixHQz", &headers)
-                    .map(Some);
+                return source_from_json(&normalized, "FlixHQz", &headers).map(Some);
             }
 
             let document = Html::parse_document(&html);
             let selector = Selector::parse("iframe[src]").expect("static selector");
             let Some(frame) = document.select(&selector).find_map(|node| {
-                node.value().attr("src").and_then(|src| final_url.join(src).ok())
+                node.value()
+                    .attr("src")
+                    .and_then(|src| final_url.join(src).ok())
             }) else {
                 return Ok(None);
             };
@@ -235,14 +255,20 @@ impl FlixHqzClient {
             request = request.header(reqwest::header::RANGE, "bytes=0-31");
         }
         let response = match request.send().await {
-            Ok(response) if response.status().is_success() || response.status().as_u16() == 206 => response,
+            Ok(response) if response.status().is_success() || response.status().as_u16() == 206 => {
+                response
+            }
             _ => return false,
         };
         if mime == "application/vnd.apple.mpegurl" {
             return response
                 .text()
                 .await
-                .map(|body| body.trim_start_matches('\u{feff}').trim_start().starts_with("#EXTM3U"))
+                .map(|body| {
+                    body.trim_start_matches('\u{feff}')
+                        .trim_start()
+                        .starts_with("#EXTM3U")
+                })
                 .unwrap_or(false);
         }
         let content_type = response
@@ -290,7 +316,9 @@ fn find_detail_url(
         let Some(href) = node.value().attr("href") else {
             continue;
         };
-        let Ok(url) = Url::parse(href).or_else(|_| Url::parse(BASE).and_then(|base| base.join(href))) else {
+        let Ok(url) =
+            Url::parse(href).or_else(|_| Url::parse(BASE).and_then(|base| base.join(href)))
+        else {
             continue;
         };
         let path = url.path().trim_matches('/');
@@ -302,10 +330,13 @@ fn find_detail_url(
         }
         let slug = slug.trim_end_matches(".html");
         let slug_core = slug.strip_suffix("-watch-online").unwrap_or(slug);
-        let (title_part, slug_year) = slug_core.rsplit_once('-').and_then(|(part, suffix)| {
-            (suffix.len() == 4 && suffix.chars().all(|character| character.is_ascii_digit()))
-                .then_some((part, suffix.parse::<i32>().ok()))
-        }).unwrap_or((slug_core, None));
+        let (title_part, slug_year) = slug_core
+            .rsplit_once('-')
+            .and_then(|(part, suffix)| {
+                (suffix.len() == 4 && suffix.chars().all(|character| character.is_ascii_digit()))
+                    .then_some((part, suffix.parse::<i32>().ok()))
+            })
+            .unwrap_or((slug_core, None));
         let visible = node
             .value()
             .attr("title")
@@ -325,7 +356,17 @@ fn find_detail_url(
                 continue;
             }
         }
-        ranked.push((score, slug_year.map(|found| wanted_year.map(|wanted| (wanted - found).abs()).unwrap_or(0)).unwrap_or(2), url));
+        ranked.push((
+            score,
+            slug_year
+                .map(|found| {
+                    wanted_year
+                        .map(|wanted| (wanted - found).abs())
+                        .unwrap_or(0)
+                })
+                .unwrap_or(2),
+            url,
+        ));
     }
     ranked.sort_by_key(|(score, year_delta, _)| (std::cmp::Reverse(*score), *year_delta));
     ranked.into_iter().next().map(|(_, _, url)| url)
@@ -344,7 +385,11 @@ fn find_episode_url(html: &str, series_url: &Url, season: usize, episode: usize)
 
 fn extract_player_token(html: &str, is_episode: bool) -> Option<String> {
     let document = Html::parse_document(html);
-    let id = if is_episode { "#series-player[data-token]" } else { "#main-wrapper[data-token]" };
+    let id = if is_episode {
+        "#series-player[data-token]"
+    } else {
+        "#main-wrapper[data-token]"
+    };
     let selector = Selector::parse(id).ok()?;
     document
         .select(&selector)
@@ -353,14 +398,27 @@ fn extract_player_token(html: &str, is_episode: bool) -> Option<String> {
         .map(str::to_string)
         .or_else(|| {
             let selector = Selector::parse("[data-token]").ok()?;
-            document.select(&selector).find_map(|node| node.value().attr("data-token").map(str::to_string))
+            document
+                .select(&selector)
+                .find_map(|node| node.value().attr("data-token").map(str::to_string))
         })
 }
 
 fn parse_server_list(body: &str) -> Result<Vec<FlixServer>, ProviderError> {
-    let payload: Value = serde_json::from_str(body.trim_start_matches('\u{feff}'))
-        .map_err(|error| ProviderError::Parsing(format!("FlixHQz player list is invalid JSON: {error}")))?;
-    let entries = payload.as_array().map(Vec::as_slice).or_else(|| payload.get("servers").and_then(Value::as_array).map(Vec::as_slice)).unwrap_or(&[]);
+    let payload: Value =
+        serde_json::from_str(body.trim_start_matches('\u{feff}')).map_err(|error| {
+            ProviderError::Parsing(format!("FlixHQz player list is invalid JSON: {error}"))
+        })?;
+    let entries = payload
+        .as_array()
+        .map(Vec::as_slice)
+        .or_else(|| {
+            payload
+                .get("servers")
+                .and_then(Value::as_array)
+                .map(Vec::as_slice)
+        })
+        .unwrap_or(&[]);
     let mut servers = Vec::new();
     for entry in entries {
         let Some(link) = entry.get("link").and_then(Value::as_str) else {
@@ -372,7 +430,11 @@ fn parse_server_list(body: &str) -> Result<Vec<FlixServer>, ProviderError> {
         if !matches!(link.scheme(), "http" | "https") {
             continue;
         }
-        let name = entry.get("name").and_then(Value::as_str).unwrap_or("Server").to_string();
+        let name = entry
+            .get("name")
+            .and_then(Value::as_str)
+            .unwrap_or("Server")
+            .to_string();
         servers.push(FlixServer { name, link });
     }
     Ok(servers)
@@ -403,20 +465,43 @@ mod tests {
             <a href="https://flixhqz.net/watch-series/example-series-watch-online/" title="Example Series">Series</a>
             <a href="https://flixhqz.net/watch-movie/example-film-2018-watch-online/" title="Example Film">Old</a>
         "#;
-        assert!(find_detail_url(html, "Example Film", Some("2024"), MediaType::Movie)
-            .unwrap().path().contains("2024"));
-        assert!(find_detail_url(html, "Example Series", None, MediaType::Series)
-            .unwrap().path().contains("example-series"));
+        assert!(
+            find_detail_url(html, "Example Film", Some("2024"), MediaType::Movie)
+                .unwrap()
+                .path()
+                .contains("2024")
+        );
+        assert!(
+            find_detail_url(html, "Example Series", None, MediaType::Series)
+                .unwrap()
+                .path()
+                .contains("example-series")
+        );
     }
 
     #[test]
     fn finds_episode_page_and_extracts_token() {
         let base = Url::parse("https://flixhqz.net/watch-series/example-watch-online/").unwrap();
-        let html = r#"<a class="eps-item" href="/episode/example-watch-online/s01-e02/">Episode 2</a>"#;
+        let html =
+            r#"<a class="eps-item" href="/episode/example-watch-online/s01-e02/">Episode 2</a>"#;
         let episode = find_episode_url(html, &base, 1, 2).unwrap();
         assert!(episode.path().contains("s01-e02"));
-        assert_eq!(extract_player_token(r#"<div id="series-player" data-token="token123"></div>"#, true).as_deref(), Some("token123"));
-        assert_eq!(extract_player_token(r#"<div id="main-wrapper" data-token="token456"></div>"#, false).as_deref(), Some("token456"));
+        assert_eq!(
+            extract_player_token(
+                r#"<div id="series-player" data-token="token123"></div>"#,
+                true
+            )
+            .as_deref(),
+            Some("token123")
+        );
+        assert_eq!(
+            extract_player_token(
+                r#"<div id="main-wrapper" data-token="token456"></div>"#,
+                false
+            )
+            .as_deref(),
+            Some("token456")
+        );
     }
 
     #[test]
@@ -431,9 +516,13 @@ mod tests {
     fn extracts_only_direct_media_urls_from_player_markup() {
         assert_eq!(
             extract_media_url(r#"sources: [{file: "https://cdn.example/master.m3u8?token=x"}]"#)
-                .unwrap().1,
+                .unwrap()
+                .1,
             "application/vnd.apple.mpegurl"
         );
-        assert!(extract_media_url(r#"<iframe src="https://player.example/embed/123"></iframe>"#).is_none());
+        assert!(
+            extract_media_url(r#"<iframe src="https://player.example/embed/123"></iframe>"#)
+                .is_none()
+        );
     }
 }
