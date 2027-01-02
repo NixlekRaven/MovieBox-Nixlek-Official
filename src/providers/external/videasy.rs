@@ -318,17 +318,13 @@ impl VideasyClient {
                         .unwrap_or("Auto");
                     let source_type = entry
                         .get("type")
+                        .or_else(|| entry.get("mimeType"))
                         .and_then(Value::as_str)
-                        .unwrap_or_default()
-                        .to_ascii_lowercase();
-                    let mime = if source_type.contains("dash")
-                        || url.to_ascii_lowercase().contains(".mpd")
-                    {
-                        "application/dash+xml"
-                    } else if url.to_ascii_lowercase().contains(".mp4") {
-                        "video/mp4"
-                    } else {
-                        "application/vnd.apple.mpegurl"
+                        .unwrap_or_default();
+                    let Some(mime) = classify_videasy_media_mime(url, source_type) else {
+                        // An unknown URL may be an iframe/player page. Never
+                        // default it to HLS; VLC requires an actual media URL.
+                        continue;
                     };
                     sources.push(ResolvedExternalSource {
                         label: format!("Videasy {label} · {quality}"),
@@ -370,9 +366,40 @@ impl VideasyClient {
     }
 }
 
+fn classify_videasy_media_mime(url: &str, source_type: &str) -> Option<&'static str> {
+    let lower_url = url.to_ascii_lowercase();
+    let path = lower_url.split(['?', '#']).next().unwrap_or(&lower_url);
+    let lower_type = source_type.to_ascii_lowercase();
+    if path.ends_with(".m3u8") || lower_type.contains("mpegurl") || lower_type.contains("hls") {
+        Some("application/vnd.apple.mpegurl")
+    } else if path.ends_with(".mp4") || lower_type.contains("mp4") {
+        Some("video/mp4")
+    } else if path.ends_with(".mpd") || lower_type.contains("dash") {
+        Some("application/dash+xml")
+    } else {
+        None
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn classifies_only_known_videasy_media_formats() {
+        assert_eq!(
+            classify_videasy_media_mime("https://cdn.example/master.m3u8?token=x", ""),
+            Some("application/vnd.apple.mpegurl")
+        );
+        assert_eq!(
+            classify_videasy_media_mime("https://cdn.example/video", "video/mp4"),
+            Some("video/mp4")
+        );
+        assert_eq!(
+            classify_videasy_media_mime("https://cdn.example/embed/123", "text/html"),
+            None
+        );
+    }
 
     #[test]
     fn current_server_list_is_unique_and_complete() {
