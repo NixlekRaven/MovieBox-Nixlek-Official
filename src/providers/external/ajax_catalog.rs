@@ -467,10 +467,10 @@ impl AjaxCatalogClient {
                     .or_else(|| source_data.get("mimeType"))
                     .and_then(Value::as_str)
                     .unwrap_or("");
-                let mime = match classify_media_mime(&url, source_type) {
-                    Some(mime) => mime,
-                    None if is_sflix => continue,
-                    None => "application/vnd.apple.mpegurl",
+                let Some(mime) = classify_media_mime(&url, source_type) else {
+                    // The AJAX "link" is often an embed page. Do not label it
+                    // as HLS merely to make it appear in the source picker.
+                    continue;
                 };
                 let mut normalized = serde_json::json!({
                     "url": url,
