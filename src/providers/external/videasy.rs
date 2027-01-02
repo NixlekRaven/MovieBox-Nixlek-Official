@@ -466,11 +466,11 @@ mod tests {
     }
 
     #[test]
-    fn current_api_is_tried_before_legacy_speedracelight() {
-        assert_eq!(API_CONFIGS[0].0, "https://api.wecollege.net");
-        assert_eq!(API_CONFIGS[0].1, "sources");
-        assert_eq!(API_CONFIGS[1].0, "https://api.speedracelight.com");
-        assert_eq!(API_CONFIGS[1].1, "sources-with-title");
+    fn retired_speedracelight_api_is_not_configured() {
+        assert_eq!(API_CONFIGS.len(), 1);
+        assert!(API_CONFIGS.iter().all(|(base, _, _)| {
+            !base.contains("speedracelight")
+        }));
     }
 
     #[test]
