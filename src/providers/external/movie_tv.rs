@@ -58,10 +58,12 @@ impl MovieTvExtractors {
         }
         let matched = self.tmdb.match_title(title, year, media_type).await?;
         let clean_title = matched.display_title().ok_or(ProviderError::NotFound)?;
+        let matched_year = matched.release_year();
         self.resolve_by_id(
             provider,
             matched.id,
             clean_title,
+            matched_year,
             media_type,
             season,
             episode,
@@ -74,6 +76,7 @@ impl MovieTvExtractors {
         provider: ExternalProvider,
         tmdb_id: u64,
         clean_title: &str,
+        year: Option<&str>,
         media_type: MediaType,
         season: Option<usize>,
         episode: Option<usize>,
@@ -96,7 +99,7 @@ impl MovieTvExtractors {
             }
             ExternalProvider::FlixHqz => {
                 self.flixhqz
-                    .resolve(tmdb_id, media_type, season, episode)
+                    .resolve(clean_title, year, media_type, season, episode)
                     .await
             }
             ExternalProvider::HdToday => {
@@ -260,6 +263,7 @@ impl ReleaseProvider for MovieTvProvider {
     ) -> Result<Vec<Release>, ProviderError> {
         let details = self.details(id).await?;
         let (tmdb_id, _) = self.parse_id(id)?;
+        let year = details.year();
         let is_series = details.media_type == MediaType::Series;
         let season_arg = is_series.then_some(season);
         let episode_arg = is_series.then_some(episode);
@@ -269,6 +273,7 @@ impl ReleaseProvider for MovieTvProvider {
                 self.extractor,
                 tmdb_id,
                 &details.title,
+                year.as_deref(),
                 details.media_type,
                 season_arg,
                 episode_arg,
