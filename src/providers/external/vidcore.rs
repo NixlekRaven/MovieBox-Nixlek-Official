@@ -194,10 +194,12 @@ impl VidCoreClient {
                             output.push(source);
                         }
                     }
-                } else {
-                    for child in map.values() {
-                        Self::collect_sources(child, label, inherited, output, seen);
-                    }
+                }
+                // A wrapper object can contain an embed URL alongside a
+                // nested direct source list. Recurse even when the wrapper's
+                // own URL is rejected, so valid VLC media URLs aren't lost.
+                for child in map.values() {
+                    Self::collect_sources(child, label, inherited, output, seen);
                 }
             }
             _ => {}
@@ -269,6 +271,7 @@ impl VidCoreClient {
         })?;
         let mut output = Vec::new();
         let mut seen = HashSet::new();
+        let mut last_stream_error = None;
         let inherited = vec![
             ("User-Agent".into(), USER_AGENT.into()),
             ("Referer".into(), format!("{PLAYER}/")),
@@ -285,11 +288,17 @@ impl VidCoreClient {
             );
             let encrypted_stream = match self.text_post(&target, csrf2).await {
                 Ok(value) => value,
-                Err(_) => continue,
+                Err(error) => {
+                    last_stream_error = Some(error);
+                    continue;
+                }
             };
             let decrypted = match self.decrypt(&encrypted_stream).await {
                 Ok(value) => value,
-                Err(_) => continue,
+                Err(error) => {
+                    last_stream_error = Some(error);
+                    continue;
+                }
             };
             let server_name =
                 Self::object_string(server, &["name", "title", "provider"]).unwrap_or("Server");
@@ -302,7 +311,7 @@ impl VidCoreClient {
             );
         }
         if output.is_empty() {
-            return Err(ProviderError::NotFound);
+            return Err(last_stream_error.unwrap_or(ProviderError::NotFound));
         }
         Ok(output)
     }
@@ -322,6 +331,30 @@ mod tests {
             VidCoreClient::extract_token(r#"{"token":"xyz"}"#).unwrap(),
             "xyz"
         );
+    }
+
+    #[test]
+    fn nested_direct_sources_are_found_even_when_wrapper_is_an_embed() {
+        let value = serde_json::json!({
+            "url": "https://player.example/embed/123",
+            "type": "text/html",
+            "sources": [{
+                "file": "https://cdn.example/master.m3u8?token=abc",
+                "type": "hls"
+            }]
+        });
+        let inherited = vec![("Referer".into(), "https://vidcore.io/".into())];
+        let mut output = Vec::new();
+        let mut seen = HashSet::new();
+        VidCoreClient::collect_sources(
+            &value,
+            "VidCore test",
+            &inherited,
+            &mut output,
+            &mut seen,
+        );
+        assert_eq!(output.len(), 1);
+        assert_eq!(output[0].url, "https://cdn.example/master.m3u8?token=abc");
     }
 
     #[test]
