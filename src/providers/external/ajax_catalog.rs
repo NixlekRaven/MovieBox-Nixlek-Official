@@ -72,20 +72,35 @@ impl AjaxCatalogClient {
                         || response.status() == reqwest::StatusCode::TOO_MANY_REQUESTS =>
                 {
                     last_error = Some(ProviderError::Unavailable(format!(
-                        "Provider catalogue returned HTTP {}",
+                        "{} request to {} returned HTTP {}",
+                        self.label,
+                        url,
                         response.status().as_u16()
                     )));
                 }
                 Ok(response) => {
                     return response
                         .error_for_status()
-                        .map_err(|error| ProviderError::Unavailable(error.to_string()))?
+                        .map_err(|error| {
+                            ProviderError::Unavailable(format!(
+                                "{} request to {} failed: {}",
+                                self.label, url, error
+                            ))
+                        })?
                         .text()
                         .await
-                        .map_err(|error| ProviderError::Network(error.to_string()));
+                        .map_err(|error| {
+                            ProviderError::Network(format!(
+                                "{} response from {} could not be read: {}",
+                                self.label, url, error
+                            ))
+                        });
                 }
                 Err(error) => {
-                    last_error = Some(ProviderError::Network(error.to_string()));
+                    last_error = Some(ProviderError::Network(format!(
+                        "{} connection to {} failed: {}",
+                        self.label, url, error
+                    )));
                 }
             }
             if attempt < 2 {
@@ -97,7 +112,12 @@ impl AjaxCatalogClient {
 
     async fn get_json(&self, url: &str, referer: &str) -> Result<Value, ProviderError> {
         let body = self.get_text(url, referer, true).await?;
-        serde_json::from_str(&body).map_err(|error| ProviderError::Parsing(error.to_string()))
+        serde_json::from_str(&body).map_err(|error| {
+            ProviderError::Parsing(format!(
+                "{} returned invalid JSON from {}: {}",
+                self.label, url, error
+            ))
+        })
     }
 
     pub async fn resolve(
@@ -405,7 +425,10 @@ impl AjaxCatalogClient {
                         .await
                     {
                         Ok(value) => value,
-                        Err(_) => continue,
+                        Err(error) => {
+                            last_error = Some(error);
+                            continue;
+                        }
                     }
                 } else {
                     match self
@@ -416,7 +439,10 @@ impl AjaxCatalogClient {
                         .await
                     {
                         Ok(value) => value,
-                        Err(_) => continue,
+                        Err(error) => {
+                            last_error = Some(error);
+                            continue;
+                        }
                     }
                 };
                 let Some(raw_url) = source_data.get("link").and_then(Value::as_str) else {
