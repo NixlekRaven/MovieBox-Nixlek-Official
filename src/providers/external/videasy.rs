@@ -132,20 +132,17 @@ impl VideasyClient {
                                 "{api_base}/seed returned no seed in its JSON response"
                             ));
                         }
-                        Err(error) => endpoint_errors.push(format!(
-                            "{api_base}/seed returned invalid JSON: {error}"
-                        )),
+                        Err(error) => endpoint_errors
+                            .push(format!("{api_base}/seed returned invalid JSON: {error}")),
                     }
                 }
-                Ok(response) => {
-                    endpoint_errors.push(format!(
-                        "{api_base}/seed returned HTTP {}",
-                        response.status().as_u16()
-                    ))
-                }
-                Err(error) => endpoint_errors.push(format!(
-                    "{api_base}/seed request failed: {error}"
+                Ok(response) => endpoint_errors.push(format!(
+                    "{api_base}/seed returned HTTP {}",
+                    response.status().as_u16()
                 )),
+                Err(error) => {
+                    endpoint_errors.push(format!("{api_base}/seed request failed: {error}"))
+                }
             }
             tokio::time::sleep(Duration::from_millis(250)).await;
         }
@@ -391,7 +388,11 @@ impl VideasyClient {
             }
         }
         if sources.is_empty() {
-            let details = provider_errors.into_iter().take(6).collect::<Vec<_>>().join("; ");
+            let details = provider_errors
+                .into_iter()
+                .take(6)
+                .collect::<Vec<_>>()
+                .join("; ");
             return Err(if details.is_empty() {
                 ProviderError::NotFound
             } else {
