@@ -40,11 +40,8 @@ const CURRENT_PROVIDERS: [(&str, &str); 18] = [
 // The maintained Videasy integration currently documents only the
 // wecollege API. The former speedracelight fallback is retired and returns
 // 404s from its /seed endpoint, so do not send users through that dead route.
-const API_CONFIGS: [(&str, &str, &[(&str, &str)]); 1] = [(
-    "https://api.wecollege.net",
-    "sources",
-    &CURRENT_PROVIDERS,
-)];
+const API_CONFIGS: [(&str, &str, &[(&str, &str)]); 1] =
+    [("https://api.wecollege.net", "sources", &CURRENT_PROVIDERS)];
 
 #[derive(Debug, Clone)]
 pub struct VideasyClient {
@@ -468,9 +465,11 @@ mod tests {
     #[test]
     fn retired_speedracelight_api_is_not_configured() {
         assert_eq!(API_CONFIGS.len(), 1);
-        assert!(API_CONFIGS.iter().all(|(base, _, _)| {
-            !base.contains("speedracelight")
-        }));
+        assert!(
+            API_CONFIGS
+                .iter()
+                .all(|(base, _, _)| { !base.contains("speedracelight") })
+        );
     }
 
     #[test]
