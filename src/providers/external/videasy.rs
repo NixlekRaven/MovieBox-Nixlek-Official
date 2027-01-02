@@ -421,7 +421,10 @@ mod tests {
     fn decrypt_payload_uses_numeric_tmdb_id() {
         let payload = videasy_decrypt_payload("encrypted", 1399, "seed");
         assert_eq!(payload.get("id").and_then(Value::as_u64), Some(1399));
-        assert_eq!(payload.get("text").and_then(Value::as_str), Some("encrypted"));
+        assert_eq!(
+            payload.get("text").and_then(Value::as_str),
+            Some("encrypted")
+        );
     }
 
     #[test]
