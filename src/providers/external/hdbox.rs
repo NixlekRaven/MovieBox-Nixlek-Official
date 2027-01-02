@@ -430,7 +430,7 @@ fn collect_source_objects(value: &Value, output: &mut Vec<Value>, depth: usize) 
 fn find_matching_subject(
     payload: &Value,
     title: &str,
-    _media_type: MediaType,
+    media_type: MediaType,
 ) -> Option<(String, String)> {
     let target = normalize_slug(title);
     if target.is_empty() {
@@ -442,9 +442,22 @@ fn find_matching_subject(
         .or_else(|| payload.get("items"))
         .or_else(|| payload.get("list"))?
         .as_array()?;
+    let expected_subject_type = match media_type {
+        MediaType::Series => 2,
+        MediaType::Movie => 24,
+    };
     let mut ranked = Vec::new();
     for item in items {
         let subject = item.get("subject").unwrap_or(item);
+        if let Some(subject_type) = subject
+            .get("subjectType")
+            .or_else(|| item.get("subjectType"))
+            .and_then(Value::as_u64)
+        {
+            if subject_type != expected_subject_type {
+                continue;
+            }
+        }
         let candidate_title = subject
             .get("title")
             .or_else(|| item.get("title"))
@@ -568,6 +581,24 @@ mod tests {
         assert_eq!(
             find_matching_subject(&payload, "Naruto", MediaType::Movie),
             Some(("naruto-2D7JgAQBGX3".into(), "3325889774849773352".into()))
+        );
+    }
+
+    #[test]
+    fn api_search_prefers_the_requested_movie_or_series_type() {
+        let payload = serde_json::json!({
+            "data": {"items": [
+                {"title":"Naruto","detailPath":"naruto-series-123","subjectId":"1","subjectType":2},
+                {"title":"Naruto","detailPath":"naruto-movie-456","subjectId":"2","subjectType":24}
+            ]}
+        });
+        assert_eq!(
+            find_matching_subject(&payload, "Naruto", MediaType::Movie),
+            Some(("naruto-movie-456".into(), "2".into()))
+        );
+        assert_eq!(
+            find_matching_subject(&payload, "Naruto", MediaType::Series),
+            Some(("naruto-series-123".into(), "1".into()))
         );
     }
 
