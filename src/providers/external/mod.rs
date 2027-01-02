@@ -175,6 +175,29 @@ pub fn source_from_json(
         .to_string();
     validate_media_url(&url)?;
 
+    // Never advertise an embed/player page as a playable source. VLC needs a
+    // media playlist or file URL, not an HTML document that happens to have a
+    // URL field in a provider response.
+    let media_type = value
+        .get("type")
+        .or_else(|| value.get("mimeType"))
+        .and_then(serde_json::Value::as_str)
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    let lower_url = url.to_ascii_lowercase();
+    let path = lower_url.split(['?', '#']).next().unwrap_or(&lower_url);
+    let known_media_url = [".m3u8", ".mpd", ".mp4", ".webm", ".mkv", ".avi", ".mov"]
+        .iter()
+        .any(|extension| path.ends_with(extension));
+    let known_media_type = ["mpegurl", "m3u8", "hls", "dash", "mpd", "video/mp4", "video/webm", "matroska"]
+        .iter()
+        .any(|kind| media_type.contains(kind));
+    if !known_media_url && !known_media_type {
+        return Err(ProviderError::Parsing(
+            "provider returned a player/embed URL instead of a direct media stream".into(),
+        ));
+    }
+
     let mut headers = Vec::new();
     if let Some(object) = value.get("headers").and_then(serde_json::Value::as_object) {
         for (name, value) in object {
