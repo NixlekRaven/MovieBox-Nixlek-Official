@@ -130,12 +130,20 @@ impl HdBoxClient {
         request
             .send()
             .await
-            .map_err(|error| ProviderError::Network(format!("HdBox request to {url} failed: {error}")))?
+            .map_err(|error| {
+                ProviderError::Network(format!("HdBox request to {url} failed: {error}"))
+            })?
             .error_for_status()
-            .map_err(|error| ProviderError::Unavailable(format!("HdBox endpoint {url} failed: {error}")))?
+            .map_err(|error| {
+                ProviderError::Unavailable(format!("HdBox endpoint {url} failed: {error}"))
+            })?
             .json()
             .await
-            .map_err(|error| ProviderError::Parsing(format!("HdBox endpoint {url} returned invalid JSON: {error}")))
+            .map_err(|error| {
+                ProviderError::Parsing(format!(
+                    "HdBox endpoint {url} returned invalid JSON: {error}"
+                ))
+            })
     }
 
     pub async fn resolve(
@@ -190,15 +198,21 @@ impl HdBoxClient {
                 .send()
                 .await
                 .map_err(|error| {
-                    ProviderError::Network(format!("HdBox search request to {search_url} failed: {error}"))
+                    ProviderError::Network(format!(
+                        "HdBox search request to {search_url} failed: {error}"
+                    ))
                 })?
                 .error_for_status()
                 .map_err(|error| {
-                    ProviderError::Unavailable(format!("HdBox search endpoint {search_url} failed: {error}"))
+                    ProviderError::Unavailable(format!(
+                        "HdBox search endpoint {search_url} failed: {error}"
+                    ))
                 })?
                 .text()
                 .await
-                .map_err(|error| ProviderError::Network(format!("HdBox search response could not be read: {error}")))?;
+                .map_err(|error| ProviderError::Network(format!(
+                        "HdBox search response could not be read: {error}"
+                    )))?;
             selected = find_matching_detail_slug(&search_html, title, media_type)
                 .map(|slug| (slug, String::new()));
         }
@@ -245,7 +259,12 @@ impl HdBoxClient {
             )
             .await
             .ok()
-            .and_then(|payload| payload.get("data").and_then(Value::as_str).map(str::to_string))
+            .and_then(|payload| {
+                payload
+                    .get("data")
+                    .and_then(Value::as_str)
+                    .map(str::to_string)
+            })
             .and_then(|value| {
                 reqwest::Url::parse(&value)
                     .ok()
@@ -286,7 +305,8 @@ impl HdBoxClient {
         if let Some(token) = guest_token.as_deref().filter(|value| !value.is_empty()) {
             play_request = play_request.bearer_auth(token);
         }
-        let play_response = play_request.send()
+        let play_response = play_request
+            .send()
             .await
             .map_err(|e| ProviderError::Network(e.to_string()))?
             .error_for_status()
@@ -319,7 +339,10 @@ impl HdBoxClient {
                     .to_ascii_lowercase();
                 let lower_url = url.to_ascii_lowercase();
                 let path = lower_url.split(['?', '#']).next().unwrap_or(&lower_url);
-                let mime = if path.ends_with(".m3u8") || declared_type.contains("mpegurl") || declared_type.contains("hls") {
+                let mime = if path.ends_with(".m3u8")
+                    || declared_type.contains("mpegurl")
+                    || declared_type.contains("hls")
+                {
                     "application/vnd.apple.mpegurl"
                 } else if path.ends_with(".mp4") || declared_type.contains("mp4") {
                     "video/mp4"
@@ -379,7 +402,12 @@ impl HdBoxClient {
             // This endpoint is a source API, not a media URL. Resolve its JSON
             // payload before exposing anything to playback or the downloader.
             if let Ok(fallback_data) = self
-                .get_json(&fallback_url, &format!("{player_base}/"), player_base.as_str(), guest_token.as_deref())
+                .get_json(
+                    &fallback_url,
+                    &format!("{player_base}/"),
+                    player_base.as_str(),
+                    guest_token.as_deref(),
+                )
                 .await
             {
                 let mut candidates = Vec::new();
@@ -589,8 +617,14 @@ mod tests {
 
     #[test]
     fn parses_guest_token_header_and_cookie() {
-        assert_eq!(parse_guest_token(r#"{"token":"guest-123"}"#).as_deref(), Some("guest-123"));
-        assert_eq!(parse_cookie_token("sid=abc; token=guest-456; Path=/").as_deref(), Some("guest-456"));
+        assert_eq!(
+            parse_guest_token(r#"{"token":"guest-123"}"#).as_deref(),
+            Some("guest-123")
+        );
+        assert_eq!(
+            parse_cookie_token("sid=abc; token=guest-456; Path=/").as_deref(),
+            Some("guest-456")
+        );
         assert_eq!(parse_cookie_token("sid=abc; Path=/"), None);
     }
 
@@ -633,7 +667,10 @@ mod tests {
                 {"title":"Unrelated Film","detailPath":"unrelated-film-123","subjectId":"1"}
             ]}
         });
-        assert_eq!(find_matching_subject(&payload, "Naruto", MediaType::Movie), None);
+        assert_eq!(
+            find_matching_subject(&payload, "Naruto", MediaType::Movie),
+            None
+        );
     }
 
     #[test]
