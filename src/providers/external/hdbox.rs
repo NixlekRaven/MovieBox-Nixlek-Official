@@ -150,15 +150,47 @@ impl HdBoxClient {
                     .get("resolution")
                     .or_else(|| stream.get("quality"))
                     .and_then(Value::as_str)
-                    .unwrap_or(if index == 0 { "1080p" } else { "720p" });
-                let normalized = json!({"url":url,"label":format!("HdBox · {quality}"),"type":"application/vnd.apple.mpegurl","headers":stream.get("headers").cloned().unwrap_or(json!({}))});
+                    .unwrap_or(if index == 0 { "Auto" } else { "Unknown" });
+                let declared_type = stream
+                    .get("type")
+                    .or_else(|| stream.get("mimeType"))
+                    .and_then(Value::as_str)
+                    .unwrap_or("")
+                    .to_ascii_lowercase();
+                let lower_url = url.to_ascii_lowercase();
+                let path = lower_url.split(['?', '#']).next().unwrap_or(&lower_url);
+                let mime = if path.ends_with(".m3u8") || declared_type.contains("mpegurl") || declared_type.contains("hls") {
+                    "application/vnd.apple.mpegurl"
+                } else if path.ends_with(".mp4") || declared_type.contains("mp4") {
+                    "video/mp4"
+                } else if path.ends_with(".mpd") || declared_type.contains("dash") {
+                    "application/dash+xml"
+                } else {
+                    continue;
+                };
+                let normalized = json!({"url":url,"label":format!("HdBox · {quality}"),"type":mime,"headers":stream.get("headers").cloned().unwrap_or(json!({}))});
                 if let Ok(source) = source_from_json(&normalized, "HdBox", &inherited) {
                     sources.push(source);
                 }
             }
         } else if let Some(url) = data.get("videoUrl").and_then(Value::as_str) {
-            let normalized =
-                json!({"url":url,"label":"HdBox · Auto","type":"application/vnd.apple.mpegurl"});
+            let lower_url = url.to_ascii_lowercase();
+            let path = lower_url.split(['?', '#']).next().unwrap_or(&lower_url);
+            let mime = if path.ends_with(".m3u8") {
+                "application/vnd.apple.mpegurl"
+            } else if path.ends_with(".mp4") {
+                "video/mp4"
+            } else if path.ends_with(".mpd") {
+                "application/dash+xml"
+            } else {
+                ""
+            };
+            if mime.is_empty() {
+                return Err(ProviderError::Parsing(
+                    "HdBox returned a non-media videoUrl instead of a direct stream".into(),
+                ));
+            }
+            let normalized = json!({"url":url,"label":"HdBox · Auto","type":mime});
             if let Ok(source) = source_from_json(&normalized, "HdBox", &inherited) {
                 sources.push(source);
             }
