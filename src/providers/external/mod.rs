@@ -190,8 +190,17 @@ pub fn source_from_json(
         .iter()
         .any(|extension| path.ends_with(extension));
     let known_media_type = [
-        "mpegurl", "m3u8", "hls", "dash", "mpd", "mp4", "webm", "mkv",
-        "video/mp4", "video/webm", "matroska",
+        "mpegurl",
+        "m3u8",
+        "hls",
+        "dash",
+        "mpd",
+        "mp4",
+        "webm",
+        "mkv",
+        "video/mp4",
+        "video/webm",
+        "matroska",
     ]
     .iter()
     .any(|kind| media_type.contains(kind));
