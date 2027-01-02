@@ -501,10 +501,10 @@ fn extract_media_url(html: &str) -> Option<(Url, &'static str)> {
 fn unpack_packed_scripts(html: &str) -> Vec<String> {
     // Decode Dean Edwards packed player scripts as text only; never execute page JavaScript.
     // Bound both script count and expanded size because provider HTML is untrusted.
-    let Ok(packed) = Regex::new(r#"}\\s*\\(\\s*'(.*?)'\\s*,\\s*(\\d+)\\s*,\\s*(\\d+)\\s*,\\s*'(.*?)'\\.split\\('\\|'\\)"#) else {
+    let Ok(packed) = Regex::new(r#"}\s*\(\s*'(.*?)'\s*,\s*(\d+)\s*,\s*(\d+)\s*,\s*'(.*?)'\.split\('\|'\)"#) else {
         return Vec::new();
     };
-    let Ok(words_re) = Regex::new(r"\\b\\w+\\b") else {
+    let Ok(words_re) = Regex::new(r"\b\w+\b") else {
         return Vec::new();
     };
     let mut expanded = Vec::new();
@@ -527,8 +527,8 @@ fn unpack_packed_scripts(html: &str) -> Vec<String> {
         let words = dictionary.as_str().split('|').collect::<Vec<_>>();
         let source = payload
             .as_str()
-            .replace("\\\\'", "'")
-            .replace("\\\\\\\\", "\\\\");
+            .replace("\\'", "'")
+            .replace("\\\\", "\\");
         let decoded = words_re.replace_all(&source, |word: &Captures<'_>| {
             let token = word.get(0).map(|m| m.as_str()).unwrap_or_default();
             decode_packed_word(token, radix)
@@ -633,10 +633,13 @@ mod tests {
 
     #[test]
     fn extracts_direct_media_from_packed_player_scripts() {
-        let html = r#"<script>eval(function(p,a,c,k,e,d){return p}('0',1,1,'https://cdn.example/master.m3u8'.split('|')))</script>"#;
-        // The unpacker is deliberately conservative; malformed/nonstandard packer wrappers
-        // must not be interpreted as playable media.
-        assert!(unpack_packed_scripts(html).is_empty());
+        let html = r#"<script>function(p,a,c,k,e,d){} }('0', 62, 1, 'https://cdn.example/master.m3u8'.split('|'))</script>"#;
+        let expanded = unpack_packed_scripts(html);
+        assert_eq!(expanded, vec!["https://cdn.example/master.m3u8"]);
+        assert_eq!(
+            extract_media_url(html).unwrap().1,
+            "application/vnd.apple.mpegurl"
+        );
     }
 
     #[test]
