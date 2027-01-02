@@ -66,12 +66,18 @@ impl MultiEmbedClient {
         if !cookie_header.is_empty() {
             request = request.header(reqwest::header::COOKIE, cookie_header);
         }
-        let response = request
-            .send()
-            .await
-            .map_err(|e| ProviderError::Network(e.to_string()))?
-            .error_for_status()
-            .map_err(|e| ProviderError::Unavailable(e.to_string()))?;
+        let response = request.send().await.map_err(|error| {
+            ProviderError::Network(format!(
+                "MultiEmbed request to {url} failed: {error}"
+            ))
+        })?;
+        let status = response.status();
+        if !status.is_success() {
+            return Err(ProviderError::Unavailable(format!(
+                "MultiEmbed endpoint {url} returned HTTP {}",
+                status.as_u16()
+            )));
+        }
         let response_host = response
             .url()
             .host_str()
